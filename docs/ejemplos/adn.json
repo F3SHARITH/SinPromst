@@ -11,7 +11,7 @@
         "tipo": "barras",
         "titulo": "% de chats que terminan en venta",
         "etiquetas": ["Menos de 5 min", "5 a 30 min", "Más de 30 min"],
-        "valores": [60, 32, 20],
+        "valores": [59, 24, 19],
         "unidad": "%"
       }
     },
@@ -24,7 +24,7 @@
         "tipo": "barras",
         "titulo": "Por qué se perdieron las ventas",
         "etiquetas": ["Domicilio", "Precio", "Tardamos", "No había"],
-        "valores": [40, 25, 20, 15],
+        "valores": [38, 28, 14, 19],
         "unidad": "%"
       }
     },
@@ -32,12 +32,12 @@
       "id": "h3",
       "icono": "📸",
       "titulo": "Mandar foto del producto ayuda a cerrar",
-      "detalle": "Los chats donde la tienda manda una foto terminan en venta el doble de veces.",
+      "detalle": "Los chats donde la tienda manda una foto terminan en venta más del doble de veces.",
       "grafica": {
         "tipo": "barras",
         "titulo": "% de chats que terminan en venta",
         "etiquetas": ["Con foto", "Sin foto"],
-        "valores": [58, 29],
+        "valores": [59, 24],
         "unidad": "%"
       }
     }
