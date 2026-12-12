@@ -1,0 +1,11 @@
+# =====================================================================
+# .gitattributes · Cómo guarda git los finales de línea
+# ---------------------------------------------------------------------
+# Windows termina cada línea con "\r\n" (CRLF) y Linux con "\n" (LF).
+# Para que los datos sean IGUALES en todos los computadores (Windows,
+# Mac y el servidor Linux de Amplify), se guardan siempre con LF.
+# (Athena sí sabe leer CRLF; esto es para evitar diferencias raras.)
+# =====================================================================
+datos/*.csv    text eol=lf
+datos/*.jsonl  text eol=lf
+*.sh           text eol=lf
