@@ -142,7 +142,7 @@ Ejemplo completo: [`ejemplos/acciones.json`](./ejemplos/acciones.json)
         "tipo": "barras",
         "titulo": "% de chats que terminan en venta",
         "etiquetas": ["Menos de 5 min", "5 a 30 min", "Más de 30 min"],
-        "valores": [60, 32, 20],
+        "valores": [59, 24, 19],
         "unidad": "%"
       }
     }

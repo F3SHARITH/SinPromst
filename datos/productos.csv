@@ -1,0 +1,31 @@
+producto_id,nombre,categoria,costo,precio,inventario_actual
+P001,Gaseosa 1.5 L,Bebidas,3000,4500,12
+P002,Aceite 3 L,Despensa,22500,32000,4
+P003,Pan tajado,Panadería,3500,5000,20
+P004,Queso campesino,Lácteos,4500,6500,15
+P005,Yogur griego (nuevo),Lácteos,2800,4200,30
+P006,Café molido 250 g,Despensa,7000,9800,18
+P007,Arroz 1 kg,Despensa,3200,4200,60
+P008,Leche 1 L,Lácteos,3100,4000,40
+P009,Huevos x 12,Huevos,9000,12000,25
+P010,Azúcar 1 kg,Despensa,3400,4500,30
+P011,Panela,Despensa,2500,3500,35
+P012,Frijol 500 g,Despensa,4200,5800,20
+P013,Lenteja 500 g,Despensa,2900,4000,22
+P014,Pasta 500 g,Despensa,2300,3200,30
+P015,Atún en lata,Despensa,4800,6500,24
+P016,Salchichas x 10,Carnes frías,6500,8900,15
+P017,Jamón 250 g,Carnes frías,5800,7900,12
+P018,Mantequilla,Lácteos,4000,5500,14
+P019,Arepas x 5,Panadería,2600,3800,25
+P020,Pan francés,Panadería,1800,2800,30
+P021,Papas fritas,Mecato,1500,2500,40
+P022,Galletas,Mecato,1800,2800,35
+P023,Chocolatina,Mecato,1200,2000,50
+P024,Agua 600 ml,Bebidas,900,1800,48
+P025,Jugo en caja 1 L,Bebidas,3200,4600,20
+P026,Cerveza lata,Bebidas,2300,3500,48
+P027,Detergente 1 kg,Aseo,8000,11000,14
+P028,Jabón de loza,Aseo,2600,3800,20
+P029,Papel higiénico x 4,Aseo,5200,7200,18
+P030,Crema dental,Aseo,3900,5500,16
