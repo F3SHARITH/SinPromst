@@ -1,0 +1,45 @@
+{
+  "chats_analizados": 200,
+  "resumen": "Cuando respondes rápido, vendes 3 veces más.",
+  "hallazgos": [
+    {
+      "id": "h1",
+      "icono": "⚡",
+      "titulo": "Responder rápido vende 3 veces más",
+      "detalle": "Si respondes en menos de 5 minutos, 6 de cada 10 chats terminan en venta. Si tardas más de 30 minutos, solo 2.",
+      "grafica": {
+        "tipo": "barras",
+        "titulo": "% de chats que terminan en venta",
+        "etiquetas": ["Menos de 5 min", "5 a 30 min", "Más de 30 min"],
+        "valores": [60, 32, 20],
+        "unidad": "%"
+      }
+    },
+    {
+      "id": "h2",
+      "icono": "🚚",
+      "titulo": "El domicilio es la objeción n.º 1",
+      "detalle": "4 de cada 10 ventas perdidas fueron porque al cliente le pareció caro el domicilio.",
+      "grafica": {
+        "tipo": "barras",
+        "titulo": "Por qué se perdieron las ventas",
+        "etiquetas": ["Domicilio", "Precio", "Tardamos", "No había"],
+        "valores": [40, 25, 20, 15],
+        "unidad": "%"
+      }
+    },
+    {
+      "id": "h3",
+      "icono": "📸",
+      "titulo": "Mandar foto del producto ayuda a cerrar",
+      "detalle": "Los chats donde la tienda manda una foto terminan en venta el doble de veces.",
+      "grafica": {
+        "tipo": "barras",
+        "titulo": "% de chats que terminan en venta",
+        "etiquetas": ["Con foto", "Sin foto"],
+        "valores": [58, 29],
+        "unidad": "%"
+      }
+    }
+  ]
+}

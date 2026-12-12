@@ -1,0 +1,200 @@
+# Contrato de datos · VendeMás
+
+Este documento es el **acuerdo** entre el frontend (Kevin) y el backend (Harold):
+dice **exactamente** qué pide la app y qué responde la API.
+Gracias a él, los dos pueden trabajar al mismo tiempo sin esperarse.
+
+> ⚠️ **Regla del equipo:** si alguien necesita cambiar un campo, primero avisa en el grupo y actualiza este archivo.
+> Nunca se cambia "en silencio".
+
+---
+
+## Reglas generales
+
+| Tema | Regla |
+|---|---|
+| Formato | Todo viaja en **JSON** (`Content-Type: application/json`) |
+| Nombres de campos | En español, en minúscula y con guion bajo: `plata_en_juego` |
+| Dinero | **Número entero en pesos colombianos (COP)**, sin puntos ni signo: `48000`. La app le da el formato `$48.000` |
+| Fechas | Texto en formato ISO: `"2026-12-12"` (día) o `"2026-12-12T08:30:00-05:00"` (día y hora) |
+| Datos | Son **de prueba**: ningún nombre ni teléfono es real |
+| URL de la API | El frontend la lee de la variable `VITE_API_URL`. Si está vacía, usa los archivos de [`ejemplos/`](./ejemplos/) |
+
+### Errores
+Cuando algo sale mal, la API responde siempre con este formato:
+
+```json
+{ "error": "Mensaje claro para mostrar al usuario" }
+```
+
+| Código | Cuándo |
+|---|---|
+| `400` | La app mandó algo mal (ej.: chat vacío) |
+| `404` | No existe (ej.: una acción con un `id` que no existe) |
+| `500` | Falló algo dentro de la API |
+| `502` | Falló un servicio de AWS (Athena o Bedrock no respondieron) |
+
+---
+
+## 1. `GET /acciones` · Tus 5 acciones de hoy
+
+**Para qué:** la pantalla principal. Devuelve las 5 acciones más importantes del día, ordenadas por prioridad.
+**Quién la hace:** Harold (H2, H3) · **Quién la usa:** Kevin (K2, K3)
+
+**Petición:** no lleva cuerpo.
+
+**Respuesta `200`:**
+
+```json
+{
+  "negocio": "Tienda Doña Carmen",
+  "fecha": "2026-12-12",
+  "resumen": "Hoy puedes recuperar hasta $412.000 con 5 acciones.",
+  "total_plata_en_juego": 412000,
+  "acciones": [
+    {
+      "id": "a1",
+      "tipo": "producto_se_agota",
+      "prioridad": 1,
+      "icono": "📦",
+      "titulo": "La gaseosa se te va a agotar el sábado",
+      "detalle": "Los sábados vendes el doble de gaseosa y solo te quedan 12 unidades.",
+      "plata_en_juego": 96000,
+      "boton": { "texto": "Copiar pedido al proveedor", "accion": "copiar_mensaje" },
+      "mensaje": "Hola, buenos días. Para el viernes necesito 2 pacas de gaseosa de 1,5 L. ¡Gracias!",
+      "hecha": false
+    }
+  ]
+}
+```
+
+**Campos de cada acción:**
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `id` | texto | Identificador único (`"a1"`, `"a2"`…) |
+| `tipo` | texto | Uno de los 5 tipos de la tabla de abajo |
+| `prioridad` | número | 1 = la más urgente … 5 = la menos urgente |
+| `icono` | texto | Un emoji para la tarjeta |
+| `titulo` | texto | Frase corta (máx. ~60 caracteres) |
+| `detalle` | texto | El porqué, con el dato que lo demuestra |
+| `plata_en_juego` | número | Pesos que se ganan (o se dejan de perder) si se hace la acción |
+| `boton.texto` | texto | Lo que dice el botón |
+| `boton.accion` | texto | Siempre `"copiar_mensaje"` en el MVP |
+| `mensaje` | texto | Mensaje listo para pegar en WhatsApp (lo escribe Bedrock) |
+| `hecha` | sí/no | `true` si la tienda ya la marcó como hecha |
+
+**Los 5 tipos (uno por consulta SQL de Harold):**
+
+| `tipo` | Icono | Patrón que encuentra |
+|---|---|---|
+| `producto_se_agota` | 📦 | Producto que se vende mucho un día y se va a acabar (la gaseosa de los sábados) |
+| `producto_quieto` | 🔴 | Producto con plata quieta: no se vende hace semanas (el aceite de 3 L) |
+| `cliente_perdido` | 🔁 | Clientes frecuentes que dejaron de venir |
+| `venta_cruzada` | ➕ | Clientes que llevan un producto pero no su "pareja" (pan sin queso) |
+| `mejores_clientes` | 🎁 | Los mejores clientes, para ofrecerles algo nuevo |
+
+Ejemplo completo: [`ejemplos/acciones.json`](./ejemplos/acciones.json)
+
+---
+
+## 2. `POST /acciones/{id}/hecha` · Marcar una acción como hecha
+
+**Para qué:** cuando la tienda toca "Marcar como hecha". Se guarda en **DynamoDB**.
+**Quién la hace:** Sharith (T5) · **Quién la usa:** Kevin (K3)
+
+**Petición:** `POST /acciones/a1/hecha`
+
+```json
+{ "nota": "Ya le escribí a Laura" }
+```
+
+`nota` es opcional.
+
+**Respuesta `200`:**
+
+```json
+{ "id": "a1", "hecha": true, "fecha": "2026-12-12T09:15:00-05:00" }
+```
+
+---
+
+## 3. `GET /adn` · El ADN de tus ventas
+
+**Para qué:** la pantalla de hallazgos de los chats de WhatsApp, con una gráfica por hallazgo.
+**Quién la hace:** Harold · **Quién la usa:** Kevin (K4)
+
+**Petición:** no lleva cuerpo.
+
+**Respuesta `200`:**
+
+```json
+{
+  "chats_analizados": 200,
+  "resumen": "Cuando respondes rápido, vendes 3 veces más.",
+  "hallazgos": [
+    {
+      "id": "h1",
+      "icono": "⚡",
+      "titulo": "Responder rápido vende 3 veces más",
+      "detalle": "Si respondes en menos de 5 minutos, 6 de cada 10 chats terminan en venta.",
+      "grafica": {
+        "tipo": "barras",
+        "titulo": "% de chats que terminan en venta",
+        "etiquetas": ["Menos de 5 min", "5 a 30 min", "Más de 30 min"],
+        "valores": [60, 32, 20],
+        "unidad": "%"
+      }
+    }
+  ]
+}
+```
+
+`grafica.tipo` siempre es `"barras"` en el MVP. `etiquetas` y `valores` tienen la misma cantidad de elementos.
+
+Ejemplo completo: [`ejemplos/adn.json`](./ejemplos/adn.json)
+
+---
+
+## 4. `POST /analizar-chat` · Analiza un chat
+
+**Para qué:** la tienda pega un chat y la IA (Bedrock) dice por qué se perdió la venta y cómo responder.
+**Quién la hace:** Harold (H4) · **Quién la usa:** Kevin (K5)
+
+**Petición:**
+
+```json
+{ "texto": "Cliente: Hola, ¿tienen arroz?\nTienda: (responde 2 horas después) Sí señora\nCliente: Ya compré en otro lado, gracias" }
+```
+
+| Regla | Si no se cumple |
+|---|---|
+| `texto` no puede estar vacío | `400` → `{ "error": "Pega un chat para analizar" }` |
+| Máximo 5.000 caracteres | `400` → `{ "error": "El chat es muy largo (máx. 5.000 caracteres)" }` |
+
+**Respuesta `200`:**
+
+```json
+{
+  "se_vendio": false,
+  "motivo": "La respuesta llegó 2 horas después y el cliente ya había comprado en otro lado.",
+  "objecion": "tiempo_de_respuesta",
+  "respuesta_sugerida": "¡Hola! Sí tenemos arroz 🍚. Te lo llevamos en 20 minutos, ¿cuántas libras necesitas?",
+  "consejo": "Responde en menos de 5 minutos: así vendes 3 veces más."
+}
+```
+
+`objecion` es uno de: `"precio"`, `"domicilio"`, `"tiempo_de_respuesta"`, `"no_hay_producto"`, `"otra"`, `"ninguna"`.
+
+Ejemplo completo: [`ejemplos/analizar-chat.json`](./ejemplos/analizar-chat.json)
+
+---
+
+## Resumen
+
+| Ruta | Pantalla | Backend | Frontend |
+|---|---|---|---|
+| `GET /acciones` | Tus 5 acciones de hoy | Harold | Kevin |
+| `POST /acciones/{id}/hecha` | Botón "Marcar como hecha" | Sharith | Kevin |
+| `GET /adn` | El ADN de tus ventas | Harold | Kevin |
+| `POST /analizar-chat` | Analiza un chat | Harold | Kevin |

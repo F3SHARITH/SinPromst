@@ -1,0 +1,68 @@
+{
+  "negocio": "Tienda Doña Carmen",
+  "fecha": "2026-12-12",
+  "resumen": "Hoy puedes recuperar hasta $412.000 con 5 acciones.",
+  "total_plata_en_juego": 412000,
+  "acciones": [
+    {
+      "id": "a1",
+      "tipo": "producto_se_agota",
+      "prioridad": 1,
+      "icono": "📦",
+      "titulo": "La gaseosa se te va a agotar el sábado",
+      "detalle": "Los sábados vendes el doble de gaseosa y solo te quedan 12 unidades.",
+      "plata_en_juego": 96000,
+      "boton": { "texto": "Copiar pedido al proveedor", "accion": "copiar_mensaje" },
+      "mensaje": "Hola, buenos días. Para el viernes necesito 2 pacas de gaseosa de 1,5 L. ¡Gracias!",
+      "hecha": false
+    },
+    {
+      "id": "a2",
+      "tipo": "cliente_perdido",
+      "prioridad": 2,
+      "icono": "🔁",
+      "titulo": "10 clientes fieles dejaron de venir",
+      "detalle": "Compraban cada 15 días y llevan más de 25 sin volver. Laura P. es la que más compraba.",
+      "plata_en_juego": 120000,
+      "boton": { "texto": "Copiar mensaje para Laura", "accion": "copiar_mensaje" },
+      "mensaje": "¡Hola Laura! 😊 Te extrañamos en la tienda. Esta semana el café que siempre llevas está con 10% de descuento. ¿Te lo apartamos?",
+      "hecha": false
+    },
+    {
+      "id": "a3",
+      "tipo": "producto_quieto",
+      "prioridad": 3,
+      "icono": "🔴",
+      "titulo": "Tienes $90.000 quietos en aceite de 3 L",
+      "detalle": "Llevas 5 semanas sin vender una sola botella de aceite de 3 L.",
+      "plata_en_juego": 90000,
+      "boton": { "texto": "Copiar promoción", "accion": "copiar_mensaje" },
+      "mensaje": "🔥 Solo esta semana: aceite de 3 L a $28.000 (antes $32.000). ¡Pídelo por aquí y te lo llevamos!",
+      "hecha": false
+    },
+    {
+      "id": "a4",
+      "tipo": "venta_cruzada",
+      "prioridad": 4,
+      "icono": "➕",
+      "titulo": "8 clientes llevan pan pero nunca queso",
+      "detalle": "7 de cada 10 personas que compran pan también llevan queso. Estos 8 clientes todavía no.",
+      "plata_en_juego": 56000,
+      "boton": { "texto": "Copiar mensaje", "accion": "copiar_mensaje" },
+      "mensaje": "¡Hola! 🥖 El pan de hoy está recién salido. ¿Le agregamos un queso campesino? Combo pan + queso a $9.500.",
+      "hecha": false
+    },
+    {
+      "id": "a5",
+      "tipo": "mejores_clientes",
+      "prioridad": 5,
+      "icono": "🎁",
+      "titulo": "Tus 10 mejores clientes no han probado el yogur nuevo",
+      "detalle": "Son quienes más gastan en la tienda y ninguno ha comprado el yogur que llegó esta semana.",
+      "plata_en_juego": 50000,
+      "boton": { "texto": "Copiar invitación", "accion": "copiar_mensaje" },
+      "mensaje": "¡Hola! Como eres de nuestros mejores clientes, te regalamos una muestra del yogur nuevo en tu próxima compra 🎁",
+      "hecha": false
+    }
+  ]
+}

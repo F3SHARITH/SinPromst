@@ -1,0 +1,32 @@
+# ===== Secretos: NUNCA se suben =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials
+credentials.*
+token.json
+.aws/
+
+# ===== Dependencias y archivos generados =====
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+__pycache__/
+*.pyc
+.venv/
+
+# ===== Amplify (archivos locales que se generan solos) =====
+.amplify/
+amplify_outputs.json
+amplifyconfiguration.json
+
+# ===== Sistema y editores =====
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
