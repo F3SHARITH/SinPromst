@@ -1,0 +1,10 @@
+{
+  "name": "vendemas-analizar-chat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lambda que analiza chats de WhatsApp con Bedrock.",
+  "scripts": {
+    "start": "node probar.mjs"
+  }
+}
