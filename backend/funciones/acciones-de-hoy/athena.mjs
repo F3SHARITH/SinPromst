@@ -8,6 +8,8 @@ import {
 const REGION = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || "us-east-2";
 const DATABASE = process.env.ATHENA_DATABASE || "vendemas";
 const WORKGROUP = process.env.ATHENA_WORKGROUP || "primary";
+const OUTPUT_LOCATION = process.env.ATHENA_OUTPUT_LOCATION
+  || "s3://vendemas-datos-279837165025-20261212/athena-results/";
 const MAX_WAIT_MS = Number(process.env.ATHENA_MAX_WAIT_MS || 120_000);
 const POLL_INTERVAL_MS = Number(process.env.ATHENA_POLL_INTERVAL_MS || 1_000);
 
@@ -29,6 +31,7 @@ export async function ejecutarConsulta(sql) {
       Database: DATABASE,
     },
     WorkGroup: WORKGROUP,
+    ResultConfiguration: { OutputLocation: OUTPUT_LOCATION },
   }));
   const queryExecutionId = inicioConsulta.QueryExecutionId;
   if (!queryExecutionId) throw new Error("Athena no devolvió el identificador de consulta.");
