@@ -190,6 +190,50 @@ Ejemplo completo: [`ejemplos/analizar-chat.json`](./ejemplos/analizar-chat.json)
 
 ---
 
+## 5. `POST /subir-ventas` · Subir ventas desde Excel o CSV
+
+**Para qué:** la tienda sube sus ventas de la caja o de Excel. La app lee el archivo y manda las filas en JSON.
+
+**Quién la hace:** Sharith  · **Quién la usa:** Kevin 
+
+**Petición:** un JSON con `modo` ("validar" o "confirmar") y `filas`, que son las ventas con las columnas de `ventas.csv`.
+```json
+{
+  "modo": "validar",
+  "filas": [
+    { "venta_id": "T000001", "fecha": "2026-12-12", "dia_semana": "sábado", "cliente_id": "C012",
+      "producto_id": "P001", "cantidad": 2, "precio_unitario": 4500, "total": 9000, "canal": "local" }
+  ]
+}
+```
+
+`modo` puede ser `"validar"` (solo revisa, no guarda) o `"confirmar"` (guarda las filas válidas).
+
+**Respuesta `200`:**
+```json
+{
+  "modo": "confirmar",
+  "recibidas": 3,
+  "validas": 2,
+  "guardadas": 2,
+  "errores": [
+    { "fila": 3, "error": "La fecha debe ser AAAA-MM-DD" }
+  ]
+}
+```
+
+`guardadas` solo aparece en modo `"confirmar"`. `fila` empieza en 1.
+
+**Errores `400`:**
+
+| Caso | Mensaje |
+|---|---|
+| No llegaron filas | `"No llegaron ventas para subir"` |
+| Más de 5.000 filas | `"Máximo 5.000 ventas por archivo"` |
+| `modo` inválido | `"El modo debe ser validar o confirmar"` |
+
+---
+
 ## Resumen
 
 | Ruta | Pantalla | Backend | Frontend |
@@ -198,3 +242,4 @@ Ejemplo completo: [`ejemplos/analizar-chat.json`](./ejemplos/analizar-chat.json)
 | `POST /acciones/{id}/hecha` | Botón "Marcar como hecha" | Sharith | Kevin |
 | `GET /adn` | El ADN de tus ventas | Harold | Kevin |
 | `POST /analizar-chat` | Analiza un chat | Harold | Kevin |
+| `POST /subir-ventas` | Botón "Subir ventas" | Sharith | Kevin |
