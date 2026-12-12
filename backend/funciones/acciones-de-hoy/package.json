@@ -1,0 +1,17 @@
+{
+  "name": "vendemas-acciones-de-hoy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lambda que consulta Athena y redacta las acciones de hoy con Bedrock.",
+  "scripts": {
+    "start": "node probar.mjs"
+  },
+  "dependencies": {
+    "@aws-crypto/sha256-js": "^5.2.0",
+    "@aws-sdk/client-athena": "^3.800.0",
+    "@aws-sdk/credential-providers": "^3.800.0",
+    "@smithy/protocol-http": "^4.1.0",
+    "@smithy/signature-v4": "^5.1.0"
+  }
+}
