@@ -35,11 +35,12 @@ import { demoEntrar } from "./functions/demo-entrar/resource";
 import { equipo } from "./functions/equipo/resource";
 import { demoResumen } from "./functions/demo-resumen/resource";
 import { solicitudes } from "./functions/solicitudes/resource";
+import { asistente } from "./functions/asistente/resource";
 import { auth } from "./auth/resource";
 
 // Todo lo que se despliega debe estar aquí: lo que falte, no se crea.
 const backend = defineBackend({
-  auth, accionesDeHoy, adn, analizarChat, marcarHecha, demoEntrar, equipo, demoResumen, solicitudes,
+  auth, accionesDeHoy, adn, analizarChat, marcarHecha, demoEntrar, equipo, demoResumen, solicitudes, asistente,
 });
 
 const BASE_DATOS = "vendemas";
@@ -129,6 +130,21 @@ const tablaSolicitudes = new dynamodb.Table(pilaDatos, "TablaSolicitudes", {
   removalPolicy: RemovalPolicy.DESTROY,
 });
 
+// 1.6 DynamoDB: datos del negocio (horario, domicilio, pagos, tono…) que usa el asistente
+const tablaConfig = new dynamodb.Table(pilaDatos, "TablaConfig", {
+  partitionKey: { name: "clave", type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  removalPolicy: RemovalPolicy.DESTROY,
+});
+
+// 1.7 DynamoDB: historial del asistente (sin el texto del cliente). Se borra solo a los 7 días.
+const tablaHistorial = new dynamodb.Table(pilaDatos, "TablaHistorialAsistente", {
+  partitionKey: { name: "id", type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  timeToLiveAttribute: "expira",
+  removalPolicy: RemovalPolicy.DESTROY,
+});
+
 // =====================================================================
 // 2. PERMISOS MÍNIMOS para cada Lambda (Clase 2: mínimo privilegio)
 // =====================================================================
@@ -140,6 +156,7 @@ const lambdaDemo = backend.demoEntrar.resources.lambda;
 const lambdaEquipo = backend.equipo.resources.lambda;
 const lambdaResumen = backend.demoResumen.resources.lambda;
 const lambdaSolicitudes = backend.solicitudes.resources.lambda;
+const lambdaAsistente = backend.asistente.resources.lambda;
 
 // 2.1 Variables de entorno: así el código no escribe nombres "a mano"
 for (const fn of [backend.accionesDeHoy, backend.marcarHecha]) {
@@ -149,14 +166,14 @@ for (const fn of [backend.accionesDeHoy, backend.demoResumen]) {
   fn.addEnvironment("TABLA_CACHE", tablaCache.tableName);
 }
 // Nombres que usa el código de Harold (backend/funciones/acciones-de-hoy/athena.mjs)
-for (const fn of [backend.accionesDeHoy, backend.adn]) {
+for (const fn of [backend.accionesDeHoy, backend.adn, backend.asistente]) {
   fn.addEnvironment("ATHENA_DATABASE", BASE_DATOS);
   fn.addEnvironment("ATHENA_WORKGROUP", GRUPO_ATHENA);   // si falta, usaría "primary" (sin permiso)
   fn.addEnvironment("ATHENA_MAX_WAIT_MS", "25000");      // 25 s: antes del corte de 30 s de API Gateway
 }
 // Nombres que usa el código de Harold (backend/funciones/acciones-de-hoy/bedrock.mjs).
 // Salen de MODELOS_IA, la misma lista del permiso de IAM: así nunca se desincronizan.
-for (const fn of [backend.accionesDeHoy, backend.analizarChat]) {
+for (const fn of [backend.accionesDeHoy, backend.analizarChat, backend.asistente]) {
   fn.addEnvironment("BEDROCK_MODEL", MODELOS_IA[0]);
   fn.addEnvironment("BEDROCK_FALLBACK_MODEL", MODELOS_IA[1]);
 }
@@ -189,7 +206,7 @@ const permisoCatalogo = new iam.PolicyStatement({
     `arn:aws:glue:${region}:${cuenta}:table/${BASE_DATOS}/*`,
   ],
 });
-for (const fn of [lambdaAcciones, lambdaAdn]) {
+for (const fn of [lambdaAcciones, lambdaAdn, lambdaAsistente]) {
   fn.addToRolePolicy(permisoAthena);
   fn.addToRolePolicy(permisoCatalogo);
   bucket.grantRead(fn, "vendemas/*");             // leer los datos de las 4 tablas
@@ -204,6 +221,17 @@ const permisoIA = new iam.PolicyStatement({
 });
 lambdaAcciones.addToRolePolicy(permisoIA);
 lambdaChat.addToRolePolicy(permisoIA);
+lambdaAsistente.addToRolePolicy(permisoIA);
+
+// 2.4b Asistente: leer/guardar los datos del negocio y escribir/leer su historial
+tablaConfig.grantReadWriteData(lambdaAsistente);
+tablaHistorial.grantReadWriteData(lambdaAsistente);
+backend.asistente.addEnvironment("TABLA_CONFIG", tablaConfig.tableName);
+backend.asistente.addEnvironment("TABLA_HISTORIAL", tablaHistorial.tableName);
+// Conexión con WhatsApp Business (Meta): solo si se pasan al desplegar. Nunca van en el código.
+for (const nombre of ["WHATSAPP_VERIFY_TOKEN", "WHATSAPP_TOKEN", "WHATSAPP_PHONE_ID", "WHATSAPP_APP_SECRET"]) {
+  if (process.env[nombre]) backend.asistente.addEnvironment(nombre, process.env[nombre]!);
+}
 
 // 2.5 Cuentas demo: leer SOLO sus 2 contraseñas en SSM e iniciar sesión en NUESTRO user pool
 lambdaDemo.addToRolePolicy(new iam.PolicyStatement({
@@ -259,10 +287,17 @@ ruta("/acciones/{id}/hecha", apigwv2.HttpMethod.POST, "RutaMarcarHecha", lambdaH
 // Rutas privadas de administrador (la Lambda revisa el rol y responde 403 al colaborador)
 ruta("/equipo", apigwv2.HttpMethod.GET, "RutaEquipo", lambdaEquipo);
 ruta("/solicitudes", apigwv2.HttpMethod.GET, "RutaSolicitudesListar", lambdaSolicitudes);
+ruta("/asistente/responder", apigwv2.HttpMethod.POST, "RutaAsistenteResponder", lambdaAsistente);
+ruta("/asistente/estadisticas", apigwv2.HttpMethod.GET, "RutaAsistenteEstadisticas", lambdaAsistente);
+ruta("/negocio", apigwv2.HttpMethod.GET, "RutaNegocioLeer", lambdaAsistente);
+ruta("/negocio", apigwv2.HttpMethod.PUT, "RutaNegocioGuardar", lambdaAsistente); // la Lambda exige administrador
 // Rutas públicas
 ruta("/demo/entrar", apigwv2.HttpMethod.POST, "RutaDemoEntrar", lambdaDemo, true);
 ruta("/demo/resumen", apigwv2.HttpMethod.GET, "RutaDemoResumen", lambdaResumen, true);
 ruta("/solicitudes", apigwv2.HttpMethod.POST, "RutaSolicitudesCrear", lambdaSolicitudes, true);
+// Webhook de WhatsApp Business: Meta no usa nuestro login, así que se protege con su firma
+ruta("/webhook/whatsapp", apigwv2.HttpMethod.GET, "RutaWebhookVerificar", lambdaAsistente, true);
+ruta("/webhook/whatsapp", apigwv2.HttpMethod.POST, "RutaWebhookMensajes", lambdaAsistente, true);
 
 // Límite de peticiones: la demo es pública, así nadie puede abusar (ni gastar la IA)
 const etapa = api.defaultStage!.node.defaultChild as apigwv2.CfnStage;
@@ -283,7 +318,7 @@ if (process.env.CORREO_ALERTAS) {
 const funciones = {
   "acciones-de-hoy": lambdaAcciones, adn: lambdaAdn, "analizar-chat": lambdaChat,
   "marcar-hecha": lambdaHecha, "demo-entrar": lambdaDemo, equipo: lambdaEquipo,
-  "demo-resumen": lambdaResumen, solicitudes: lambdaSolicitudes,
+  "demo-resumen": lambdaResumen, solicitudes: lambdaSolicitudes, asistente: lambdaAsistente,
 };
 for (const [nombre, fn] of Object.entries(funciones)) {
   const alarma = new cloudwatch.Alarm(pilaAlarmas, `Alarma-${nombre}`, {

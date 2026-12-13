@@ -17,6 +17,7 @@ import AccionesHoy from './paginas/AccionesHoy'
 import Adn from './paginas/Adn'
 import Equipo from './paginas/Equipo'
 import Proximamente from './paginas/Proximamente'
+import Asistente from './paginas/asistente/Asistente'
 
 export default function App() {
   return (
@@ -30,7 +31,7 @@ export default function App() {
           <Route path="/app" element={<RequiereSesion><Layout /></RequiereSesion>}>
             <Route index element={<Proximamente titulo="Inicio" descripcion="Tu resumen del día con la plata en juego y el avance de tus acciones." />} />
             <Route path="acciones" element={<AccionesHoy />} />
-            <Route path="asistente" element={<Proximamente titulo="Asistente de WhatsApp" descripcion="Responde al instante las preguntas básicas de tus clientes." />} />
+            <Route path="asistente" element={<Asistente />} />
             <Route path="adn" element={<Adn />} />
             <Route path="clientes" element={<Proximamente titulo="Clientes" descripcion="Quién dejó de venir y quiénes son tus mejores clientes." />} />
             <Route path="subir-ventas" element={<SoloAdmin><Proximamente titulo="Subir ventas" descripcion="Carga el Excel o CSV de tu caja y revisa cada fila antes de guardar." /></SoloAdmin>} />

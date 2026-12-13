@@ -88,6 +88,39 @@ export async function obtenerSolicitudes() {
   return pedir('/solicitudes')
 }
 
+// ---------- Asistente de WhatsApp y datos del negocio ----------
+export async function preguntarAlAsistente(mensaje) {
+  if (!API) return { decision: 'respondio_solo', intencion: 'saludo', respuesta: '¡Hola! (modo de ejemplo)', ms: 0 }
+  return pedir('/asistente/responder', { method: 'POST', body: JSON.stringify({ mensaje }) })
+}
+
+export async function obtenerEstadisticasAsistente() {
+  if (!API) return { total: 0, porcentaje_solos: null, ms_promedio: null, temas: [] }
+  return pedir('/asistente/estadisticas')
+}
+
+export async function obtenerNegocio() {
+  return pedir('/negocio')
+}
+
+export async function guardarNegocio(datos) {
+  const token = await tokenVigente()
+  const respuesta = await fetch(`${API}/negocio`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', authorization: token },
+    body: JSON.stringify(datos),
+  })
+  const cuerpo = await respuesta.json().catch(() => ({}))
+  if (!respuesta.ok) {
+    const error = new Error(cuerpo.error || 'No pudimos guardar los cambios.')
+    error.errores = cuerpo.errores ?? {}
+    throw error
+  }
+  return cuerpo
+}
+
+export const URL_WEBHOOK = API ? `${API}/webhook/whatsapp` : ''
+
 // ---------- Equipo ----------
 export async function obtenerEquipo() {
   if (!API) return { personas: [] }
