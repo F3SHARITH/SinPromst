@@ -2,11 +2,13 @@
 // Caja.jsx · La caja registradora (administrador y colaborador)
 // ---------------------------------------------------------------------
 // Pensada primero para el celular de la tienda:
+//   0. ABRIR LA CAJA con la base (sin caja abierta no se vende) — ver CajaTurno.jsx
 //   1. Buscar el producto (nombre o código) y tocarlo para agregarlo
 //   2. Ajustar cantidades con + y −
 //   3. Elegir el cliente (o "cliente ocasional", o crear uno nuevo ahí mismo)
-//   4. Canal: en el local, WhatsApp, Telegram o domicilio
-//   5. "Registrar venta": se guarda, se descuenta el inventario y sale el recibo
+//   4. Canal (local, WhatsApp, Telegram, domicilio) y MEDIO DE PAGO (efectivo, Nequi…)
+//   5. "Registrar venta": se guarda, se descuenta el inventario, suma al turno y sale el recibo
+//   6. Durante el turno: entradas y salidas de plata; al final, CERRAR con arqueo
 // El PRECIO lo pone el servidor (no el navegador): así nadie lo cambia.
 // =====================================================================
 
@@ -14,7 +16,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { IconCash, IconMinus, IconPlus, IconSearch, IconTrash, IconUserPlus } from '@tabler/icons-react'
-import { crearClienteCaja, obtenerClientesCaja, obtenerProductos, registrarVenta } from '../api'
+import { crearClienteCaja, obtenerClientesCaja, obtenerProductos, obtenerTurno, registrarVenta } from '../api'
+import { AbrirCaja, BarraTurno, HistorialTurnos, MEDIOS_PAGO, ModalCierre, ModalMovimiento } from './CajaTurno'
 import { useSesion } from '../sesion/SesionContexto'
 import { useAviso } from '../diseno/Avisos'
 import { formatearPesos } from '../formato'
@@ -38,6 +41,7 @@ function Recibo({ venta, alCerrar }) {
           <strong>Venta registrada</strong>
           <span>{venta.fecha} · {venta.hora}</span>
           <span>{venta.cliente ? venta.cliente.nombre : 'Cliente ocasional'} · {CANALES.find((c) => c.valor === venta.canal)?.etiqueta}</span>
+          <span>Pago: {MEDIOS_PAGO.find((m) => m.valor === venta.medio_pago)?.etiqueta ?? 'Efectivo'}</span>
         </figcaption>
         <ul className="tiquete__lineas">
           {venta.items.map((item) => (
@@ -64,16 +68,28 @@ export default function Caja() {
   const [carrito, setCarrito] = useState({}) // { producto_id: cantidad }
   const [clienteId, setClienteId] = useState('')
   const [canal, setCanal] = useState('local')
+  const [medioPago, setMedioPago] = useState('efectivo')
+  const [turno, setTurno] = useState(undefined) // undefined = cargando · null = caja cerrada
+  const [movimiento, setMovimiento] = useState('') // "" | "entrada" | "salida" (modal abierto)
+  const [cerrando, setCerrando] = useState(false)
   const [nuevoCliente, setNuevoCliente] = useState(null) // { nombre, barrio, telefono } mientras se crea
   const [erroresCliente, setErroresCliente] = useState({})
   const [venta, setVenta] = useState(null)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
 
-  // Productos y clientes del negocio
+  // 0. ¿Está abierta la caja? (el turno trae los totales del día)
+  function cargarTurno() {
+    obtenerTurno().then((d) => setTurno(d.turno)).catch((e) => { setTurno(null); setError(e.message) })
+  }
+
+  // Productos (los retirados no se venden), clientes y turno del negocio
   function cargar() {
-    obtenerProductos().then((d) => setProductos(d.productos.filter((p) => p.activo !== false))) // los retirados no se venden.catch((e) => setError(e.message))
+    obtenerProductos()
+      .then((d) => setProductos(d.productos.filter((p) => p.activo !== false)))
+      .catch((e) => setError(e.message))
     obtenerClientesCaja().then((d) => setClientes(d.clientes)).catch(() => {})
+    cargarTurno()
   }
   useEffect(cargar, [])
 
@@ -89,7 +105,9 @@ export default function Caja() {
 
   function cambiarCantidad(producto, cambio) {
     setCarrito((actual) => {
-      const nueva = Math.min((actual[producto.producto_id] ?? 0) + cambio, producto.inventario_actual)
+      // Un servicio no tiene existencias (inventario_actual = null): no hay tope
+      const tope = producto.tipo === 'servicio' ? 1000 : producto.inventario_actual
+      const nueva = Math.min((actual[producto.producto_id] ?? 0) + cambio, tope)
       const copia = { ...actual }
       if (nueva <= 0) delete copia[producto.producto_id]
       else copia[producto.producto_id] = nueva
@@ -121,8 +139,10 @@ export default function Caja() {
         items: lineas.map((l) => ({ producto_id: l.producto.producto_id, cantidad: l.cantidad })),
         cliente_id: clienteId,
         canal,
+        medio_pago: medioPago,
       })
       setVenta(resultado)
+      cargarTurno() // los totales de la caja cambiaron
       // El inventario que se ve baja de inmediato (el servidor ya lo descontó)
       if (!resultado.modo_demo) {
         setProductos((lista) => lista.map((p) => {
@@ -132,6 +152,7 @@ export default function Caja() {
       }
     } catch (e) {
       setError(e.message)
+      if (e.estado === 409 && /abre la caja/i.test(e.message)) cargarTurno() // alguien cerró la caja
     } finally {
       setOcupado(false)
     }
@@ -142,9 +163,25 @@ export default function Caja() {
     setCarrito({})
     setClienteId('')
     setCanal('local')
+    setMedioPago('efectivo')
   }
 
   if (venta) return <Recibo venta={venta} alCerrar={nuevaVenta} />
+
+  // 0. Mientras se sabe si la caja está abierta
+  if (turno === undefined) return <div className="esqueleto" style={{ height: 320, borderRadius: 12 }} />
+
+  // 0. Caja cerrada: primero hay que abrirla (el dueño ve también los cierres anteriores)
+  if (turno === null) {
+    return (
+      <>
+        <h1 className="pagina__titulo">Caja</h1>
+        {error && <p className="aviso aviso--error" role="alert">{error}</p>}
+        <AbrirCaja alAbrir={(abierto) => { setTurno(abierto); setError('') }} />
+        {esAdministrador && <HistorialTurnos />}
+      </>
+    )
+  }
 
   // Sin productos no hay qué vender: se explica qué hacer
   if (productos && !productos.length) {
@@ -165,6 +202,17 @@ export default function Caja() {
       <p className="pagina__bajada">Toca los productos para armar la venta. El inventario se descuenta solo.</p>
       {error && <p className="aviso aviso--error" role="alert">{error}</p>}
 
+      {/* 0. La caja abierta: totales del turno, entradas, salidas y cierre */}
+      <BarraTurno turno={turno} alMovimiento={setMovimiento} alCerrar={() => setCerrando(true)} />
+      {movimiento && (
+        <ModalMovimiento tipoInicial={movimiento} esDueno={esAdministrador} alCancelar={() => setMovimiento('')}
+          alGuardar={(r) => { setMovimiento(''); setTurno(r.turno); avisar(r.modo_demo ? 'Modo demo: no se guardó.' : 'Movimiento guardado') }} />
+      )}
+      {cerrando && (
+        <ModalCierre turno={turno} alCancelar={() => setCerrando(false)}
+          alCerrar={() => { setCerrando(false); setTurno(null) }} />
+      )}
+
       <div className="caja">
         {/* 1. Productos */}
         <section className="caja-productos" aria-label="Productos">
@@ -177,15 +225,16 @@ export default function Caja() {
           <ul className="caja-lista">
             {visibles.map((p) => {
               const enCarrito = carrito[p.producto_id] ?? 0
-              const agotado = p.inventario_actual - enCarrito <= 0
+              const esServicio = p.tipo === 'servicio'
+              const agotado = !esServicio && p.inventario_actual - enCarrito <= 0
               return (
                 <li key={p.producto_id}>
                   <button type="button" className={`caja-producto${enCarrito ? ' elegido' : ''}`} disabled={agotado}
                     onClick={() => cambiarCantidad(p, 1)} aria-label={`Agregar ${p.nombre}, ${formatearPesos(p.precio)}`}>
                     <span className="caja-producto__nombre">{p.nombre}</span>
                     <span className="caja-producto__precio">{formatearPesos(p.precio)}</span>
-                    <span className={`caja-producto__quedan${p.inventario_actual <= 5 ? ' poco' : ''}`}>
-                      {agotado && !enCarrito ? 'Agotado' : `Quedan ${p.inventario_actual - enCarrito}`}
+                    <span className={`caja-producto__quedan${!esServicio && p.inventario_actual <= (p.stock_minimo ?? 5) ? ' poco' : ''}`}>
+                      {esServicio ? 'Servicio' : agotado && !enCarrito ? 'Agotado' : `Quedan ${p.inventario_actual - enCarrito}`}
                     </span>
                     {enCarrito > 0 && <span className="caja-producto__contador" aria-hidden="true">{enCarrito}</span>}
                   </button>
@@ -221,7 +270,7 @@ export default function Caja() {
                   </button>
                   <strong aria-live="polite">{cantidad}</strong>
                   <button type="button" className="boton-icono" onClick={() => cambiarCantidad(producto, 1)}
-                    disabled={cantidad >= producto.inventario_actual} aria-label={`Agregar uno de ${producto.nombre}`}>
+                    disabled={producto.tipo !== 'servicio' && cantidad >= producto.inventario_actual} aria-label={`Agregar uno de ${producto.nombre}`}>
                     <IconPlus size={16} stroke={1.75} />
                   </button>
                 </span>
@@ -279,6 +328,17 @@ export default function Caja() {
               <label key={c.valor} className={canal === c.valor ? 'activo' : ''}>
                 <input type="radio" name="canal" value={c.valor} checked={canal === c.valor} onChange={() => setCanal(c.valor)} />
                 {c.etiqueta}
+              </label>
+            ))}
+          </fieldset>
+
+          {/* 4b. Medio de pago: decide en qué parte de la caja cae la plata */}
+          <fieldset className="caja-canal">
+            <legend>¿Cómo pagó?</legend>
+            {MEDIOS_PAGO.map((m) => (
+              <label key={m.valor} className={medioPago === m.valor ? 'activo' : ''}>
+                <input type="radio" name="medio_pago" value={m.valor} checked={medioPago === m.valor} onChange={() => setMedioPago(m.valor)} />
+                {m.etiqueta}
               </label>
             ))}
           </fieldset>
