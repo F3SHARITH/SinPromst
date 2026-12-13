@@ -247,7 +247,7 @@ async function procesarTelegram(evento) {
   const productos = (await leerTabla("productos", negocioId)).filter(estaActivo);
   let respuesta;
   if (/^\/(start|ayuda)(@\w+)?\b/i.test(texto)) {
-    respuesta = "¡Hola! Consulta inventario escribiendo el nombre del producto. Para pedir: /pedido 2 arroz, 1 leche. Tu pedido quedará pendiente de confirmación.";
+    respuesta = "¡Hola! Consulta inventario escribiendo el nombre del producto. Para pedir: /pedido cantidad nombre exacto, cantidad nombre exacto (ejemplo: /pedido 2 Arroz 1 kg, 1 Leche 1 L). Tu pedido quedará pendiente de confirmación.";
   } else if (/^\/pedido\b/i.test(texto)) {
     const partes = texto.replace(/^\/pedido\b/i, "").trim().split(",").map((x) => x.trim()).filter(Boolean);
     const items = [];
@@ -264,7 +264,7 @@ async function procesarTelegram(evento) {
       else if (cantidad > Number(p.inventario_actual)) errores.push(`Solo quedan ${p.inventario_actual} de ${p.nombre}.`);
       else items.push({ producto_id: p.producto_id, nombre: p.nombre, cantidad, precio_unitario: Number(p.precio), total: cantidad * Number(p.precio) });
     }
-    if (!partes.length) errores.push("Indica los productos así: /pedido 2 arroz, 1 leche");
+    if (!partes.length) errores.push("Indica los productos así: /pedido cantidad nombre exacto, cantidad nombre exacto (ejemplo: /pedido 2 Arroz 1 kg, 1 Leche 1 L)");
     if (errores.length) respuesta = `${errores.join("\n")}\nCorrige el pedido y vuelve a enviarlo.`;
     else {
       const id = randomUUID(); const fecha = new Date().toISOString();
