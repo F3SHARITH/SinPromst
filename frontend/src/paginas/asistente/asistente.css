@@ -1,0 +1,97 @@
+/* =====================================================================
+   asistente.css · Módulo del asistente: números, pestañas, simulador,
+   respuestas automáticas y guía
+   ===================================================================== */
+
+.campo__ayuda { font-size: var(--texto-xs); color: var(--tinta-tenue); }
+
+.numeros-asistente { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.numeros-asistente .tarjeta { display: grid; gap: 2px; }
+.numeros-asistente span { font-size: var(--texto-sm); color: var(--tinta-suave); }
+.numeros-asistente strong { font-family: var(--fuente-titulo); font-weight: 500; font-size: var(--texto-xl); color: var(--verde-700); }
+.numeros-asistente__tema { font-size: var(--texto-lg) !important; }
+
+/* Pestañas fijas */
+.pestanas { display: flex; gap: 4px; border-bottom: 1px solid var(--borde); margin-bottom: 20px; overflow-x: auto; }
+.pestana {
+  position: relative; min-height: 44px; padding: 0 16px; border: 0; background: none; cursor: pointer; white-space: nowrap;
+  font: 500 var(--texto-sm) var(--fuente-texto); color: var(--tinta-suave);
+}
+.pestana::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--verde-600);
+  transform: scaleX(0); transition: transform var(--dur-media) var(--curva-salida);
+}
+.pestana.activa { color: var(--verde-700); }
+.pestana.activa::after { transform: scaleX(1); }
+
+/* ---------- Simulador ---------- */
+.simulador { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 28px; align-items: start; }
+.telefono { border: 1px solid var(--borde); border-radius: 28px; overflow: hidden; background: var(--superficie); box-shadow: var(--sombra-suave); }
+.telefono__barra { display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--verde-600); color: #fff; }
+.telefono__barra div { display: grid; line-height: 1.25; }
+.telefono__barra strong { font-weight: 500; font-size: var(--texto-sm); }
+.telefono__barra span { font-size: 11px; opacity: 0.85; }
+.telefono__chat { display: grid; gap: 8px; align-content: start; padding: 16px; height: 420px; overflow-y: auto; background: #efeae2; }
+.telefono__chat .burbuja { font-size: var(--texto-sm); }
+.burbuja--espera { background: #fff4e6; }
+.entra-burbuja { animation: subir var(--dur-media) var(--curva-salida) both; }
+.respuesta-asistente { display: grid; gap: 4px; justify-items: end; }
+.borrador { justify-self: stretch; display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--superficie); border: 1px dashed var(--naranja-600); }
+.borrador span { font-size: 11px; color: var(--naranja-700); font-weight: 500; }
+.borrador p { margin: 0; font-size: var(--texto-sm); }
+.borrador .boton { justify-self: start; min-height: 34px; padding: 0 10px; }
+.telefono__entrada { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--borde); }
+.telefono__entrada input {
+  flex: 1; min-width: 0; min-height: var(--alto-control); padding: 0 14px; border-radius: 999px; border: 1px solid var(--borde-fuerte);
+  font: var(--texto-md) var(--fuente-texto);
+}
+.telefono__entrada input:focus { outline: none; border-color: var(--verde-600); box-shadow: 0 0 0 3px var(--verde-100); }
+.telefono__entrada .boton { width: var(--alto-control); padding: 0; border-radius: 50%; }
+.simulador__error { display: block; padding: 0 16px 10px; }
+.simulador__sugerencias p { margin: 0 0 10px; color: var(--tinta-suave); font-size: var(--texto-sm); }
+.simulador__sugerencias .chip:disabled { opacity: 0.5; }
+
+/* ---------- Respuestas automáticas ---------- */
+.config { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.config__formulario { display: grid; gap: 16px; }
+.tono { border: 0; margin: 0; padding: 0; display: flex; gap: 10px; flex-wrap: wrap; }
+.tono legend { font-size: var(--texto-sm); font-weight: 500; margin-bottom: 6px; }
+.tono__opcion { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: var(--radio-boton); border: 1px solid var(--borde-fuerte); cursor: pointer; font-size: var(--texto-sm); }
+.tono__opcion.activo { border-color: var(--verde-600); background: var(--verde-100); color: var(--verde-700); }
+.frecuentes { display: grid; gap: 8px; }
+.frecuentes__titulo { margin: 0; font-size: var(--texto-sm); font-weight: 500; }
+.frecuentes__fila { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; }
+.frecuentes__fila input { min-height: 40px; padding: 0 10px; border-radius: var(--radio-boton); border: 1px solid var(--borde-fuerte); font: var(--texto-sm) var(--fuente-texto); min-width: 0; }
+.config__vista { position: sticky; top: 90px; display: grid; gap: 10px; }
+.config__vista-titulo { margin: 0; font-size: var(--texto-sm); font-weight: 500; color: var(--tinta-suave); }
+.telefono__chat--previa { height: auto; border-radius: 20px; }
+
+/* ---------- Guía ---------- */
+.guia { display: grid; gap: 20px; }
+.guia__pasos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; }
+.guia__paso { position: relative; display: grid; gap: 8px; align-content: start; color: var(--verde-700); }
+.guia__paso h3 { font-size: var(--texto-md); color: var(--tinta); }
+.guia__paso p { margin: 0; font-size: var(--texto-sm); color: var(--tinta-suave); }
+.guia__numero { position: absolute; top: 14px; right: 16px; font-family: var(--fuente-titulo); font-size: var(--texto-xl); color: var(--borde-fuerte); }
+.guia__reglas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.guia__regla h3 { display: flex; align-items: center; gap: 8px; font-size: var(--texto-md); margin-bottom: 8px; }
+.guia__regla ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: var(--texto-sm); color: var(--tinta-suave); }
+.guia__regla--sola h3 { color: var(--verde-700); }
+.guia__regla--persona h3 { color: var(--naranja-700); }
+.guia__meta { display: grid; gap: 10px; }
+.guia__meta h3 { font-size: var(--texto-md); }
+.guia__meta ol { margin: 0; padding-left: 18px; font-size: var(--texto-sm); color: var(--tinta-suave); display: grid; gap: 4px; }
+.guia__url { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.guia__url code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 10px 12px; border-radius: var(--radio-boton); background: var(--fondo); font-size: var(--texto-xs); }
+
+@media (max-width: 960px) {
+  .simulador, .config, .guia__reglas { grid-template-columns: minmax(0, 1fr); }
+  .config__vista { position: static; }
+}
+@media (max-width: 600px) {
+  .numeros-asistente { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .numeros-asistente .tarjeta:last-child { grid-column: 1 / -1; }
+  .frecuentes__fila { grid-template-columns: minmax(0, 1fr) auto; }
+  .frecuentes__fila input:nth-child(2) { grid-column: 1; }
+  .telefono__chat { height: 360px; }
+}

@@ -1,0 +1,94 @@
+/* =====================================================================
+   acciones.css · Pantalla "Acciones de hoy", tarjetas, tabla y avisos
+   ===================================================================== */
+
+.acciones-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+
+.acciones-resumen { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; margin-bottom: 20px; }
+.acciones-resumen .tarjeta { display: grid; gap: 4px; }
+.acciones-resumen span { font-size: var(--texto-sm); color: var(--tinta-suave); }
+.acciones-resumen strong { font-family: var(--fuente-titulo); font-weight: 500; font-size: var(--texto-xl); font-variant-numeric: tabular-nums; }
+.acciones-resumen__plata strong { color: var(--verde-700); }
+.barra-avance { height: 8px; border-radius: 4px; background: var(--fondo); overflow: hidden; margin-top: 6px; }
+.barra-avance div { height: 100%; background: var(--naranja-600); border-radius: 4px; transform-origin: left; transition: transform 900ms var(--curva-salida); }
+
+.acciones-controles { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  min-height: 36px; padding: 0 14px; border-radius: var(--radio-etiqueta); border: 1px solid var(--borde-fuerte);
+  background: var(--superficie); color: var(--tinta-suave); font: 500 var(--texto-sm) var(--fuente-texto); cursor: pointer;
+  transition: background-color var(--dur-rapida), color var(--dur-rapida), transform var(--dur-rapida) var(--curva-salida);
+}
+.chip:active { transform: scale(0.96); }
+.chip--activo { background: var(--verde-600); border-color: var(--verde-600); color: #fff; }
+
+.selector-vista { display: inline-flex; padding: 3px; border-radius: var(--radio-boton); background: var(--superficie); border: 1px solid var(--borde); }
+.selector-vista button { display: grid; place-items: center; width: 38px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--tinta-suave); cursor: pointer; }
+.selector-vista button[aria-pressed="true"] { background: var(--verde-100); color: var(--verde-700); }
+
+/* ---------- Tarjetas de acción ---------- */
+.lista-acciones { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+
+.accion {
+  display: grid; gap: 14px; padding: 20px; border-radius: 16px;
+  background: var(--superficie); border: 1px solid var(--borde);
+  transition: border-color var(--dur-media), transform var(--dur-media) var(--curva-salida), box-shadow var(--dur-media);
+}
+.accion:hover { transform: translateY(-2px); box-shadow: var(--sombra-suave); }
+.accion--hecha { background: #fafbf9; }
+.accion--hecha .accion__titulos h3, .accion--hecha .accion__plata { color: var(--tinta-suave); }
+.accion--hecha .accion__icono { background: var(--verde-600); color: #fff; }
+
+.accion__cabeza { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.accion__icono { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; transition: background-color var(--dur-media); }
+.accion__prioridad { margin: 0 0 2px; font-size: var(--texto-xs); color: var(--naranja-700); font-weight: 500; }
+.accion__titulos h3 { font-size: 1.125rem; }
+.accion__plata { margin: 0; text-align: right; font-family: var(--fuente-titulo); font-weight: 500; font-size: var(--texto-lg); color: var(--verde-700); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.accion__plata span { display: block; font: 400 var(--texto-xs) var(--fuente-texto); color: var(--tinta-tenue); }
+.accion__detalle { margin: 0; color: var(--tinta-suave); font-size: var(--texto-sm); }
+
+/* El mensaje se ve como una burbuja de WhatsApp: así se entiende que es para enviar */
+.accion__mensaje { padding: 12px; border-radius: 12px; background: #efeae2; }
+.accion__mensaje p { margin: 0; padding: 10px 12px; max-width: 92%; border-radius: 12px; border-top-right-radius: 4px; margin-left: auto; background: #d9fdd3; font-size: var(--texto-sm); }
+
+.accion__botones { display: flex; gap: 10px; flex-wrap: wrap; }
+.accion__botones .boton { flex: 1 1 180px; }
+.boton--hecha { background: var(--verde-100); border-color: var(--verde-100); color: var(--verde-700); }
+.boton--hecha:disabled { opacity: 1; cursor: default; }
+
+/* ---------- Tabla (vista de computador) ---------- */
+.tabla-contenedor { padding: 0; overflow-x: auto; }
+.tabla { width: 100%; border-collapse: collapse; font-size: var(--texto-sm); }
+.tabla th { text-align: left; font-weight: 500; color: var(--tinta-suave); padding: 12px 16px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+.tabla td { padding: 12px 16px; border-bottom: 1px solid var(--borde); vertical-align: middle; }
+.tabla tr:last-child td { border-bottom: 0; }
+.tabla tbody tr { transition: background-color var(--dur-rapida); }
+.tabla tbody tr:hover { background: var(--fondo); }
+.tabla .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mini-icono { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; margin-right: 10px; vertical-align: middle; }
+
+/* ---------- Comunes ---------- */
+.girando { animation: girar 900ms linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+
+/* Avisos flotantes (toasts) */
+.avisos { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; pointer-events: none; }
+.aviso-flotante {
+  display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 18px; border-radius: 12px;
+  background: var(--banda-oscura); color: #fff; font-size: var(--texto-sm); box-shadow: 0 10px 30px rgb(15 31 23 / 25%);
+  animation: subir var(--dur-media) var(--curva-salida);
+}
+
+@media (max-width: 860px) {
+  .acciones-resumen { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .selector-vista { display: none; }  /* en el celular, solo tarjetas */
+  .avisos { bottom: 88px; width: calc(100% - 32px); }
+  .accion__cabeza { grid-template-columns: auto minmax(0, 1fr); }
+  .accion__plata { grid-column: 2; text-align: left; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-dibujado { animation: none; stroke-dashoffset: 0; }
+  .girando { animation: none; }
+  .accion:hover { transform: none; }
+}

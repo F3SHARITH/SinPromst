@@ -7,7 +7,7 @@
 |---|---|
 | 🌐 **Demo en línea** | _Se agrega cuando Amplify Hosting publique la rama `main`_ |
 | 🎬 **Video** | _Se agrega al grabarlo (máximo 5 minutos)_ |
-| 🧪 **Datos** | **Todos son de prueba**: ningún nombre, cliente ni chat es real |
+| 🧪 **Datos** | **Cada negocio, sus datos**: un negocio nuevo entra vacío y carga los suyos (Excel o Caja). La tienda de demo es de prueba y está marcada "Demo" |
 
 ---
 
@@ -31,11 +31,23 @@ responder **una sola pregunta de negocio**:
 
 ### **"¿Qué hago HOY para vender más y dejar de perder plata?"**
 
-| Pantalla | Qué hace |
+Sirve para cualquier negocio: **de la tienda de barrio a la cadena con varias sedes**. Cada negocio ve **solo sus datos**
+y tiene tres roles: **equipo VendeMás** (aprueba negocios nuevos), **administrador** (el dueño) y **colaborador** (el empleado).
+Pruébalo sin registrarte con los botones "Probar como…" del inicio, o crea un negocio real vacío ([guía](docs/guia-datos-reales.md)).
+
+| Módulo | Qué hace |
 |---|---|
+| 🏠 **Inicio** | Tablero del día: plata en juego, avance de acciones hechas, el asistente y las ventas de 30 días |
 | 📋 **Tus 5 acciones de hoy** | Cinco tarjetas con la **plata en juego** y un **mensaje de WhatsApp escrito por la IA**, listo para copiar |
-| 🧬 **El ADN de tus ventas** | Lo que revelan los chats: responder rápido vende 3 veces más, el domicilio es la objeción n.º 1… |
-| 💬 **Analiza un chat** | Pegas un chat y la IA explica por qué se perdió la venta y cómo responder |
+| 💬 **Asistente de WhatsApp** | Responde **al instante** las preguntas básicas (precio, si hay, horario, domicilio, pagos) con los datos reales del negocio; lo demás lo **pasa a una persona** con un borrador |
+| 🧬 **El ADN de tus ventas** | Calculado **en vivo con Athena** sobre los chats: responder rápido vende 3 veces más, el domicilio es la objeción n.º 1… y **Analiza un chat** con IA |
+| 👥 **Clientes** | Quién dejó de venir y los mejores clientes, con botón para escribirles por WhatsApp |
+| 💵 **Caja** | Registra cada venta desde el celular: el precio lo pone el servidor y el **inventario se descuenta solo** |
+| 📦 **Productos** (admin) | Inventario con búsqueda, existencias bajas resaltadas y edición de precio y unidades |
+| 📤 **Cargar datos** (admin) | Productos, clientes y ventas desde **Excel o CSV** (con plantillas): revisa cada fila y guarda solo las válidas |
+| 🏪 **Mi negocio · Equipo** (admin) | Datos del negocio (los usa el asistente), **invitar y retirar colaboradores** y **Borrar mis datos** |
+| 🏢 **Negocios** (equipo VendeMás) | Aprobar las solicitudes de negocios nuevos: crea el negocio vacío y a su dueño en Cognito |
+| ⚖️ **Términos y privacidad** | Aceptación obligatoria (Ley 1581 de 2012), versión y fecha guardadas, derecho a borrar los datos |
 
 **Las 5 acciones que encuentra** (cada una sale de una consulta SQL sobre los datos):
 
@@ -44,7 +56,7 @@ responder **una sola pregunta de negocio**:
 | 📦 | Producto que se va a agotar | La gaseosa se vende el **doble los sábados** y quedan 12 |
 | 🔴 | Plata quieta | Aceite de 3 L: **35 días sin venderse**, $90.000 quietos |
 | 🔁 | Clientes que dejaron de venir | **10 clientes** que venían cada 15 días |
-| ➕ | Venta cruzada | **8 clientes** llevan pan pero nunca queso |
+| ➕ | Venta cruzada | La consulta encuentra **sola** la pareja de productos que más se compra junta y a quién ofrecerle el segundo (sin productos escritos a mano) |
 | 🎁 | Mejores clientes | Los **10 que más compran** no han probado el yogur nuevo |
 
 ## 3. Arquitectura
@@ -52,19 +64,30 @@ responder **una sola pregunta de negocio**:
 ![Arquitectura de VendeMás](docs/arquitectura.png)
 
 ```
-Navegador (React) ──► Amplify Hosting (URL pública)
-        │
+Navegador (React + Vite) ──► Amplify Hosting (URL pública)
+        │  login ──► Amazon Cognito (grupos: plataforma / administradores / colaboradores)
         ▼
-API Gateway (HTTP API, con límite de peticiones)
+API Gateway (HTTP API · autorizador de Cognito · límite de peticiones)
+        │   cada Lambda averigua el NEGOCIO del usuario en DynamoDB (TablaMiembros)
+        │   y Athena solo ve las tablas *_n de ese negocio (partición "negocio")
         │
-        ├── GET  /acciones ─────────► Lambda acciones-de-hoy ──► Athena ──► S3 (datos)
-        │                                     │            └──► Bedrock (redacta los mensajes)
+        ├── GET  /acciones ─────────► Lambda acciones-de-hoy ──► caché del día (DynamoDB)
+        │                                     │  (1 vez al día) ─► Athena ──► S3 (ventas)
+        │                                     │                └► Bedrock (redacta los mensajes)
         │                                     └──► DynamoDB (acciones ya hechas)
-        ├── GET  /adn ──────────────► Lambda adn ──► Athena ──► S3 (chats)
-        ├── POST /analizar-chat ────► Lambda analizar-chat ──► Bedrock (analiza el chat)
-        └── POST /acciones/{id}/hecha ► Lambda marcar-hecha ──► DynamoDB
+        ├── POST /asistente/responder ► Lambda asistente ──► Bedrock + productos (Athena) + negocio (DynamoDB)
+        │                                     └── controles fijos: nada de precios inventados
+        ├── POST /subir-ventas ──────► Lambda subir-ventas ──► S3 vendemas-n/<tabla>/negocio=<id>/ (Cargar datos)
+        ├── /productos, /caja/* ─────► Lambda caja ──► S3 del negocio (venta + inventario que baja)
+        ├── /yo, /terminos, /negocio/estado, /negocio/datos ► Lambda cuenta (términos, guía, borrar mis datos)
+        ├── /equipo, /solicitudes/*/aprobar ► Lambdas equipo y solicitudes ──► Cognito (crear y retirar usuarios)
+        ├── GET  /clientes, /reportes ► Lambda reportes ──► Athena (consultas de Harold) + caché
+        ├── GET  /adn · POST /analizar-chat ► Lambdas de Harold ──► Athena / Bedrock
+        └── POST /demo/entrar ───────► Lambda demo-entrar ──► SSM (clave cifrada) ──► Cognito
 
-CloudWatch (logs + alarmas) ──► SNS ──► correo del equipo
+WhatsApp Business (Meta) ──► /webhook/whatsapp ──► Lambda asistente   (listo, sin probar con cuenta real)
+EventBridge (5:00 a. m.) ──► prepara acciones, ADN y reportes del día de CADA negocio activo
+CloudWatch (logs + 16 alarmas: errores de las 13 Lambdas, 5xx y uso alto de la IA) ──► SNS ──► correo del equipo
 ```
 
 **Todo el backend está escrito como código** en [`amplify/backend.ts`](amplify/backend.ts)
@@ -76,11 +99,14 @@ CloudWatch (logs + alarmas) ──► SNS ──► correo del equipo
 |---|---|---|
 | **AWS Amplify (Gen 2)** | Publica la app y despliega el backend desde GitHub | Infraestructura como código y publicación automática |
 | **Amazon S3** | Guarda los archivos de datos (privado) | Barato y es la base de Athena |
-| **Amazon Athena + AWS Glue** | Consultas SQL directo sobre los archivos de S3 | Sin servidores de base de datos; se paga por consulta |
+| **Amazon Athena + AWS Glue** | Consultas SQL directo sobre los archivos de S3, con tablas **separadas por negocio** (proyección de particiones "inyectada") | Sin servidores de base de datos; se paga por consulta; Athena rechaza consultas sin negocio |
 | **AWS Lambda** | La lógica de cada ruta de la API | Serverless: solo cobra cuando se usa |
 | **Amazon API Gateway** | La puerta de entrada HTTPS de la app | Límite de peticiones y CORS sin código extra |
 | **Amazon Bedrock** | La IA que redacta mensajes y analiza chats | Modelos administrados, pago por uso |
-| **Amazon DynamoDB** | Guarda las acciones que la tienda marcó como hechas | Persistencia simple, pago por petición |
+| **Amazon Cognito** | Login, 3 roles (plataforma, administrador, colaborador), invitaciones con clave temporal | Usuarios administrados; gratis hasta 10.000 al mes |
+| **Amazon DynamoDB** | Miembros y negocios, acciones hechas, caché del día, datos del negocio, historial del asistente y solicitudes | Pago por petición; el TTL borra solo lo viejo |
+| **AWS Systems Manager (SSM)** | Guarda cifradas las claves de las cuentas demo | Nunca hay contraseñas en el código ni en el navegador |
+| **Amazon EventBridge** | Cada madrugada prepara las acciones, el ADN y los reportes del día | El primer visitante no espera los ~10 s de Athena + IA |
 | **Amazon CloudWatch** | Logs ordenados y alarmas de errores | Enterarnos de un fallo antes que el usuario |
 | **Amazon SNS** | Envía el correo cuando suena una alarma | Integración directa con CloudWatch |
 
@@ -90,13 +116,23 @@ CloudWatch (logs + alarmas) ──► SNS ──► correo del equipo
 - **Permisos mínimos**: cada Lambda solo puede hacer lo suyo (por ejemplo, `marcar-hecha` solo escribe en DynamoDB y `acciones-de-hoy` solo lee).
 - **La IA no escribe consultas SQL**: las 5 consultas son fijas; la IA solo redacta textos. Así nadie puede engañarla para leer o borrar datos.
 - **Bedrock limitado a 2 modelos** concretos en el permiso de IAM.
+- **Login con roles (Cognito)**: sin token la API responde 401 sin despertar ninguna Lambda; el colaborador recibe 403 en lo que es de administrador. Sin registro público.
+- **El asistente no inventa**: solo responde solo lo básico y, si su respuesta trae una cifra que no está en los datos del negocio, la pasa a una persona. El mensaje del cliente se trata como información, nunca como órdenes.
+- **Cada negocio, sus datos**: el negocio de cada usuario lo decide el servidor (TablaMiembros), nunca el navegador. Las tablas de Athena exigen `negocio = '...'` en cada consulta y el id se valida antes de usarlo (sin inyección de SQL). Probado de punta a punta con `npm run probar-real`.
+- **Cargar datos revisa cada fila** (fecha y día de la semana, total = cantidad × precio, que el producto exista en el negocio…) y las Lambdas de carga y Caja pueden leer y escribir, pero **no borrar**. Solo "Borrar mis datos" (con doble confirmación) puede borrar, y solo la carpeta del negocio.
+- **La Caja pone el precio desde el servidor** y no deja vender más de lo que hay.
+- **Términos y política de datos** (Ley 1581 de 2012): aceptación obligatoria con versión y fecha; derecho a borrar los datos.
+- **El webhook de WhatsApp exige la firma de Meta**; sin ella responde 401.
+- **Modo demo**: las cuentas de "Probar como…" pueden usar todo, pero no cambian los datos que ven los demás visitantes (los datos del negocio no se guardan y las ventas subidas van a una carpeta aparte).
+- **Límites por ruta** en lo que usa la IA (2 peticiones por segundo) y **alarmas de uso alto**: un abuso no se convierte en una factura sorpresa.
 - **Bucket S3 privado**, cifrado y solo por HTTPS.
 - **Sin llaves en el código**: las Lambdas usan su rol de IAM; el correo de alertas se pasa como variable de entorno.
 - **Límite de peticiones** en la API (10 por segundo) para que nadie abuse de la demo ni de la IA.
 - **Logs sin datos sensibles**: nunca se registran nombres ni textos de chats.
 
 **Costos** (plan Gratis de AWS)
-- Lambda, API Gateway, DynamoDB, alarmas y SNS entran en la capa gratuita con este uso.
+- Lambda, API Gateway, DynamoDB, Cognito, alarmas y SNS entran en la capa gratuita con este uso.
+- **Caché diaria**: las acciones, los clientes y los reportes se calculan una vez al día (Athena + IA) y no en cada visita: la app responde en menos de 3 s.
 - Athena cobra por datos leídos: los archivos pesan menos de 1 MB y cada consulta tiene un tope de 100 MB.
 - Presupuesto de AWS de **USD 5 al mes** con alertas al 85 % y al 100 %.
 
@@ -116,11 +152,13 @@ uv run datos/comprobar_patrones.py  # comprueba los 6 patrones con números
 ```
 SinPromst/
 ├── amplify/            # Backend como código (Amplify Gen 2)
-│   ├── backend.ts      #   S3, Athena, API, permisos, DynamoDB y alarmas
-│   └── functions/      #   Una carpeta por Lambda (resource.ts = configuración, handler.ts = código)
+│   ├── backend.ts      #   Cognito, Athena, API, permisos, DynamoDB y alarmas
+│   ├── auth/           #   Login con Cognito y los 2 roles
+│   └── functions/      #   Una carpeta por Lambda (resource.ts = configuración, handler = código)
 ├── amplify.yml         # Cómo Amplify Hosting construye y publica todo
-├── frontend/           # App React (Vite)
-├── backend/            # Taller de Harold: consultas SQL y lógica antes de integrarla
+├── frontend/           # App React (Vite): inicio público, login y los módulos
+├── backend/            # Harold: consultas SQL (sql/) y lógica de acciones, Athena y Bedrock (funciones/)
+├── scripts/            # Pruebas de la API, cuentas demo, limpiar la demo y empaquetar las consultas
 ├── datos/              # Datos de prueba y sus scripts
 └── docs/
     ├── contrato.md     # Formato exacto de cada ruta de la API
@@ -141,10 +179,24 @@ npm install
 #    (CORREO_ALERTAS es opcional: recibe los correos de las alarmas)
 CORREO_ALERTAS=tu-correo@ejemplo.com npx ampx sandbox --once
 
-# 3. Correr la app apuntando a esa API
+# 3. Crear las 2 cuentas demo (claves al azar, guardadas cifradas en SSM)
+#    y copiar la tienda de demo a su carpeta por negocio
+npm run usuarios-demo
+npm run migrar-demo
+#    (opcional) un negocio real vacío con sus usuarios: ver docs/guia-datos-reales.md
+#    npm run negocio-prueba -- --nombre "Mi Tienda" --admin correo --colaborador correo --plataforma correo
+
+# 4. Probar: unitarias (7), API con la demo (74) y un negocio REAL de punta a punta (31)
+npm run unitarias
+npm run probar
+npm run probar-real   # crea un negocio temporal, lo prueba todo y lo borra al final
+npm run limpiar-demo   # deja la demo como nueva después de probar
+
+# 5. Correr la app: crea frontend/.env.local con VITE_API_URL, VITE_COGNITO_CLIENT_ID
+#    y VITE_COGNITO_REGION (salen de amplify_outputs.json)
 cd frontend
 npm install
-VITE_API_URL=<api_url de amplify_outputs.json> npm run dev
+npm run dev
 ```
 
 Para publicar: conectar el repositorio en **Amplify Hosting** (rama `main`). El archivo
@@ -156,7 +208,7 @@ Para publicar: conectar el repositorio en **Amplify Hosting** (rama `main`). El 
 |---|---|
 | Sharith ([@F3SHARITH](https://github.com/F3SHARITH)) | AWS, datos, integración y entrega |
 | Harold ([@F4Harold](https://github.com/F4Harold)) | Backend: consultas SQL, Lambdas y Bedrock |
-| Kevin ([@KevinHernandez18](https://github.com/KevinHernandez18)) | Frontend: la app React |
+| Kevin ([@KevinHernandez18](https://github.com/KevinHernandez18)) | Frontend: la app React (primera versión de las pantallas) |
 
 **Cómo trabajamos:** cada tarea es un [issue](https://github.com/F3SHARITH/SinPromst/issues); cada
 persona trabaja en su rama (`sharith`, `harold`, `kevin`) y los cambios entran a `main` por Pull Request.

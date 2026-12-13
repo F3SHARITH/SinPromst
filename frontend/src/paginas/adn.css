@@ -1,0 +1,38 @@
+/* adn.css · Hallazgos del ADN, gráficas animadas y "Analiza un chat" */
+
+.hallazgos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-bottom: 48px; }
+.hallazgo { display: grid; gap: 10px; align-content: start; padding: 20px; border-radius: 16px; background: var(--superficie); border: 1px solid var(--borde); }
+.hallazgo__icono { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--naranja-100); color: var(--naranja-700); }
+.hallazgo h3 { font-size: 1.125rem; }
+.hallazgo > p { margin: 0; color: var(--tinta-suave); font-size: var(--texto-sm); }
+
+.grafica { margin: 6px 0 0; }
+.grafica figcaption { font-size: var(--texto-xs); color: var(--tinta-tenue); margin-bottom: 10px; }
+.grafica__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.grafica__etiqueta { display: flex; justify-content: space-between; font-size: var(--texto-sm); margin-bottom: 4px; }
+.grafica__etiqueta strong { font-weight: 500; font-variant-numeric: tabular-nums; }
+.grafica__fondo { height: 10px; border-radius: 5px; background: var(--fondo); overflow: hidden; }
+.grafica__barra { height: 100%; border-radius: 5px; background: #a9d4bc; transform-origin: left; transition: transform 900ms var(--curva-salida); }
+.grafica__barra--mayor { background: var(--verde-600); }
+
+.analizar { padding-top: 8px; border-top: 1px solid var(--borde); }
+.analizar__titulo { display: flex; align-items: center; gap: 10px; font-size: var(--texto-xl); margin: 32px 0 6px; }
+.analizar__grilla { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.analizar__formulario { display: grid; gap: 14px; }
+.analizar__contador { justify-self: end; font-size: var(--texto-xs); color: var(--tinta-tenue); font-variant-numeric: tabular-nums; }
+.analizar__contador.excedido { color: var(--rojo-600); }
+.analizar__botones { display: flex; gap: 10px; flex-wrap: wrap; }
+.analizar__botones .boton { flex: 1 1 160px; }
+
+.resultado { display: grid; gap: 12px; }
+.veredicto { justify-self: start; padding: 6px 12px; border-radius: var(--radio-etiqueta); font-weight: 500; font-size: var(--texto-sm); }
+.veredicto--venta { background: var(--verde-100); color: var(--verde-700); }
+.veredicto--perdida { background: var(--rojo-100); color: var(--rojo-600); }
+.resultado__motivo { margin: 0; font-size: var(--texto-md); }
+.resultado__objecion { margin: 0; color: var(--tinta-suave); font-size: var(--texto-sm); }
+.resultado__objecion strong { color: var(--naranja-700); font-weight: 500; }
+.resultado__consejo { display: flex; gap: 8px; margin: 0; padding: 12px; border-radius: 12px; background: var(--naranja-100); color: var(--naranja-700); font-size: var(--texto-sm); }
+
+@media (max-width: 860px) {
+  .analizar__grilla { grid-template-columns: minmax(0, 1fr); }
+}
