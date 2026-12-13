@@ -1,0 +1,66 @@
+/* =====================================================================
+   tokens.css · Los "ladrillos" del diseño de VendeMás
+   ---------------------------------------------------------------------
+   Colores, tipografía, espacios, radios y movimiento en un solo lugar.
+   Si cambias un color aquí, cambia en toda la app.
+   Estilo "profesional cercano": verde = confianza y dinero,
+   naranja = calidez y lo urgente.
+   ===================================================================== */
+
+:root {
+  /* Marca */
+  --verde-700: #0d4f30;
+  --verde-600: #16794a;
+  --verde-500: #1f8f5a;
+  --verde-100: #e7f3ec;
+  --naranja-700: #7a420c;
+  --naranja-600: #c9711a;
+  --naranja-100: #fdf0e1;
+  --rojo-600: #b42318;
+  --rojo-100: #fde8e6;
+
+  /* Neutros */
+  --tinta: #1f2a24;
+  --tinta-suave: #5f6b64;
+  --tinta-tenue: #8a958e;
+  --borde: #e4e8e4;
+  --borde-fuerte: #cfd6d0;
+  --fondo: #f5f7f4;
+  --superficie: #ffffff;
+  --banda-oscura: #0f1f17;
+
+  /* Tipografía (autoalojada con @fontsource, ver main.jsx) */
+  --fuente-titulo: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+  --fuente-texto: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --texto-xs: 0.75rem;   /* 12 */
+  --texto-sm: 0.875rem;  /* 14 */
+  --texto-md: 1rem;      /* 16 */
+  --texto-lg: 1.25rem;   /* 20 */
+  --texto-xl: 1.75rem;   /* 28 */
+  --texto-2xl: 2.75rem;  /* 44 */
+  --texto-3xl: 4rem;     /* 64 */
+
+  /* Espacios y formas */
+  --radio-tarjeta: 12px;
+  --radio-boton: 10px;
+  --radio-etiqueta: 999px;
+  --sombra-suave: 0 1px 2px rgb(15 31 23 / 6%), 0 4px 16px rgb(15 31 23 / 5%);
+  --ancho-max: 1200px;
+  --alto-control: 44px;   /* mínimo para tocar cómodo con el dedo */
+
+  /* Movimiento */
+  --curva-salida: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-rapida: 160ms;
+  --dur-media: 320ms;
+  --dur-lenta: 500ms;
+}
+
+/* Si la persona pidió "menos movimiento" en su celular o computador,
+   las animaciones se vuelven casi instantáneas en toda la app. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-rapida: 1ms;
+    --dur-media: 1ms;
+    --dur-lenta: 1ms;
+  }
+}

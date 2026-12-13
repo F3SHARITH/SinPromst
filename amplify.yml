@@ -20,8 +20,10 @@ frontend:
   phases:
     build:
       commands:
-        # La URL de la API sale de amplify_outputs.json (lo crea el paso del backend)
+        # La URL de la API y los datos del login salen de amplify_outputs.json (lo crea el paso del backend)
         - export VITE_API_URL=$(node -p "require('./amplify_outputs.json').custom.api_url")
+        - export VITE_COGNITO_CLIENT_ID=$(node -p "require('./amplify_outputs.json').auth.user_pool_client_id")
+        - export VITE_COGNITO_REGION=$(node -p "require('./amplify_outputs.json').auth.aws_region")
         - cd frontend
         - npm ci
         - npm run build

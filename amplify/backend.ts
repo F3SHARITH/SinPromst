@@ -3,11 +3,12 @@
 // ---------------------------------------------------------------------
 // Esto es "infraestructura como código" (Clase 8): en vez de crear todo
 // con clics en la consola, lo describimos aquí y Amplify Gen 2 lo crea
-// igual cada vez. Se divide en 4 bloques ("stacks"):
+// igual cada vez. Se divide en bloques ("stacks"):
+//   0. Login:      Amazon Cognito con 2 roles (administradores y colaboradores)
 //   1. Datos:      usa el bucket S3 y las tablas de Athena que YA creó el equipo
 //                  + crea el grupo de trabajo de Athena y la tabla DynamoDB
 //   2. Permisos:   cada Lambda recibe SOLO los permisos que necesita
-//   3. API:        API Gateway con las 4 rutas de docs/contrato.md
+//   3. API:        API Gateway con las rutas de docs/contrato.md, protegidas con Cognito
 //   4. Alarmas:    CloudWatch avisa por correo (SNS) si algo falla
 // Región: us-east-2 (Ohio).
 // =====================================================================
@@ -20,6 +21,7 @@ import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as apigwv2 from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
 import { SnsAction } from "aws-cdk-lib/aws-cloudwatch-actions";
 import * as sns from "aws-cdk-lib/aws-sns";
@@ -29,9 +31,12 @@ import { accionesDeHoy } from "./functions/acciones-de-hoy/resource";
 import { adn } from "./functions/adn/resource";
 import { analizarChat } from "./functions/analizar-chat/resource";
 import { marcarHecha } from "./functions/marcar-hecha/resource";
+import { demoEntrar } from "./functions/demo-entrar/resource";
+import { equipo } from "./functions/equipo/resource";
+import { auth } from "./auth/resource";
 
-// Todas las Lambdas deben estar aquí: la que falte, no se despliega.
-const backend = defineBackend({ accionesDeHoy, adn, analizarChat, marcarHecha });
+// Todo lo que se despliega debe estar aquí: lo que falte, no se crea.
+const backend = defineBackend({ auth, accionesDeHoy, adn, analizarChat, marcarHecha, demoEntrar, equipo });
 
 const BASE_DATOS = "vendemas";
 const GRUPO_ATHENA = "vendemas";
@@ -45,6 +50,34 @@ const MODELOS_IA = ["openai.gpt-oss-120b", "google.gemma-3-27b-it"]; // principa
 //   s3://<BUCKET_DATOS>/athena-results/       -> respuestas de Athena
 // Aquí NO se vuelven a crear (chocarían): solo se usan.
 const BUCKET_DATOS = "vendemas-datos-279837165025-20261212";
+
+// =====================================================================
+// 0. LOGIN (Cognito, definido en amplify/auth/resource.ts)
+// =====================================================================
+const { cfnUserPool, cfnUserPoolClient, cfnIdentityPool } = backend.auth.resources.cfnResources;
+
+// 0.1 Sin registro público: solo el administrador crea usuarios
+cfnUserPool.adminCreateUserConfig = { allowAdminCreateUserOnly: true };
+
+// 0.2 Formas de iniciar sesión permitidas:
+//     - USER_PASSWORD_AUTH: el formulario de login del frontend (correo + contraseña)
+//     - ADMIN_USER_PASSWORD_AUTH: la Lambda demo-entrar (botones "Probar como…")
+//     - REFRESH_TOKEN_AUTH: renovar la sesión sin volver a escribir la contraseña
+cfnUserPoolClient.explicitAuthFlows = [
+  "ALLOW_USER_PASSWORD_AUTH",
+  "ALLOW_ADMIN_USER_PASSWORD_AUTH",
+  "ALLOW_USER_SRP_AUTH",
+  "ALLOW_REFRESH_TOKEN_AUTH",
+];
+
+// 0.3 Sin acceso de "invitados" anónimos a AWS
+cfnIdentityPool.allowUnauthenticatedIdentities = false;
+
+const userPool = backend.auth.resources.userPool;
+const userPoolClient = backend.auth.resources.userPoolClient;
+
+// Dónde se guardan las contraseñas de las cuentas demo (las crea scripts/crear-usuarios-demo.mjs)
+const PARAMETROS_DEMO = ["/vendemas/demo/administrador", "/vendemas/demo/colaborador"];
 
 // =====================================================================
 // 1. DATOS
@@ -82,6 +115,8 @@ const lambdaAcciones = backend.accionesDeHoy.resources.lambda;
 const lambdaAdn = backend.adn.resources.lambda;
 const lambdaChat = backend.analizarChat.resources.lambda;
 const lambdaHecha = backend.marcarHecha.resources.lambda;
+const lambdaDemo = backend.demoEntrar.resources.lambda;
+const lambdaEquipo = backend.equipo.resources.lambda;
 
 // 2.1 Variables de entorno: así el código no escribe nombres "a mano"
 for (const fn of [backend.accionesDeHoy, backend.marcarHecha]) {
@@ -93,11 +128,17 @@ for (const fn of [backend.accionesDeHoy, backend.adn]) {
   fn.addEnvironment("ATHENA_WORKGROUP", GRUPO_ATHENA);   // si falta, usaría "primary" (sin permiso)
   fn.addEnvironment("ATHENA_MAX_WAIT_MS", "25000");      // 25 s: antes del corte de 30 s de API Gateway
 }
+// Nombres que usa el código de Harold (backend/funciones/acciones-de-hoy/bedrock.mjs).
+// Salen de MODELOS_IA, la misma lista del permiso de IAM: así nunca se desincronizan.
 for (const fn of [backend.accionesDeHoy, backend.analizarChat]) {
-  fn.addEnvironment("IA_REGION", region);
-  fn.addEnvironment("IA_MODELO", MODELOS_IA[0]);
-  fn.addEnvironment("IA_MODELO_RESPALDO", MODELOS_IA[1]);
+  fn.addEnvironment("BEDROCK_MODEL", MODELOS_IA[0]);
+  fn.addEnvironment("BEDROCK_FALLBACK_MODEL", MODELOS_IA[1]);
 }
+// Las Lambdas que hablan con Cognito necesitan saber cuál es el "user pool"
+for (const fn of [backend.demoEntrar, backend.equipo]) {
+  fn.addEnvironment("USER_POOL_ID", userPool.userPoolId);
+}
+backend.demoEntrar.addEnvironment("CLIENT_ID", userPoolClient.userPoolClientId);
 
 // 2.2 DynamoDB: una Lambda solo lee y la otra solo escribe
 tablaHechas.grantReadData(lambdaAcciones);
@@ -132,6 +173,22 @@ const permisoIA = new iam.PolicyStatement({
 lambdaAcciones.addToRolePolicy(permisoIA);
 lambdaChat.addToRolePolicy(permisoIA);
 
+// 2.5 Cuentas demo: leer SOLO sus 2 contraseñas en SSM e iniciar sesión en NUESTRO user pool
+lambdaDemo.addToRolePolicy(new iam.PolicyStatement({
+  actions: ["ssm:GetParameter"],
+  resources: PARAMETROS_DEMO.map((nombre) => `arn:aws:ssm:${region}:${cuenta}:parameter${nombre}`),
+}));
+lambdaDemo.addToRolePolicy(new iam.PolicyStatement({
+  actions: ["cognito-idp:AdminInitiateAuth"],
+  resources: [userPool.userPoolArn],
+}));
+
+// 2.6 Equipo: solo LEER quién está en cada grupo (no puede crear ni borrar usuarios)
+lambdaEquipo.addToRolePolicy(new iam.PolicyStatement({
+  actions: ["cognito-idp:ListUsersInGroup"],
+  resources: [userPool.userPoolArn],
+}));
+
 // =====================================================================
 // 3. API: API Gateway (HTTP API) con las 4 rutas del contrato (Clase 4)
 // =====================================================================
@@ -142,18 +199,35 @@ const api = new apigwv2.HttpApi(pilaApi, "ApiVendeMas", {
   corsPreflight: {
     // TODO (T6): cambiar "*" por la URL pública de Amplify cuando exista
     allowOrigins: ["*"],
-    allowMethods: [apigwv2.CorsHttpMethod.GET, apigwv2.CorsHttpMethod.POST],
-    allowHeaders: ["content-type"],
+    allowMethods: [apigwv2.CorsHttpMethod.GET, apigwv2.CorsHttpMethod.POST, apigwv2.CorsHttpMethod.PUT],
+    allowHeaders: ["content-type", "authorization"], // authorization = el token de Cognito
   },
 });
 
-const ruta = (path: string, metodo: apigwv2.HttpMethod, id: string, fn: typeof lambdaAcciones) =>
-  api.addRoutes({ path, methods: [metodo], integration: new HttpLambdaIntegration(id, fn) });
+// El "portero" de la API: solo deja pasar peticiones con un token válido de NUESTRO Cognito.
+// Si el token falta o está vencido, API Gateway responde 401 sin despertar la Lambda (no cuesta).
+const autorizador = new HttpUserPoolAuthorizer("AutorizadorCognito", userPool, {
+  userPoolClients: [userPoolClient],
+});
 
+// Agrega una ruta. Por defecto es PRIVADA (pide login); publica = true solo para la demo.
+const ruta = (path: string, metodo: apigwv2.HttpMethod, id: string, fn: typeof lambdaAcciones, publica = false) =>
+  api.addRoutes({
+    path,
+    methods: [metodo],
+    integration: new HttpLambdaIntegration(id, fn),
+    authorizer: publica ? undefined : autorizador,
+  });
+
+// Rutas privadas (cualquier usuario con sesión)
 ruta("/acciones", apigwv2.HttpMethod.GET, "RutaAcciones", lambdaAcciones);
 ruta("/adn", apigwv2.HttpMethod.GET, "RutaAdn", lambdaAdn);
 ruta("/analizar-chat", apigwv2.HttpMethod.POST, "RutaAnalizarChat", lambdaChat);
 ruta("/acciones/{id}/hecha", apigwv2.HttpMethod.POST, "RutaMarcarHecha", lambdaHecha);
+// Rutas privadas de administrador (la Lambda revisa el rol y responde 403 al colaborador)
+ruta("/equipo", apigwv2.HttpMethod.GET, "RutaEquipo", lambdaEquipo);
+// Rutas públicas
+ruta("/demo/entrar", apigwv2.HttpMethod.POST, "RutaDemoEntrar", lambdaDemo, true);
 
 // Límite de peticiones: la demo es pública, así nadie puede abusar (ni gastar la IA)
 const etapa = api.defaultStage!.node.defaultChild as apigwv2.CfnStage;
@@ -171,7 +245,10 @@ if (process.env.CORREO_ALERTAS) {
   temaAlertas.addSubscription(new subs.EmailSubscription(process.env.CORREO_ALERTAS));
 }
 
-const funciones = { "acciones-de-hoy": lambdaAcciones, adn: lambdaAdn, "analizar-chat": lambdaChat, "marcar-hecha": lambdaHecha };
+const funciones = {
+  "acciones-de-hoy": lambdaAcciones, adn: lambdaAdn, "analizar-chat": lambdaChat,
+  "marcar-hecha": lambdaHecha, "demo-entrar": lambdaDemo, equipo: lambdaEquipo,
+};
 for (const [nombre, fn] of Object.entries(funciones)) {
   const alarma = new cloudwatch.Alarm(pilaAlarmas, `Alarma-${nombre}`, {
     alarmName: `vendemas-${nombre}-errores`,

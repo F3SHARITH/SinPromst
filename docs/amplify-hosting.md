@@ -37,6 +37,12 @@ npx ampx sandbox delete --yes
   clic en **"Confirm subscription"** (si no lo confirmas, las alarmas no te llegan).
 
 ## Después de publicar
+0. **Regla para las rutas de la app** (sin esto, abrir directo `/app/acciones` da error 404):
+   en la consola de Amplify → tu app → **Hosting → Rewrites and redirects → Manage redirects**, agrega:
+   | Source address | Target address | Type |
+   |---|---|---|
+   | `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>` | `/index.html` | `200 (Rewrite)` |
+   Y crea las cuentas demo en ese ambiente: `npm run usuarios-demo` (con el `amplify_outputs.json` de producción).
 1. Copia la URL en el `README.md` (sección "Demo en línea").
 2. En `amplify/backend.ts`, cambia `allowOrigins: ["*"]` por la URL pública (más seguro).
 3. Abre la URL en el celular y prueba las 3 pantallas.

@@ -1,0 +1,95 @@
+// =====================================================================
+// cognito.js · Iniciar sesión con Amazon Cognito
+// ---------------------------------------------------------------------
+// Hablamos directo con la API de Cognito con fetch (sin la librería
+// aws-amplify), así la app pesa menos y el código se entiende mejor.
+//   - entrarConClave: el formulario de login (correo + contraseña)
+//   - entrarComoDemo:  los botones "Probar como…" (los atiende nuestra Lambda)
+//   - renovar:         pide un token nuevo cuando el actual vence (cada hora)
+// =====================================================================
+
+import { borrarSesion, datosDelToken, guardarSesion, leerSesion } from './almacen'
+
+const REGION = import.meta.env.VITE_COGNITO_REGION || 'us-east-2'
+const CLIENTE = import.meta.env.VITE_COGNITO_CLIENT_ID
+const API = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '')
+const URL_COGNITO = `https://cognito-idp.${REGION}.amazonaws.com/`
+
+// Llama a una operación de Cognito (así funciona su API pública)
+async function llamarCognito(operacion, cuerpo) {
+  const respuesta = await fetch(URL_COGNITO, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-amz-json-1.1',
+      'X-Amz-Target': `AWSCognitoIdentityProviderService.${operacion}`,
+    },
+    body: JSON.stringify(cuerpo),
+  })
+  const datos = await respuesta.json()
+  if (!respuesta.ok) {
+    // Mensajes claros en español para los errores más comunes
+    if (datos.__type?.includes('NotAuthorizedException')) throw new Error('Correo o contraseña incorrectos.')
+    if (datos.__type?.includes('UserNotFoundException')) throw new Error('Correo o contraseña incorrectos.')
+    throw new Error('No pudimos iniciar sesión. Intenta de nuevo.')
+  }
+  return datos
+}
+
+// Guarda los tokens y devuelve los datos del usuario
+function abrirSesion({ id_token, refresh_token }) {
+  const usuario = datosDelToken(id_token)
+  if (!usuario) throw new Error('La sesión no es válida.')
+  guardarSesion({ idToken: id_token, refreshToken: refresh_token, ...usuario })
+  return usuario
+}
+
+export async function entrarConClave(correo, clave) {
+  if (!CLIENTE) throw new Error('Falta configurar VITE_COGNITO_CLIENT_ID.')
+  const datos = await llamarCognito('InitiateAuth', {
+    AuthFlow: 'USER_PASSWORD_AUTH',
+    ClientId: CLIENTE,
+    AuthParameters: { USERNAME: correo.trim(), PASSWORD: clave },
+  })
+  const tokens = datos.AuthenticationResult
+  if (!tokens) throw new Error('Tu cuenta necesita un paso extra. Pídele ayuda al administrador.')
+  return abrirSesion({ id_token: tokens.IdToken, refresh_token: tokens.RefreshToken })
+}
+
+export async function entrarComoDemo(rol) {
+  if (!API) throw new Error('Falta configurar VITE_API_URL.')
+  const respuesta = await fetch(`${API}/demo/entrar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rol }),
+  })
+  const datos = await respuesta.json()
+  if (!respuesta.ok) throw new Error(datos.error || 'No pudimos abrir la demo.')
+  return abrirSesion(datos)
+}
+
+// Devuelve un token vigente: si al actual le queda menos de 1 minuto, lo renueva
+export async function tokenVigente() {
+  const sesion = leerSesion()
+  if (!sesion) return ''
+  if (sesion.venceEn - Date.now() > 60_000) return sesion.idToken
+
+  try {
+    const datos = await llamarCognito('InitiateAuth', {
+      AuthFlow: 'REFRESH_TOKEN_AUTH',
+      ClientId: CLIENTE,
+      AuthParameters: { REFRESH_TOKEN: sesion.refreshToken },
+    })
+    const usuario = abrirSesion({
+      id_token: datos.AuthenticationResult.IdToken,
+      refresh_token: sesion.refreshToken, // Cognito no manda uno nuevo: se conserva el anterior
+    })
+    return usuario ? leerSesion().idToken : ''
+  } catch {
+    borrarSesion()
+    return ''
+  }
+}
+
+export function salir() {
+  borrarSesion()
+}

@@ -1,0 +1,90 @@
+/* entrar.css · Pantalla de login: panel de marca (oscuro) + formulario */
+
+.entrar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.entrar__marca {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 40px 48px;
+  background: var(--banda-oscura);
+  color: #e9f1ec;
+  position: relative;
+  overflow: hidden;
+}
+/* Un círculo verde suave al fondo para dar profundidad (sin degradados chillones) */
+.entrar__marca::after {
+  content: "";
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  right: -180px;
+  bottom: -200px;
+  border-radius: 50%;
+  background: var(--verde-700);
+  opacity: 0.55;
+  animation: aparecer 1.2s var(--curva-salida) both;
+}
+.entrar__marca > * { position: relative; z-index: 1; }
+
+.entrar__logo {
+  font-family: var(--fuente-titulo);
+  font-size: var(--texto-lg);
+  color: #fff;
+  text-decoration: none;
+}
+.entrar__logo span { color: #f0a54e; }
+
+.entrar__cifra {
+  font-family: var(--fuente-titulo);
+  font-size: var(--texto-3xl);
+  line-height: 1;
+  margin: 0 0 8px;
+  color: #fff;
+}
+.entrar__mensaje p:last-child { margin: 0; max-width: 32ch; color: #b9cbbf; }
+
+.entrar__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.entrar__lista li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radio-tarjeta);
+  background: rgb(255 255 255 / 6%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  font-size: var(--texto-sm);
+}
+
+.entrar__panel { display: grid; place-items: center; padding: 32px 20px; }
+.entrar__caja { width: 100%; max-width: 400px; }
+.entrar__caja h1 { font-size: var(--texto-xl); margin-bottom: 6px; }
+.entrar__bajada { color: var(--tinta-suave); margin: 0 0 20px; }
+
+.entrar__demo { display: grid; gap: 10px; }
+
+.entrar__separador {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 24px 0 18px;
+  color: var(--tinta-tenue);
+  font-size: var(--texto-xs);
+}
+.entrar__separador::before,
+.entrar__separador::after { content: ""; flex: 1; height: 1px; background: var(--borde); }
+
+.entrar__formulario { display: grid; gap: 14px; }
+.entrar__nota { margin-top: 18px; font-size: var(--texto-xs); color: var(--tinta-tenue); }
+
+@media (max-width: 860px) {
+  .entrar { grid-template-columns: minmax(0, 1fr); }
+  .entrar__marca { padding: 24px 20px; gap: 18px; }
+  .entrar__cifra { font-size: var(--texto-2xl); }
+  .entrar__lista { display: none; }
+}

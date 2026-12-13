@@ -27,9 +27,13 @@ console.log(`Probando ${url}\n`);
 let pasaron = 0;
 let fallaron = 0;
 
-// Hace una petición y devuelve { codigo, cuerpo }
+// Token de la sesión con la que se hacen las peticiones (se cambia según el rol que se prueba)
+let tokenActual = "";
+
+// Hace una petición y devuelve { codigo, cuerpo }. Si hay sesión, manda el token de Cognito.
 async function pedir(metodo, ruta, cuerpo) {
   const opciones = { method: metodo, headers: {} };
+  if (tokenActual) opciones.headers.authorization = tokenActual;
   if (cuerpo !== undefined) {
     opciones.headers["content-type"] = "application/json";
     opciones.body = typeof cuerpo === "string" ? cuerpo : JSON.stringify(cuerpo);
@@ -47,6 +51,32 @@ function revisar(nombre, condicion, detalle = "") {
   else { fallaron++; console.log(`❌ ${nombre} ${detalle}`); }
 }
 
+// Inicia sesión con una cuenta demo y devuelve su token (o "" si falla)
+async function entrarComo(rol) {
+  tokenActual = "";
+  const respuesta = await pedir("POST", "/demo/entrar", { rol });
+  return respuesta.codigo === 200 ? respuesta.cuerpo.id_token : "";
+}
+
+// 1b. Login y roles
+const sinLogin = await pedir("GET", "/acciones");
+revisar("Sin iniciar sesión, GET /acciones responde 401", sinLogin.codigo === 401, `(llegó ${sinLogin.codigo})`);
+const rolMalo = await pedir("POST", "/demo/entrar", { rol: "jefe" });
+revisar("POST /demo/entrar con un rol inválido responde 400", rolMalo.codigo === 400, `(llegó ${rolMalo.codigo})`);
+
+const tokenColaborador = await entrarComo("colaborador");
+revisar("Entrar como colaborador devuelve un token", Boolean(tokenColaborador));
+tokenActual = tokenColaborador;
+const equipoColab = await pedir("GET", "/equipo");
+revisar("El colaborador recibe 403 en GET /equipo (solo administradores)", equipoColab.codigo === 403, `(llegó ${equipoColab.codigo})`);
+
+const tokenAdmin = await entrarComo("administrador");
+revisar("Entrar como administrador devuelve un token", Boolean(tokenAdmin));
+tokenActual = tokenAdmin;
+const equipoAdmin = await pedir("GET", "/equipo");
+revisar("El administrador ve el equipo (GET /equipo responde 200)", equipoAdmin.codigo === 200 && Array.isArray(equipoAdmin.cuerpo?.personas), `(llegó ${equipoAdmin.codigo})`);
+
+// El resto de las pruebas se hace con la sesión del administrador
 // 2. GET /acciones → 200 con una lista de acciones
 const acciones = await pedir("GET", "/acciones");
 revisar("GET /acciones responde 200", acciones.codigo === 200, `(llegó ${acciones.codigo})`);

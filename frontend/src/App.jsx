@@ -1,49 +1,44 @@
-import { useState } from 'react'
-import { usaDatosDeEjemplo } from './api'
+// =====================================================================
+// App.jsx · Las rutas (pantallas) de VendeMás
+// ---------------------------------------------------------------------
+//   /             inicio público (etapa 2; por ahora lleva al login)
+//   /entrar       login con cuenta o con las cuentas demo
+//   /app/...      la app, solo con sesión. Algunas pantallas, solo administrador.
+// =====================================================================
+
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { ProveedorSesion } from './sesion/SesionContexto'
+import { RequiereSesion, SoloAdmin } from './diseno/Rutas'
+import Layout from './diseno/Layout'
+import Entrar from './paginas/Entrar'
 import AccionesHoy from './paginas/AccionesHoy'
 import Adn from './paginas/Adn'
 import AnalizarChat from './paginas/AnalizarChat'
-
-const pantallas = [
-  { id: 'acciones', etiqueta: 'Acciones de hoy', componente: AccionesHoy },
-  { id: 'adn', etiqueta: 'ADN de tus ventas', componente: Adn },
-  { id: 'chat', etiqueta: 'Analiza un chat', componente: AnalizarChat },
-]
+import Equipo from './paginas/Equipo'
+import Proximamente from './paginas/Proximamente'
 
 export default function App() {
-  const [pantalla, setPantalla] = useState('acciones')
-  const PantallaActiva = pantallas.find((item) => item.id === pantalla).componente
-
   return (
-    <div className="App">
-      <header className="encabezado">
-        <a className="marca" href="/" aria-label="VendeMás, inicio">
-          Vende<span>Más</span>
-        </a>
-        <p className="encabezado__lema">Pequeños pasos, grandes ventas</p>
-      </header>
-      {usaDatosDeEjemplo() && (
-        <p className="aviso-modo" role="status">
-          Estás viendo datos de ejemplo. Configura <code>VITE_API_URL</code> para conectar la API.
-        </p>
-      )}
-      <nav className="navegacion" aria-label="Navegación principal">
-        {pantallas.map((item) => (
-          <button
-            aria-current={pantalla === item.id ? 'page' : undefined}
-            className={`navegacion__boton${pantalla === item.id ? ' activo' : ''}`}
-            key={item.id}
-            onClick={() => setPantalla(item.id)}
-            type="button"
-          >
-            {item.etiqueta}
-          </button>
-        ))}
-      </nav>
-      <main className="contenido">
-        <PantallaActiva />
-      </main>
-      <footer className="pie-pagina">VendeMás · Más claridad para vender mejor.</footer>
-    </div>
+    <ProveedorSesion>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Navigate to="/entrar" replace />} />
+          <Route path="/entrar" element={<Entrar />} />
+
+          <Route path="/app" element={<RequiereSesion><Layout /></RequiereSesion>}>
+            <Route index element={<Proximamente titulo="Inicio" descripcion="Tu resumen del día con la plata en juego y el avance de tus acciones." />} />
+            <Route path="acciones" element={<AccionesHoy />} />
+            <Route path="asistente" element={<Proximamente titulo="Asistente de WhatsApp" descripcion="Responde al instante las preguntas básicas de tus clientes." />} />
+            <Route path="adn" element={<><Adn /><AnalizarChat /></>} />
+            <Route path="clientes" element={<Proximamente titulo="Clientes" descripcion="Quién dejó de venir y quiénes son tus mejores clientes." />} />
+            <Route path="subir-ventas" element={<SoloAdmin><Proximamente titulo="Subir ventas" descripcion="Carga el Excel o CSV de tu caja y revisa cada fila antes de guardar." /></SoloAdmin>} />
+            <Route path="negocio" element={<SoloAdmin><Proximamente titulo="Mi negocio" descripcion="Nombre, sedes, horario, domicilios y formas de pago." /></SoloAdmin>} />
+            <Route path="equipo" element={<SoloAdmin><Equipo /></SoloAdmin>} />
+          </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </ProveedorSesion>
   )
 }
