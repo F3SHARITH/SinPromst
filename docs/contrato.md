@@ -255,7 +255,7 @@ Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con
 |---|---|---|
 | `POST /demo/entrar` | 🔓 | `{ "rol": "administrador" \| "colaborador" }` → `{ id_token, refresh_token, expira_en }`. La contraseña demo vive en SSM, nunca en el navegador |
 | `GET /demo/resumen` | 🔓 | → `{ negocio, total_plata_en_juego, calculado_en, acciones: [{ id, tipo, titulo, plata_en_juego }] }`. Solo lee la caché (sin mensajes) |
-| `POST /solicitudes` | 🔓 | `{ nombre, negocio, tipo, correo, sedes, mensaje?, acepta_terminos: true }` → `201 { recibida: true }`. `400` con `errores` por campo (también si no acepta los términos) |
+| `POST /solicitudes` | 🔓 | `{ nombre, negocio, tipo, correo, sedes, mensaje?, acepta_terminos: true }` → `201 { recibida: true }`. `400` con `errores` por campo (también si no acepta los términos o si el dominio del correo no recibe correos: revisión MX). Avisa al equipo VendeMás por correo (SNS), salvo los correos `.example` de prueba |
 | `GET /solicitudes` | 🏢 | → `{ solicitudes: [{ id, negocio, nombre, correo, tipo, sedes, estado, recibidaEn }] }` |
 | `POST /solicitudes/{id}/aprobar` | 🏢 | → `201 { aprobada, negocio_id }`. Crea el negocio vacío y a su administrador (Cognito le envía la clave temporal). `409` si el correo ya existe |
 | `POST /solicitudes/{id}/rechazar` | 🏢 | → `{ rechazada: true }` |
@@ -268,7 +268,7 @@ Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con
 | `GET /negocio/estado` | 🔒 | → `{ pasos: [{ id, titulo, hecho, cantidad?, ruta }], completos, dias_con_ventas, dias_necesarios, listo_para_acciones }` (guía de primer uso) |
 | `DELETE /negocio/datos` | 👑 | `{ confirmacion: "<nombre exacto del negocio>" }` → `{ borrado, archivos, registros }`. Borra productos, clientes, ventas, chats, configuración y cachés del negocio. `403` en la demo |
 | `GET /productos` | 🔒 | → `{ productos: [{ producto_id, nombre, categoria, precio, inventario_actual, costo? }] }` (`costo` solo para el administrador) |
-| `PUT /productos/{id}` | 👑 | `{ precio?, inventario_actual? }` → `{ producto }` |
+| `PUT /productos/{id}` | 👑 | `{ precio?, inventario_actual?, activo? }` → `{ producto }`. `activo: false` retira el producto (sale de la Caja y no se vende; sus ventas viejas no cambian), `true` lo reactiva |
 | `GET /caja/clientes` | 🔒 | → `{ clientes: [{ cliente_id, nombre, barrio, telefono }] }` |
 | `POST /caja/clientes` | 🔒 | `{ nombre, barrio?, telefono? }` → `201 { cliente }` |
 | `POST /caja/venta` | 🔒 | `{ items: [{ producto_id, cantidad }], cliente_id?, canal: "local" | "whatsapp" | "domicilio" }` → `201 { venta_id, fecha, hora, total, items: [{ ..., quedan }], cliente }`. El precio lo pone el servidor; descuenta el inventario. `409` si no alcanzan las existencias |

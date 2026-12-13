@@ -3,8 +3,10 @@
 // ---------------------------------------------------------------------
 // No es un registro: guarda la solicitud y el equipo crea la cuenta.
 // 1. valida en el navegador (errores al lado de cada campo) y exige aceptar
-//    los términos y la política de datos (Ley 1581 de 2012)
-// 2. envía a POST /solicitudes
+//    los términos y la política de datos (Ley 1581 de 2012).
+//    El correo se revisa con cuidado: formato, y errores de escritura comunes
+//    ("gmial.com" → "¿Quisiste decir gmail.com?").
+// 2. envía a POST /solicitudes (el servidor además revisa que el dominio reciba correos)
 // 3. muestra un mensaje de confirmación animado
 // =====================================================================
 
@@ -15,12 +17,29 @@ import { enviarSolicitud } from '../../api'
 
 const VACIO = { nombre: '', negocio: '', tipo: '', correo: '', sedes: '1', mensaje: '', sitio_web: '', acepta_terminos: false }
 
+// Errores de escritura frecuentes en los dominios de correo más usados en Colombia
+const DOMINIOS_CORREGIDOS = {
+  'gmial.com': 'gmail.com', 'gmal.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gmail.co': 'gmail.com',
+  'gmail.con': 'gmail.com', 'gamil.com': 'gmail.com', 'hotmal.com': 'hotmail.com', 'hotmail.co': 'hotmail.com',
+  'hotmial.com': 'hotmail.com', 'hotmail.con': 'hotmail.com', 'outlok.com': 'outlook.com', 'yaho.com': 'yahoo.com',
+}
+
+// Devuelve el mensaje de error del correo, o "" si está bien
+function revisarCorreo(texto) {
+  const correo = texto.trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(correo) || correo.includes('..')) return 'Escribe un correo válido, por ejemplo ana@gmail.com'
+  const dominio = correo.split('@')[1]
+  if (DOMINIOS_CORREGIDOS[dominio]) return `¿Quisiste decir ${correo.split('@')[0]}@${DOMINIOS_CORREGIDOS[dominio]}?`
+  return ''
+}
+
 function validar(datos) {
   const errores = {}
   if (datos.nombre.trim().length < 2) errores.nombre = 'Escribe tu nombre'
   if (datos.negocio.trim().length < 2) errores.negocio = 'Escribe el nombre de tu negocio'
   if (!datos.tipo) errores.tipo = 'Elige el tipo de negocio'
-  if (!/^\S+@\S+\.\S+$/.test(datos.correo.trim())) errores.correo = 'Escribe un correo válido'
+  const problemaCorreo = revisarCorreo(datos.correo)
+  if (problemaCorreo) errores.correo = problemaCorreo
   const sedes = Number(datos.sedes)
   if (!Number.isInteger(sedes) || sedes < 1 || sedes > 500) errores.sedes = 'Las sedes van de 1 a 500'
   if (!datos.acepta_terminos) errores.acepta_terminos = 'Debes aceptar los términos y la política de datos'

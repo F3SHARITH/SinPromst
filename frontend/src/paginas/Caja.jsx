@@ -71,7 +71,7 @@ export default function Caja() {
 
   // Productos y clientes del negocio
   function cargar() {
-    obtenerProductos().then((d) => setProductos(d.productos)).catch((e) => setError(e.message))
+    obtenerProductos().then((d) => setProductos(d.productos.filter((p) => p.activo !== false))) // los retirados no se venden.catch((e) => setError(e.message))
     obtenerClientesCaja().then((d) => setClientes(d.clientes)).catch(() => {})
   }
   useEffect(cargar, [])

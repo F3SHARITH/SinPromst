@@ -100,6 +100,7 @@ h1, h2, h3 {
   box-shadow: 0 0 0 3px var(--verde-100);
 }
 .campo__error { color: var(--rojo-600); font-size: var(--texto-xs); }
+.campo__ayuda { color: var(--tinta-tenue); font-size: var(--texto-xs); }
 
 /* ---------- 3. Layout de la app (menú lateral / barra inferior) ---------- */
 .app {

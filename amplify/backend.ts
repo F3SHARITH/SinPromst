@@ -183,7 +183,7 @@ const tablaNegocios = new dynamodb.Table(pilaDatos, "TablaNegocios", {
 const columnasTexto = (nombres: string[]) => nombres.map((name) => ({ name, type: "string" }));
 const tablasNegocio: Record<string, { name: string; type: string }[]> = {
   ventas: columnasTexto(["venta_id", "fecha", "dia_semana", "cliente_id", "producto_id", "cantidad", "precio_unitario", "total", "canal"]),
-  productos: columnasTexto(["producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual"]),
+  productos: columnasTexto(["producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual", "activo"]),
   clientes: columnasTexto(["cliente_id", "nombre", "barrio", "fecha_registro", "telefono"]),
   chats: [
     { name: "chat_id", type: "string" }, { name: "cliente_id", type: "string" }, { name: "fecha", type: "string" },
@@ -314,6 +314,19 @@ for (const fn of [backend.subirVentas, backend.caja, backend.cuenta]) fn.addEnvi
 // Solicitudes: la misma Lambda guarda (POST pública) y lista (GET de administrador)
 tablaSolicitudes.grantReadWriteData(lambdaSolicitudes);
 backend.solicitudes.addEnvironment("TABLA_SOLICITUDES", tablaSolicitudes.tableName);
+
+// 2.2b Aviso por correo al equipo VendeMás cuando llega una solicitud nueva (SNS).
+//      El tema vive en la MISMA pila que la Lambda: si estuviera en la pila de alarmas
+//      se formaría un círculo (las alarmas ya dependen de las Lambdas).
+//      El correo NO va en el código: es el mismo CORREO_ALERTAS del despliegue.
+const temaSolicitudes = new sns.Topic(Stack.of(lambdaSolicitudes), "TemaSolicitudes", {
+  displayName: "Solicitudes VendeMás",
+});
+if (process.env.CORREO_ALERTAS) {
+  temaSolicitudes.addSubscription(new subs.EmailSubscription(process.env.CORREO_ALERTAS));
+}
+temaSolicitudes.grantPublish(lambdaSolicitudes); // solo esta Lambda puede publicar
+backend.solicitudes.addEnvironment("TEMA_SOLICITUDES", temaSolicitudes.topicArn);
 
 // 2.3 Athena: consultar SOLO nuestra base y nuestro grupo de trabajo
 const permisoAthena = new iam.PolicyStatement({

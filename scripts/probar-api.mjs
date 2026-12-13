@@ -132,6 +132,10 @@ const solicitudBuena = await pedir("POST", "/solicitudes", {
   nombre: "Prueba automática", negocio: "Negocio de prueba", tipo: "tienda", correo: "prueba@vendemas.example", sedes: 1, acepta_terminos: true,
 });
 revisar("POST /solicitudes válida responde 201", solicitudBuena.codigo === 201, `(llegó ${solicitudBuena.codigo})`);
+const solicitudDominioFalso = await pedir("POST", "/solicitudes", {
+  nombre: "Prueba automática", negocio: "Negocio de prueba", tipo: "tienda", correo: "prueba@no-existe-vendemas-9x7.com", sedes: 1, acepta_terminos: true,
+});
+revisar("POST /solicitudes con un dominio que no recibe correos responde 400 (revisión MX)", solicitudDominioFalso.codigo === 400 && /no recibe correos/.test(solicitudDominioFalso.cuerpo?.errores?.correo ?? ""), `(llegó ${solicitudDominioFalso.codigo}: ${JSON.stringify(solicitudDominioFalso.cuerpo).slice(0, 160)})`);
 
 // 8. Permisos de las rutas de administrador nuevas
 tokenActual = tokenColaborador;
@@ -272,6 +276,8 @@ const ventaColab = await pedir("POST", "/caja/venta", { items: [{ producto_id: p
 revisar("Colaborador · puede registrar ventas en la Caja (201)", ventaColab.codigo === 201, `(llegó ${ventaColab.codigo})`);
 const editarColab = await pedir("PUT", `/productos/${productoConStock?.producto_id}`, { precio: 1 });
 revisar("Colaborador · NO puede cambiar precios (403)", editarColab.codigo === 403, `(llegó ${editarColab.codigo})`);
+const retirarColab = await pedir("PUT", `/productos/${productoConStock?.producto_id}`, { activo: false });
+revisar("Colaborador · NO puede retirar productos (403)", retirarColab.codigo === 403, `(llegó ${retirarColab.codigo})`);
 const ventasColab = await pedir("GET", "/reportes/ventas");
 revisar("Colaborador · NO ve el reporte de ventas en plata (403)", ventasColab.codigo === 403, `(llegó ${ventasColab.codigo})`);
 const borrarColab = await pedir("DELETE", "/negocio/datos", { confirmacion: "x" });

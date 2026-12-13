@@ -61,7 +61,49 @@
   font-size: var(--texto-sm);
 }
 
-.entrar__panel { display: grid; place-items: center; padding: 32px 20px; }
+.entrar__panel { display: grid; place-items: center; padding: 84px 20px 32px; position: relative; }
+
+/* "Volver al inicio": arriba a la izquierda del formulario, siempre visible */
+.entrar__volver {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  min-height: 44px; /* tamaño cómodo para el dedo */
+}
+
+/* Contraseña con botón de ojo dentro del campo */
+.campo-clave { position: relative; }
+.campo-clave input { padding-right: 48px; }
+.campo-clave__ojo {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--tinta-suave);
+  cursor: pointer;
+  border-radius: var(--radio-boton);
+}
+.campo-clave__ojo:hover { color: var(--tinta); }
+.campo-clave__ojo:focus-visible { outline: 2px solid var(--verde-600); outline-offset: -4px; }
+
+/* Enlaces de texto del formulario ("¿Olvidaste tu contraseña?") */
+.entrar__olvido {
+  justify-self: start;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--verde-700);
+  font: 500 var(--texto-sm) var(--fuente-texto);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.entrar__olvido:hover { color: var(--verde-600); }
 .entrar__caja { width: 100%; max-width: 400px; }
 .entrar__caja h1 { font-size: var(--texto-xl); margin-bottom: 6px; }
 .entrar__bajada { color: var(--tinta-suave); margin: 0 0 20px; }
@@ -87,4 +129,6 @@
   .entrar__marca { padding: 24px 20px; gap: 18px; }
   .entrar__cifra { font-size: var(--texto-2xl); }
   .entrar__lista { display: none; }
+  .entrar__panel { padding-top: 76px; }
+  .entrar__volver { top: 16px; left: 20px; }
 }
