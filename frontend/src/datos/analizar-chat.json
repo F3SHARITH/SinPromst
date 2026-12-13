@@ -1,0 +1,12 @@
+{
+  "peticion": {
+    "texto": "Cliente: Hola, ¿tienen arroz?\nTienda: (responde 2 horas después) Sí señora\nCliente: Ya compré en otro lado, gracias"
+  },
+  "respuesta": {
+    "se_vendio": false,
+    "motivo": "La respuesta llegó 2 horas después y el cliente ya había comprado en otro lado.",
+    "objecion": "tiempo_de_respuesta",
+    "respuesta_sugerida": "¡Hola! Sí tenemos arroz 🍚. Te lo llevamos en 20 minutos, ¿cuántas libras necesitas?",
+    "consejo": "Responde en menos de 5 minutos: así vendes 3 veces más."
+  }
+}
