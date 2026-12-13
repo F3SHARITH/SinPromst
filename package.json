@@ -9,7 +9,8 @@
     "revisar": "tsc --noEmit -p amplify",
     "probar": "node scripts/probar-api.mjs",
     "consultas": "node scripts/generar-consultas.mjs",
-    "usuarios-demo": "node scripts/crear-usuarios-demo.mjs"
+    "usuarios-demo": "node scripts/crear-usuarios-demo.mjs",
+    "limpiar-demo": "node scripts/limpiar-demo.mjs"
   },
   "devDependencies": {
     "@aws-amplify/backend": "^1.25.1",

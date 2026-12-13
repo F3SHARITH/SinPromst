@@ -19,6 +19,8 @@ Gracias a él, los dos pueden trabajar al mismo tiempo sin esperarse.
 | Fechas | Texto en formato ISO: `"2026-12-12"` (día) o `"2026-12-12T08:30:00-05:00"` (día y hora) |
 | Datos | Son **de prueba**: ningún nombre ni teléfono es real |
 | URL de la API | El frontend la lee de la variable `VITE_API_URL`. Si está vacía, usa los archivos de [`ejemplos/`](./ejemplos/) |
+| Login | Las rutas privadas piden el encabezado `authorization: <id_token de Cognito>`. Sin token → `401` |
+| Roles | `administradores` y `colaboradores` (grupos de Cognito). Las rutas de administrador responden `403` al colaborador |
 
 ### Errores
 Cuando algo sale mal, la API responde siempre con este formato:
@@ -30,6 +32,8 @@ Cuando algo sale mal, la API responde siempre con este formato:
 | Código | Cuándo |
 |---|---|
 | `400` | La app mandó algo mal (ej.: chat vacío) |
+| `401` | No hay sesión o el token venció (lo responde API Gateway) |
+| `403` | El rol no tiene permiso (ej.: un colaborador subiendo ventas) |
 | `404` | No existe (ej.: una acción con un `id` que no existe) |
 | `500` | Falló algo dentro de la API |
 | `502` | Falló un servicio de AWS (Athena o Bedrock no respondieron) |
@@ -223,6 +227,9 @@ Ejemplo completo: [`ejemplos/analizar-chat.json`](./ejemplos/analizar-chat.json)
 ```
 
 `guardadas` solo aparece en modo `"confirmar"`. `fila` empieza en 1.
+`errores` trae como máximo 100; `total_errores` dice cuántos hay en total.
+Solo **administradores** (`403` al colaborador). La cuenta demo tiene un tope de **500 filas**.
+Las filas válidas se guardan como un CSV nuevo `vendemas/ventas/subida-*.csv` en S3: Athena las lee solas.
 
 **Errores `400`:**
 
@@ -234,12 +241,40 @@ Ejemplo completo: [`ejemplos/analizar-chat.json`](./ejemplos/analizar-chat.json)
 
 ---
 
+## 6. Rutas del rediseño (login, asistente, reportes)
+
+Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con sesión · 👑 = solo administrador.
+
+| Ruta | Acceso | Qué recibe → qué responde |
+|---|---|---|
+| `POST /demo/entrar` | 🔓 | `{ "rol": "administrador" \| "colaborador" }` → `{ id_token, refresh_token, expira_en }`. La contraseña demo vive en SSM, nunca en el navegador |
+| `GET /demo/resumen` | 🔓 | → `{ negocio, total_plata_en_juego, calculado_en, acciones: [{ id, tipo, titulo, plata_en_juego }] }`. Solo lee la caché (sin mensajes) |
+| `POST /solicitudes` | 🔓 | `{ nombre, negocio, tipo, correo, sedes, mensaje? }` → `201 { recibida: true }`. `400` con `errores` por campo |
+| `GET /solicitudes` | 👑 | → `{ solicitudes: [...] }` |
+| `GET /equipo` | 👑 | → `{ personas: [{ correo, rol, activo }] }` (de Cognito) |
+| `GET /acciones?recalcular=1` | 👑 | Igual que `GET /acciones`, pero ignora la caché del día. Todas las respuestas traen `desde_cache` |
+| `POST /asistente/responder` | 🔒 | `{ "mensaje": "..." }` (máx. 500) → `{ respuesta, decision: "respondio_solo" \| "paso_a_persona", intencion, borrador, motivo, ms }` |
+| `GET /asistente/estadisticas` | 🔒 | → `{ total, respondidos_solos, porcentaje_solos, ms_promedio, temas: [{ intencion, cantidad }] }` (últimos 7 días) |
+| `GET /negocio` | 🔒 | → `{ nombre, tipo, sedes, horario, domicilio, pagos, tono, bienvenida, preguntas_frecuentes, es_ejemplo }` |
+| `PUT /negocio` | 👑 | El mismo objeto → lo guardado. `400` con `errores` por campo |
+| `GET /clientes` | 🔒 | → `{ perdidos: [{ cliente_id, nombre, dias_sin_volver, volvia_cada, ultima_visita }], mejores: [{ cliente_id, nombre, total_gastado, productos_nuevos }] }` |
+| `GET /reportes/ventas` | 🔒 | → `{ dias: [{ dia, total, whatsapp }] }` (últimos 30 días de datos) |
+| `GET /webhook/whatsapp` | 🔓 | Verificación de Meta (`hub.verify_token`) → devuelve `hub.challenge`, o `403` |
+| `POST /webhook/whatsapp` | 🔓 | Mensajes de WhatsApp Business. Exige la firma `x-hub-signature-256` de Meta, si no → `401`. **No probado con una cuenta real de Meta** |
+
+`intencion` del asistente: `saludo`, `precio`, `disponibilidad`, `horario`, `domicilio`, `pagos`, `pregunta_frecuente` (las únicas que puede responder solo), `reclamo`, `pedido`, `otra`.
+
+---
+
 ## Resumen
 
 | Ruta | Pantalla | Backend | Frontend |
 |---|---|---|---|
-| `GET /acciones` | Tus 5 acciones de hoy | Harold | Kevin |
+| `GET /acciones` | Tus 5 acciones de hoy | Harold (+ caché de Sharith) | Kevin (rediseño) |
 | `POST /acciones/{id}/hecha` | Botón "Marcar como hecha" | Sharith | Kevin |
 | `GET /adn` | El ADN de tus ventas | Harold | Kevin |
 | `POST /analizar-chat` | Analiza un chat | Harold | Kevin |
-| `POST /subir-ventas` | Botón "Subir ventas" | Sharith | Kevin |
+| `POST /subir-ventas` | Subir ventas | Sharith | Rediseño |
+| `/demo/*`, `/solicitudes`, `/equipo` | Inicio público, login y Equipo | Rediseño | Rediseño |
+| `/asistente/*`, `/negocio`, `/webhook/whatsapp` | Asistente de WhatsApp y Mi negocio | Rediseño | Rediseño |
+| `/clientes`, `/reportes/ventas` | Clientes e Inicio de la app | Rediseño (consultas de Harold) | Rediseño |

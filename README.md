@@ -31,11 +31,18 @@ responder **una sola pregunta de negocio**:
 
 ### **"¿Qué hago HOY para vender más y dejar de perder plata?"**
 
-| Pantalla | Qué hace |
+Sirve para cualquier negocio: **de la tienda de barrio a la cadena con varias sedes**, con dos roles
+(**administrador** y **colaborador**). Pruébalo sin registrarte con los botones "Probar como…" del inicio.
+
+| Módulo | Qué hace |
 |---|---|
+| 🏠 **Inicio** | Tablero del día: plata en juego, avance de acciones hechas, el asistente y las ventas de 30 días |
 | 📋 **Tus 5 acciones de hoy** | Cinco tarjetas con la **plata en juego** y un **mensaje de WhatsApp escrito por la IA**, listo para copiar |
-| 🧬 **El ADN de tus ventas** | Lo que revelan los chats: responder rápido vende 3 veces más, el domicilio es la objeción n.º 1… |
-| 💬 **Analiza un chat** | Pegas un chat y la IA explica por qué se perdió la venta y cómo responder |
+| 💬 **Asistente de WhatsApp** | Responde **al instante** las preguntas básicas (precio, si hay, horario, domicilio, pagos) con los datos reales del negocio; lo demás lo **pasa a una persona** con un borrador |
+| 🧬 **El ADN de tus ventas** | Lo que revelan los chats: responder rápido vende 3 veces más, el domicilio es la objeción n.º 1… y **Analiza un chat** con IA |
+| 👥 **Clientes** | Quién dejó de venir y los mejores clientes, con botón para escribirles por WhatsApp |
+| 📤 **Subir ventas** (admin) | Carga el Excel o CSV de la caja, revisa cada fila y guarda solo las válidas |
+| 🏪 **Mi negocio · Equipo** (admin) | Datos del negocio (los usa el asistente), quién tiene acceso y las solicitudes de nuevos negocios |
 
 **Las 5 acciones que encuentra** (cada una sale de una consulta SQL sobre los datos):
 
@@ -52,19 +59,24 @@ responder **una sola pregunta de negocio**:
 ![Arquitectura de VendeMás](docs/arquitectura.png)
 
 ```
-Navegador (React) ──► Amplify Hosting (URL pública)
-        │
+Navegador (React + Vite) ──► Amplify Hosting (URL pública)
+        │  login ──► Amazon Cognito (grupos: administradores / colaboradores)
         ▼
-API Gateway (HTTP API, con límite de peticiones)
+API Gateway (HTTP API · autorizador de Cognito · límite de peticiones)
         │
-        ├── GET  /acciones ─────────► Lambda acciones-de-hoy ──► Athena ──► S3 (datos)
-        │                                     │            └──► Bedrock (redacta los mensajes)
+        ├── GET  /acciones ─────────► Lambda acciones-de-hoy ──► caché del día (DynamoDB)
+        │                                     │  (1 vez al día) ─► Athena ──► S3 (ventas)
+        │                                     │                └► Bedrock (redacta los mensajes)
         │                                     └──► DynamoDB (acciones ya hechas)
-        ├── GET  /adn ──────────────► Lambda adn ──► Athena ──► S3 (chats)
-        ├── POST /analizar-chat ────► Lambda analizar-chat ──► Bedrock (analiza el chat)
-        └── POST /acciones/{id}/hecha ► Lambda marcar-hecha ──► DynamoDB
+        ├── POST /asistente/responder ► Lambda asistente ──► Bedrock + productos (Athena) + negocio (DynamoDB)
+        │                                     └── controles fijos: nada de precios inventados
+        ├── POST /subir-ventas ──────► Lambda subir-ventas ──► S3 (solo crea archivos subida-*)
+        ├── GET  /clientes, /reportes ► Lambda reportes ──► Athena (consultas de Harold) + caché
+        ├── GET  /adn · POST /analizar-chat ► Lambdas de Harold ──► Athena / Bedrock
+        └── POST /demo/entrar ───────► Lambda demo-entrar ──► SSM (clave cifrada) ──► Cognito
 
-CloudWatch (logs + alarmas) ──► SNS ──► correo del equipo
+WhatsApp Business (Meta) ──► /webhook/whatsapp ──► Lambda asistente   (listo, sin probar con cuenta real)
+CloudWatch (logs + 12 alarmas) ──► SNS ──► correo del equipo
 ```
 
 **Todo el backend está escrito como código** en [`amplify/backend.ts`](amplify/backend.ts)
@@ -80,7 +92,9 @@ CloudWatch (logs + alarmas) ──► SNS ──► correo del equipo
 | **AWS Lambda** | La lógica de cada ruta de la API | Serverless: solo cobra cuando se usa |
 | **Amazon API Gateway** | La puerta de entrada HTTPS de la app | Límite de peticiones y CORS sin código extra |
 | **Amazon Bedrock** | La IA que redacta mensajes y analiza chats | Modelos administrados, pago por uso |
-| **Amazon DynamoDB** | Guarda las acciones que la tienda marcó como hechas | Persistencia simple, pago por petición |
+| **Amazon Cognito** | Login y roles (administrador / colaborador) | Usuarios administrados; gratis hasta 10.000 al mes |
+| **Amazon DynamoDB** | Acciones hechas, caché del día, datos del negocio, historial del asistente y solicitudes | Pago por petición; el TTL borra solo lo viejo |
+| **AWS Systems Manager (SSM)** | Guarda cifradas las claves de las cuentas demo | Nunca hay contraseñas en el código ni en el navegador |
 | **Amazon CloudWatch** | Logs ordenados y alarmas de errores | Enterarnos de un fallo antes que el usuario |
 | **Amazon SNS** | Envía el correo cuando suena una alarma | Integración directa con CloudWatch |
 
@@ -90,13 +104,18 @@ CloudWatch (logs + alarmas) ──► SNS ──► correo del equipo
 - **Permisos mínimos**: cada Lambda solo puede hacer lo suyo (por ejemplo, `marcar-hecha` solo escribe en DynamoDB y `acciones-de-hoy` solo lee).
 - **La IA no escribe consultas SQL**: las 5 consultas son fijas; la IA solo redacta textos. Así nadie puede engañarla para leer o borrar datos.
 - **Bedrock limitado a 2 modelos** concretos en el permiso de IAM.
+- **Login con roles (Cognito)**: sin token la API responde 401 sin despertar ninguna Lambda; el colaborador recibe 403 en lo que es de administrador. Sin registro público.
+- **El asistente no inventa**: solo responde solo lo básico y, si su respuesta trae una cifra que no está en los datos del negocio, la pasa a una persona. El mensaje del cliente se trata como información, nunca como órdenes.
+- **Subir ventas revisa cada fila** (fecha y día de la semana, total = cantidad × precio, canal…) y la Lambda solo puede **crear** archivos nuevos: no puede leer ni borrar los datos originales.
+- **El webhook de WhatsApp exige la firma de Meta**; sin ella responde 401.
 - **Bucket S3 privado**, cifrado y solo por HTTPS.
 - **Sin llaves en el código**: las Lambdas usan su rol de IAM; el correo de alertas se pasa como variable de entorno.
 - **Límite de peticiones** en la API (10 por segundo) para que nadie abuse de la demo ni de la IA.
 - **Logs sin datos sensibles**: nunca se registran nombres ni textos de chats.
 
 **Costos** (plan Gratis de AWS)
-- Lambda, API Gateway, DynamoDB, alarmas y SNS entran en la capa gratuita con este uso.
+- Lambda, API Gateway, DynamoDB, Cognito, alarmas y SNS entran en la capa gratuita con este uso.
+- **Caché diaria**: las acciones, los clientes y los reportes se calculan una vez al día (Athena + IA) y no en cada visita: la app responde en menos de 3 s.
 - Athena cobra por datos leídos: los archivos pesan menos de 1 MB y cada consulta tiene un tope de 100 MB.
 - Presupuesto de AWS de **USD 5 al mes** con alertas al 85 % y al 100 %.
 
@@ -116,11 +135,13 @@ uv run datos/comprobar_patrones.py  # comprueba los 6 patrones con números
 ```
 SinPromst/
 ├── amplify/            # Backend como código (Amplify Gen 2)
-│   ├── backend.ts      #   S3, Athena, API, permisos, DynamoDB y alarmas
-│   └── functions/      #   Una carpeta por Lambda (resource.ts = configuración, handler.ts = código)
+│   ├── backend.ts      #   Cognito, Athena, API, permisos, DynamoDB y alarmas
+│   ├── auth/           #   Login con Cognito y los 2 roles
+│   └── functions/      #   Una carpeta por Lambda (resource.ts = configuración, handler = código)
 ├── amplify.yml         # Cómo Amplify Hosting construye y publica todo
-├── frontend/           # App React (Vite)
-├── backend/            # Taller de Harold: consultas SQL y lógica antes de integrarla
+├── frontend/           # App React (Vite): inicio público, login y los módulos
+├── backend/            # Harold: consultas SQL (sql/) y lógica de acciones, Athena y Bedrock (funciones/)
+├── scripts/            # Pruebas de la API, cuentas demo, limpiar la demo y empaquetar las consultas
 ├── datos/              # Datos de prueba y sus scripts
 └── docs/
     ├── contrato.md     # Formato exacto de cada ruta de la API
@@ -141,10 +162,18 @@ npm install
 #    (CORREO_ALERTAS es opcional: recibe los correos de las alarmas)
 CORREO_ALERTAS=tu-correo@ejemplo.com npx ampx sandbox --once
 
-# 3. Correr la app apuntando a esa API
+# 3. Crear las 2 cuentas demo (claves al azar, guardadas cifradas en SSM)
+npm run usuarios-demo
+
+# 4. Probar la API completa (48 pruebas: login, roles, asistente, subir ventas…)
+npm run probar
+npm run limpiar-demo   # deja la demo como nueva después de probar
+
+# 5. Correr la app: crea frontend/.env.local con VITE_API_URL, VITE_COGNITO_CLIENT_ID
+#    y VITE_COGNITO_REGION (salen de amplify_outputs.json)
 cd frontend
 npm install
-VITE_API_URL=<api_url de amplify_outputs.json> npm run dev
+npm run dev
 ```
 
 Para publicar: conectar el repositorio en **Amplify Hosting** (rama `main`). El archivo
@@ -156,7 +185,7 @@ Para publicar: conectar el repositorio en **Amplify Hosting** (rama `main`). El 
 |---|---|
 | Sharith ([@F3SHARITH](https://github.com/F3SHARITH)) | AWS, datos, integración y entrega |
 | Harold ([@F4Harold](https://github.com/F4Harold)) | Backend: consultas SQL, Lambdas y Bedrock |
-| Kevin ([@KevinHernandez18](https://github.com/KevinHernandez18)) | Frontend: la app React |
+| Kevin ([@KevinHernandez18](https://github.com/KevinHernandez18)) | Frontend: la app React (primera versión de las pantallas) |
 
 **Cómo trabajamos:** cada tarea es un [issue](https://github.com/F3SHARITH/SinPromst/issues); cada
 persona trabaja en su rama (`sharith`, `harold`, `kevin`) y los cambios entran a `main` por Pull Request.

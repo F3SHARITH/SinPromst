@@ -15,6 +15,7 @@
   --verde-100: #e7f3ec;
   --naranja-700: #7a420c;
   --naranja-600: #c9711a;
+  --naranja-texto: #a5560b;  /* naranja para TEXTO sobre fondo claro: contraste 4,8 (mínimo 4,5) */
   --naranja-100: #fdf0e1;
   --rojo-600: #b42318;
   --rojo-100: #fde8e6;
@@ -22,7 +23,7 @@
   /* Neutros */
   --tinta: #1f2a24;
   --tinta-suave: #5f6b64;
-  --tinta-tenue: #8a958e;
+  --tinta-tenue: #68736c;   /* textos de ayuda: contraste 4,6 sobre el fondo */
   --borde: #e4e8e4;
   --borde-fuerte: #cfd6d0;
   --fondo: #f5f7f4;
