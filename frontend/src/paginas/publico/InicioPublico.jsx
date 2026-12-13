@@ -83,13 +83,13 @@ function leerPantallaCompacta() {
 }
 
 export default function InicioPublico() {
-  const { usuario, entrarDemo } = useSesion()
+  const { usuario, entrarDemo, salir } = useSesion()
   const navegar = useNavigate()
   const compacta = useSyncExternalStore(observarPantallaCompacta, leerPantallaCompacta, leerPantallaCompacta)
   const [resumen, setResumen] = useState(null)
   const [esEjemplo, setEsEjemplo] = useState(false)
   const [abriendo, setAbriendo] = useState('')
-  const [errorDemo, setErrorDemo] = useState('')
+  const [errorDemo, setErrorDemo] = useState(null)
 
   // 1. Traer el dato en vivo (o usar el ejemplo si no hay API o caché)
   useEffect(() => {
@@ -108,16 +108,23 @@ export default function InicioPublico() {
       {esEjemplo && <span className="hero__ejemplo"> · dato de ejemplo</span>}
     </p>
   )
+  const opcionesSesion = (
+    <div className="hero__botones">
+      <Link className="boton boton--principal boton--grande" to="/app" viewTransition>
+        Ir a mi negocio <IconArrowRight size={18} stroke={1.75} aria-hidden="true" />
+      </Link>
+      <button className="boton boton--grande" type="button" onClick={salir}>Cerrar sesión</button>
+    </div>
+  )
 
-  async function probar(rol) {
-    if (usuario) return navegar('/app', { viewTransition: true })
+  async function probar(rol, seccion) {
     setAbriendo(rol)
-    setErrorDemo('')
+    setErrorDemo(null)
     try {
       await entrarDemo(rol)
       navegar('/app', { viewTransition: true })
     } catch (error) {
-      setErrorDemo(error.message)
+      setErrorDemo({ seccion, mensaje: error.message })
     } finally {
       setAbriendo('')
     }
@@ -156,19 +163,21 @@ export default function InicioPublico() {
                   : 'VendeMás lee tus ventas, encuentra dónde estás perdiendo plata y te da las 5 acciones del día, cada una con su mensaje de WhatsApp ya escrito.'}
               </p>
               {!compacta && datoDemo}
-              <div className="hero__botones">
-                <button className="boton boton--principal boton--grande" type="button" disabled={Boolean(abriendo)} onClick={() => probar('administrador')}>
-                  <IconShieldCheck size={18} stroke={1.75} aria-hidden="true" />
-                  {abriendo === 'administrador' ? 'Abriendo…' : compacta ? 'Probar la demo' : 'Probar como administrador'}
-                </button>
-                <button className="boton boton--grande" type="button" disabled={Boolean(abriendo)} onClick={() => probar('colaborador')}>
-                  <IconUserCheck size={18} stroke={1.75} aria-hidden="true" />
-                  {abriendo === 'colaborador' ? 'Abriendo…' : 'Probar como colaborador'}
-                </button>
-              </div>
-              {errorDemo && <p className="aviso aviso--error" role="alert">{errorDemo}</p>}
+              {usuario ? opcionesSesion : (
+                <div className="hero__botones">
+                  <button className="boton boton--principal boton--grande" type="button" disabled={Boolean(abriendo)} onClick={() => probar('administrador', 'inicio')}>
+                    <IconShieldCheck size={18} stroke={1.75} aria-hidden="true" />
+                    {abriendo === 'administrador' ? 'Abriendo…' : 'Probar como administrador'}
+                  </button>
+                  <button className="boton boton--grande" type="button" disabled={Boolean(abriendo)} onClick={() => probar('colaborador', 'inicio')}>
+                    <IconUserCheck size={18} stroke={1.75} aria-hidden="true" />
+                    {abriendo === 'colaborador' ? 'Abriendo…' : 'Probar como colaborador'}
+                  </button>
+                </div>
+              )}
+              {!usuario && errorDemo?.seccion === 'inicio' && <p className="aviso aviso--error" role="alert">{errorDemo.mensaje}</p>}
               {compacta && datoDemo}
-              <a className="hero__enlace" href="#solicitar">Quiero VendeMás para mi negocio <IconArrowRight size={16} stroke={1.75} aria-hidden="true" /></a>
+              {!usuario && <a className="hero__enlace" href="#solicitar">Quiero VendeMás para mi negocio <IconArrowRight size={16} stroke={1.75} aria-hidden="true" /></a>}
             </div>
             {resumen ? <EscenaProducto acciones={resumen.acciones} /> : <div className="escena escena--cargando esqueleto" />}
           </div>
@@ -277,17 +286,27 @@ export default function InicioPublico() {
         {/* 6. SOLICITAR ACCESO */}
         <Seccion id="solicitar" className="seccion--cierre">
           <div className="dos-columnas">
-            <div>
-              <h2 className="seccion__titulo">Mira qué harías hoy en la tienda de demo</h2>
-              <p className="seccion__texto">Entra con un clic y recorre la app como administrador. Si te sirve para tu negocio, déjanos tus datos y te creamos la cuenta.</p>
-              <button className="boton boton--principal boton--grande" type="button" onClick={() => probar('administrador')}>
-                Probar la demo <IconArrowRight size={18} stroke={1.75} aria-hidden="true" />
-              </button>
-            </div>
-            <div className="tarjeta">
-              <h3 className="solicitud__titulo">Quiero VendeMás para mi negocio</h3>
-              <FormularioSolicitud />
-            </div>
+            {usuario ? (
+              <div>
+                <h2 className="seccion__titulo">Tu sesión está abierta</h2>
+                {opcionesSesion}
+              </div>
+            ) : (
+              <>
+                <div>
+                  <h2 className="seccion__titulo">Mira qué harías hoy en la tienda de demo</h2>
+                  <p className="seccion__texto">Entra con un clic y recorre la app como administrador. Si te sirve para tu negocio, déjanos tus datos y te creamos la cuenta.</p>
+                  <button className="boton boton--principal boton--grande" type="button" disabled={Boolean(abriendo)} onClick={() => probar('administrador', 'solicitar')}>
+                    {abriendo === 'administrador' ? 'Abriendo…' : 'Probar la demo'} <IconArrowRight size={18} stroke={1.75} aria-hidden="true" />
+                  </button>
+                  {errorDemo?.seccion === 'solicitar' && <p className="aviso aviso--error" role="alert">{errorDemo.mensaje}</p>}
+                </div>
+                <div className="tarjeta">
+                  <h3 className="solicitud__titulo">Quiero VendeMás para mi negocio</h3>
+                  <FormularioSolicitud />
+                </div>
+              </>
+            )}
           </div>
         </Seccion>
       </main>
