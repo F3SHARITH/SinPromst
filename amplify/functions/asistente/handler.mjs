@@ -21,7 +21,7 @@ import { esAdministrador, gruposDelUsuario, GRUPO_COLABORADOR } from "../compart
 import { negocioDelUsuario } from "../compartido/negocio";
 import { responderMensaje } from "./agente.mjs";
 import { guardarNegocio, leerNegocio, validarNegocio } from "./negocio.mjs";
-import { leerTabla } from "../compartido/archivos-negocio";
+import { estaActivo, leerTabla } from "../compartido/archivos-negocio";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const ssm = new SSMClient({});
@@ -139,6 +139,10 @@ async function gestionarTelegram(evento, miembro) {
     const c = await configuracionTelegram(miembro.negocioId);
     return json(200, { conectado: Boolean(c), bot: c?.bot ?? null });
   }
+  // La cuenta demo es pública: nadie puede conectar su bot ni quitar el de la demo
+  if (miembro.esDemo) {
+    return json(200, { modo_demo: true, aviso: "Modo demo: aquí no se conecta ni se desconecta ningún bot. En tu negocio real sí puedes conectar el tuyo." });
+  }
   if (metodo === "DELETE") {
     const c = await configuracionTelegram(miembro.negocioId);
     if (c?.token) await telegramApi(c.token, "deleteWebhook", { drop_pending_updates: true }).catch(() => {});
@@ -155,7 +159,8 @@ async function gestionarTelegram(evento, miembro) {
   await ssm.send(new PutParameterCommand({ Name: parametroTelegram(miembro.negocioId), Type: "SecureString", Value: JSON.stringify(cfg), Overwrite: true }));
   try {
     await telegramApi(token, "setWebhook", {
-      url: `${process.env.TELEGRAM_WEBHOOK_BASE.replace(/\/+$/, "")}/webhook/telegram/${miembro.negocioId}`,
+      // La dirección de NUESTRA API sale de la misma petición (así no depende de una variable)
+      url: `https://${evento.requestContext.domainName}/webhook/telegram/${miembro.negocioId}`,
       secret_token: secret, allowed_updates: ["message"], drop_pending_updates: true,
     });
   } catch (e) {
@@ -181,7 +186,10 @@ async function pedidoTelegram(evento, miembro) {
     ExpressionAttributeValues: { ":n": miembro.negocioId, ":p": "pedido#" },
     ScanIndexForward: false, Limit: 100,
   }));
-  const pedidos = (resultado.Items ?? []).map(({ chat_id, ...pedido }) => pedido);
+  // El chat_id de Telegram no sale del servidor; los pedidos van del más nuevo al más viejo
+  const pedidos = (resultado.Items ?? [])
+    .map(({ chat_id, ...pedido }) => pedido)
+    .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   return json(200, { pedidos });
 }
 async function cambiarEstadoPedido(evento, miembro) {
@@ -235,7 +243,8 @@ async function procesarTelegram(evento) {
   const m = update.message;
   if (!m?.text || m.chat?.type !== "private") return json(200, { ok: true });
   const texto = m.text.trim();
-  const productos = await leerTabla("productos", negocioId);
+  // Solo los productos activos: un producto retirado no se ofrece ni se puede pedir
+  const productos = (await leerTabla("productos", negocioId)).filter(estaActivo);
   let respuesta;
   if (/^\/(start|ayuda)(@\w+)?\b/i.test(texto)) {
     respuesta = "¡Hola! Consulta inventario escribiendo el nombre del producto. Para pedir: /pedido 2 arroz, 1 leche. Tu pedido quedará pendiente de confirmación.";

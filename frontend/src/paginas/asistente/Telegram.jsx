@@ -32,13 +32,19 @@ export default function Telegram({ soloLectura = false }) {
     e.preventDefault(); setOcupado(true); setError(''); setMensaje('')
     try {
       const estado = await conectarTelegram(token)
-      setConexion(estado); setToken(''); setMensaje(`Bot @${estado.bot.username} conectado.`)
+      setToken('')
+      if (estado.modo_demo) return setMensaje(estado.aviso) // en la demo no se conecta nada
+      setConexion(estado); setMensaje(`Bot @${estado.bot.username} conectado.`)
       await cargar()
     } catch (e) { setError(e.message) } finally { setOcupado(false) }
   }
   async function desconectar() {
     setOcupado(true); setError(''); setMensaje('')
-    try { await desconectarTelegram(); setConexion({ conectado: false }); setMensaje('Bot desconectado.') }
+    try {
+      const estado = await desconectarTelegram()
+      if (estado.modo_demo) return setMensaje(estado.aviso)
+      setConexion({ conectado: false }); setMensaje('Bot desconectado.')
+    }
     catch (e) { setError(e.message) } finally { setOcupado(false) }
   }
   async function cambiar(id, estado) {

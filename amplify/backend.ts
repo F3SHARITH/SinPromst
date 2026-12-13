@@ -485,7 +485,8 @@ ruta("/solicitudes", apigwv2.HttpMethod.POST, "RutaSolicitudesCrear", lambdaSoli
 ruta("/webhook/whatsapp", apigwv2.HttpMethod.GET, "RutaWebhookVerificar", lambdaAsistente, true);
 ruta("/webhook/whatsapp", apigwv2.HttpMethod.POST, "RutaWebhookMensajes", lambdaAsistente, true);
 ruta("/webhook/telegram/{negocio}", apigwv2.HttpMethod.POST, "RutaWebhookTelegram", lambdaAsistente, true);
-backend.asistente.addEnvironment("TELEGRAM_WEBHOOK_BASE", api.apiEndpoint);
+// La dirección del webhook NO se pasa como variable (api.apiEndpoint): eso haría que la Lambda
+// dependa de la API y la API de la Lambda (dependencia circular). La Lambda la saca de la petición.
 
 // Límite de peticiones: la demo es pública, así nadie puede abusar (ni gastar la IA)
 const etapa = api.defaultStage!.node.defaultChild as apigwv2.CfnStage;

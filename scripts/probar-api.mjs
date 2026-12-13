@@ -223,6 +223,12 @@ const negocioDemo = await pedir("PUT", "/negocio", {
   nombre: "Nombre cambiado por un visitante", tipo: "tienda", sedes: 1, horario: "24 horas", domicilio: "Gratis siempre", pagos: "Efectivo",
 });
 revisar("Modo demo · PUT /negocio responde 200 pero con modo_demo (no se guarda)", negocioDemo.codigo === 200 && negocioDemo.cuerpo?.modo_demo === true, `(llegó ${negocioDemo.codigo})`);
+const telegramDemo = await pedir("PUT", "/asistente/telegram", { token: "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ" });
+revisar("Modo demo · conectar un bot de Telegram NO guarda nada (modo_demo)", telegramDemo.codigo === 200 && telegramDemo.cuerpo?.modo_demo === true, `(llegó ${telegramDemo.codigo}: ${JSON.stringify(telegramDemo.cuerpo).slice(0, 120)})`);
+const quitarTelegramDemo = await pedir("DELETE", "/asistente/telegram");
+revisar("Modo demo · desconectar el bot tampoco hace nada (modo_demo)", quitarTelegramDemo.codigo === 200 && quitarTelegramDemo.cuerpo?.modo_demo === true, `(llegó ${quitarTelegramDemo.codigo})`);
+const pedidosDemo = await pedir("GET", "/asistente/pedidos");
+revisar("Telegram · el administrador ve la lista de pedidos de su negocio", pedidosDemo.codigo === 200 && Array.isArray(pedidosDemo.cuerpo?.pedidos), `(llegó ${pedidosDemo.codigo})`);
 const negocioDespues = await pedir("GET", "/negocio");
 revisar("Modo demo · el nombre real del negocio NO cambió", negocioDespues.cuerpo?.nombre !== "Nombre cambiado por un visitante", `(nombre: ${negocioDespues.cuerpo?.nombre})`);
 const subidaDemo = await pedir("POST", "/subir-ventas", { modo: "confirmar", filas: [filasPrueba[0]] });
@@ -278,6 +284,8 @@ const editarColab = await pedir("PUT", `/productos/${productoConStock?.producto_
 revisar("Colaborador · NO puede cambiar precios (403)", editarColab.codigo === 403, `(llegó ${editarColab.codigo})`);
 const retirarColab = await pedir("PUT", `/productos/${productoConStock?.producto_id}`, { activo: false });
 revisar("Colaborador · NO puede retirar productos (403)", retirarColab.codigo === 403, `(llegó ${retirarColab.codigo})`);
+const telegramColab = await pedir("PUT", "/asistente/telegram", { token: "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ" });
+revisar("Colaborador · NO puede conectar el bot de Telegram (403)", telegramColab.codigo === 403, `(llegó ${telegramColab.codigo})`);
 const ventasColab = await pedir("GET", "/reportes/ventas");
 revisar("Colaborador · NO ve el reporte de ventas en plata (403)", ventasColab.codigo === 403, `(llegó ${ventasColab.codigo})`);
 const borrarColab = await pedir("DELETE", "/negocio/datos", { confirmacion: "x" });
