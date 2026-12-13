@@ -14,7 +14,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
-import { esAdministrador } from "../compartido/roles";
+import { esAdministrador, esCuentaDemo } from "../compartido/roles";
 import { responderMensaje } from "./agente.mjs";
 import { guardarNegocio, leerNegocio, validarNegocio } from "./negocio.mjs";
 
@@ -93,6 +93,10 @@ async function guardarConfig(evento) {
   }
   const { negocio, errores } = validarNegocio(datos);
   if (Object.keys(errores).length) return json(400, { error: "Revisa los campos marcados", errores });
+  // Modo demo: se valida igual, pero NO se guarda (si no, cualquier visitante cambiaría lo que ven los demás)
+  if (esCuentaDemo(evento)) {
+    return json(200, { ...negocio, es_ejemplo: false, modo_demo: true, aviso: "Modo demo: tus cambios se ven en esta pantalla, pero no se guardan para los demás visitantes." });
+  }
   await guardarNegocio(negocio);
   registrar("info", "negocio_guardado", { preguntas: negocio.preguntas_frecuentes.length });
   return json(200, { ...negocio, es_ejemplo: false });

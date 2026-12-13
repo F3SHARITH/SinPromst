@@ -9,7 +9,8 @@
 //                  + crea el grupo de trabajo de Athena y la tabla DynamoDB
 //   2. Permisos:   cada Lambda recibe SOLO los permisos que necesita
 //   3. API:        API Gateway con las rutas de docs/contrato.md, protegidas con Cognito
-//   4. Alarmas:    CloudWatch avisa por correo (SNS) si algo falla
+//   4. Alarmas:    CloudWatch avisa por correo (SNS) si algo falla o si se abusa de la IA
+//   4b. Tareas:    EventBridge prepara cada madrugada los datos del día
 // Región: us-east-2 (Ohio).
 // =====================================================================
 
@@ -26,6 +27,8 @@ import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
 import { SnsAction } from "aws-cdk-lib/aws-cloudwatch-actions";
 import * as sns from "aws-cdk-lib/aws-sns";
 import * as subs from "aws-cdk-lib/aws-sns-subscriptions";
+import * as events from "aws-cdk-lib/aws-events";
+import * as targets from "aws-cdk-lib/aws-events-targets";
 
 import { accionesDeHoy } from "./functions/acciones-de-hoy/resource";
 import { adn } from "./functions/adn/resource";
@@ -166,7 +169,7 @@ const lambdaReportes = backend.reportes.resources.lambda;
 for (const fn of [backend.accionesDeHoy, backend.marcarHecha]) {
   fn.addEnvironment("TABLA_HECHAS", tablaHechas.tableName);
 }
-for (const fn of [backend.accionesDeHoy, backend.demoResumen, backend.reportes]) {
+for (const fn of [backend.accionesDeHoy, backend.demoResumen, backend.reportes, backend.adn]) {
   fn.addEnvironment("TABLA_CACHE", tablaCache.tableName);
 }
 // Nombres que usa el código de Harold (backend/funciones/acciones-de-hoy/athena.mjs)
@@ -194,10 +197,12 @@ tablaHechas.grantWriteData(lambdaHecha);
 tablaCache.grantReadWriteData(lambdaAcciones);
 tablaCache.grantReadData(lambdaResumen);
 tablaCache.grantReadWriteData(lambdaReportes);
+tablaCache.grantReadWriteData(lambdaAdn); // el ADN en vivo también se guarda 1 día
 
 // 2.2b Subir ventas: SOLO puede ESCRIBIR archivos nuevos "subida-*" en la carpeta de la tabla ventas.
 //      No puede leer, borrar ni tocar los datos originales.
 bucket.grantPut(lambdaSubir, "vendemas/ventas/subida-*");
+bucket.grantPut(lambdaSubir, "vendemas/demo-subidas/*"); // modo demo: carpeta que Athena NO lee
 backend.subirVentas.addEnvironment("BUCKET_DATOS", BUCKET_DATOS);
 // Solicitudes: la misma Lambda guarda (POST pública) y lista (GET de administrador)
 tablaSolicitudes.grantReadWriteData(lambdaSolicitudes);
@@ -315,6 +320,14 @@ ruta("/webhook/whatsapp", apigwv2.HttpMethod.POST, "RutaWebhookMensajes", lambda
 // Límite de peticiones: la demo es pública, así nadie puede abusar (ni gastar la IA)
 const etapa = api.defaultStage!.node.defaultChild as apigwv2.CfnStage;
 etapa.defaultRouteSettings = { throttlingRateLimit: 10, throttlingBurstLimit: 20 };
+// Límites más estrictos en lo que usa la IA o es público (cuidan el presupuesto ante un abuso)
+// (routeSettings va directo a CloudFormation, por eso los nombres van con mayúscula inicial)
+etapa.routeSettings = {
+  "POST /asistente/responder": { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
+  "POST /analizar-chat": { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
+  "POST /demo/entrar": { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
+  "POST /solicitudes": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 3 },
+};
 
 // =====================================================================
 // 4. ALARMAS: enterarnos ANTES que los usuarios (Clase 8)
@@ -356,6 +369,33 @@ const alarmaApi = new cloudwatch.Alarm(pilaAlarmas, "Alarma-api-5xx", {
   treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
 });
 alarmaApi.addAlarmAction(new SnsAction(temaAlertas));
+
+// Alarmas de USO de la IA: si alguien abusa del asistente o del análisis de chats, nos enteramos (cuesta plata)
+for (const [nombre, fn] of [["asistente", lambdaAsistente], ["analizar-chat", lambdaChat]] as const) {
+  new cloudwatch.Alarm(pilaAlarmas, `Alarma-uso-${nombre}`, {
+    alarmName: `vendemas-${nombre}-uso-alto`,
+    alarmDescription: `La IA de ${nombre} se usó más de 300 veces en 5 minutos (posible abuso)`,
+    metric: fn.metricInvocations({ period: Duration.minutes(5), statistic: "Sum" }),
+    threshold: 300,
+    evaluationPeriods: 1,
+    treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+  }).addAlarmAction(new SnsAction(temaAlertas));
+}
+
+// =====================================================================
+// 4b. TAREA DE CADA MADRUGADA (Amazon EventBridge)
+// =====================================================================
+// A las 5:00 a. m. de Colombia (10:00 UTC) EventBridge despierta 3 Lambdas con { precalentar: true }:
+// calculan las acciones, el ADN y los reportes del día y los dejan en la caché.
+// Así el primer visitante del día no espera los ~10 s de Athena + IA.
+const pilaTareas = backend.createStack("vendemas-tareas");
+new events.Rule(pilaTareas, "PrecalentarCadaManana", {
+  ruleName: "vendemas-precalentar-cada-manana",
+  description: "Calcula las acciones, el ADN y los reportes del día antes de que abra la tienda",
+  schedule: events.Schedule.cron({ minute: "0", hour: "10" }),
+  targets: [lambdaAcciones, lambdaAdn, lambdaReportes].map((fn) =>
+    new targets.LambdaFunction(fn, { event: events.RuleTargetInput.fromObject({ precalentar: true }) })),
+});
 
 // =====================================================================
 // 5. SALIDAS: datos que el frontend y el equipo necesitan

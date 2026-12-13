@@ -68,6 +68,9 @@ export default function Entrar() {
         <div className="entrar__caja entrada">
           <h1>Entra a tu negocio</h1>
           <p className="entrar__bajada">¿Eres del jurado o quieres mirar? Prueba la demo con un clic.</p>
+          {new URLSearchParams(ubicacion.search).get('sesion') === 'vencida' && (
+            <p className="aviso aviso--info" role="status">Tu sesión venció por seguridad. Vuelve a entrar.</p>
+          )}
 
           <div className="entrar__demo">
             <button className="boton boton--principal" type="button" disabled={Boolean(ocupado)}

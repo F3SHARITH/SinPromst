@@ -9,6 +9,7 @@ import accionesEjemplo from './datos/acciones.json'
 import adnEjemplo from './datos/adn.json'
 import chatEjemplo from './datos/analizar-chat.json'
 import { tokenVigente } from './sesion/cognito'
+import { borrarSesion } from './sesion/almacen'
 
 const API = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '')
 
@@ -29,7 +30,12 @@ async function pedir(ruta, opciones = {}) {
   })
 
   const datos = await respuesta.json().catch(() => ({}))
-  if (respuesta.status === 401) throw new Error('Tu sesión venció. Vuelve a entrar.')
+  if (respuesta.status === 401) {
+    // La sesión venció: se borra y se vuelve al login (que explica qué pasó)
+    borrarSesion()
+    window.location.assign('/entrar?sesion=vencida')
+    throw new Error('Tu sesión venció. Vuelve a entrar.')
+  }
   if (respuesta.status === 403) throw new Error(datos.error || 'Tu rol no tiene acceso a esta acción.')
   if (!respuesta.ok) throw new Error(datos.error || 'Algo salió mal, intenta de nuevo.')
   return datos

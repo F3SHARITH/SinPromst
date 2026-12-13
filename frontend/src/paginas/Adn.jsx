@@ -35,6 +35,8 @@ export default function Adn() {
         {datos ? <>{datos.resumen} Basado en <strong>{datos.chats_analizados}</strong> chats de WhatsApp.</> : 'Leyendo tus chats…'}
       </p>
 
+      {datos?.calculado_en_vivo && <p className="etiqueta-vivo">Calculado en vivo con Amazon Athena sobre tus chats</p>}
+      {datos?.desde_respaldo && <p className="aviso aviso--info">Mostramos el último análisis guardado: Athena no respondió a tiempo.</p>}
       {error && <p className="aviso aviso--error" role="alert">{error}</p>}
 
       {!datos && !error && (

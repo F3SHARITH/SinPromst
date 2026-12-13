@@ -17,6 +17,7 @@ import { esAdministrador } from "../compartido/roles";
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const accionesDeHarold = createHandler();
 const UN_DIA_SEGUNDOS = 24 * 60 * 60;
+const CINCO_MINUTOS = 5 * 60 * 1000;
 
 // Fecha de hoy en Colombia (AAAA-MM-DD): la clave de la caché del día
 function hoyEnColombia() {
@@ -35,10 +36,12 @@ function responderJson(codigo, cuerpo) {
 async function accionesDelDia(evento, recalcular) {
   const clave = `acciones#${hoyEnColombia()}`;
 
-  // A1. ¿Ya están calculadas hoy?
-  if (!recalcular) {
-    const guardadas = await dynamo.send(new GetCommand({ TableName: process.env.TABLA_CACHE, Key: { clave } }));
-    if (guardadas.Item?.datos) return { datos: guardadas.Item.datos, desdeCache: true };
+  // A1. ¿Ya están calculadas hoy? Recalcular solo si la caché tiene más de 5 minutos
+  //     (así nadie puede disparar Athena + IA una y otra vez: cuesta plata)
+  const guardadas = await dynamo.send(new GetCommand({ TableName: process.env.TABLA_CACHE, Key: { clave } }));
+  const edadMs = Date.now() - new Date(guardadas.Item?.calculadoEn ?? 0).getTime();
+  if (guardadas.Item?.datos && (!recalcular || edadMs < CINCO_MINUTOS)) {
+    return { datos: guardadas.Item.datos, desdeCache: true };
   }
 
   // A2. No: se calculan con el código de Harold
@@ -59,6 +62,14 @@ async function accionesDelDia(evento, recalcular) {
 
 export const handler = async (evento) => {
   const inicio = Date.now();
+
+  // 0. EventBridge llama cada madrugada con { precalentar: true }: deja listas las acciones del día
+  //    para que el primer visitante no espere los ~10 s de Athena + IA
+  if (evento?.precalentar) {
+    const { datos } = await accionesDelDia(evento, false);
+    console.log(JSON.stringify({ nivel: "info", evento: "acciones_precalentadas", cantidad: datos?.acciones?.length ?? 0 }));
+    return { ok: true };
+  }
 
   // 1. Recalcular es solo para el administrador (gasta Athena y la IA)
   const recalcular = evento.queryStringParameters?.recalcular === "1";

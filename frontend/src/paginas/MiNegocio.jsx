@@ -33,9 +33,10 @@ export default function MiNegocio() {
     evento.preventDefault()
     setGuardando(true)
     try {
-      setDatos(await guardarNegocio({ ...datos, sedes: Number(datos.sedes) }))
+      const guardado = await guardarNegocio({ ...datos, sedes: Number(datos.sedes) })
+      setDatos(guardado)
       setErrores({})
-      avisar('Datos del negocio guardados.')
+      avisar(guardado.modo_demo ? guardado.aviso : 'Datos del negocio guardados.')
     } catch (e) {
       setErrores(e.errores ?? {})
       avisar(e.message)

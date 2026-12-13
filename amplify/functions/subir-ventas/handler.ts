@@ -13,12 +13,11 @@ import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 }
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { randomUUID } from "node:crypto";
 import { responder, responderError, registrar, leerCuerpoJson } from "../compartido/respuestas";
-import { correoDelUsuario, esAdministrador } from "../compartido/roles";
+import { esAdministrador, esCuentaDemo } from "../compartido/roles";
 
 const s3 = new S3Client({});
 const LIMITE_FILAS = 5000;
 const LIMITE_DEMO = 500; // la cuenta demo pública sube menos, para cuidar los datos de la demo
-const CORREO_DEMO = "demo-admin@vendemas.example";
 
 // Columnas en el MISMO orden que datos/ventas.csv (Athena las lee por posición)
 const COLUMNAS = ["venta_id", "fecha", "dia_semana", "cliente_id", "producto_id",
@@ -87,7 +86,8 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
   if (!["validar", "confirmar"].includes(modo)) return responderError(400, "El modo debe ser validar o confirmar");
   const filas = Array.isArray(datos.filas) ? (datos.filas as Record<string, unknown>[]) : [];
   if (!filas.length) return responderError(400, "No llegaron ventas para subir");
-  const limite = correoDelUsuario(evento) === CORREO_DEMO ? LIMITE_DEMO : LIMITE_FILAS;
+  const demo = esCuentaDemo(evento);
+  const limite = demo ? LIMITE_DEMO : LIMITE_FILAS;
   if (filas.length > limite) return responderError(400, `Máximo ${limite.toLocaleString("es-CO")} ventas por archivo`);
 
   // 2. Revisar fila por fila (la fila 1 es la primera venta, sin contar los títulos)
@@ -111,7 +111,9 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
   if (modo === "confirmar") {
     if (validas.length) {
       const lineas = [COLUMNAS.join(","), ...validas.map((fila) => COLUMNAS.map((c) => fila[c]).join(","))];
-      const archivo = `vendemas/ventas/subida-${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}.csv`;
+      // Modo demo: se guarda en una carpeta aparte que Athena NO lee, para no cambiar los datos que ven todos
+      const carpeta = demo ? "vendemas/demo-subidas" : "vendemas/ventas";
+      const archivo = `${carpeta}/subida-${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}.csv`;
       await s3.send(new PutObjectCommand({
         Bucket: process.env.BUCKET_DATOS,
         Key: archivo,
@@ -121,6 +123,7 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
       registrar("info", "ventas_subidas", { filas: validas.length, errores: errores.length });
     }
     respuesta.guardadas = validas.length;
+    if (demo) respuesta.modo_demo = true;
   }
 
   // 4. Responder (200 aunque haya errores: los errores son por fila)

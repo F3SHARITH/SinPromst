@@ -77,6 +77,12 @@ async function ventas30Dias() {
 
 export const handler = async (evento) => {
   try {
+    // EventBridge (cada madrugada): deja listos los reportes del día
+    if (evento?.precalentar) {
+      await Promise.all([conCache("clientes", clientes), conCache("ventas30", ventas30Dias)]);
+      console.log(JSON.stringify({ nivel: "info", evento: "reportes_precalentados" }));
+      return { ok: true };
+    }
     if (evento.routeKey === "GET /clientes") return json(200, await conCache("clientes", clientes));
     if (evento.routeKey === "GET /reportes/ventas") return json(200, await conCache("ventas30", ventas30Dias));
     return json(404, { error: "Ruta no encontrada" });

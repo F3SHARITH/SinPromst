@@ -73,14 +73,9 @@
 .escena__tarjeta.entra { opacity: 1; transform: none; }
 .escena__tarjeta.hecha { border-color: var(--verde-500); }
 .escena__icono { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; }
-.tono-naranja { background: var(--naranja-100); color: var(--naranja-700); }
-.tono-verde { background: var(--verde-100); color: var(--verde-700); }
-.tono-gris { background: #f1efe8; color: #5f5e5a; }
 .escena__tarjeta.hecha .escena__icono { background: var(--verde-600); color: #fff; }
 .escena__titulo { flex: 1; min-width: 0; font-size: var(--texto-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .escena__plata { font-weight: 500; color: var(--verde-700); font-variant-numeric: tabular-nums; }
-.check-dibujado { stroke-dasharray: 20; stroke-dashoffset: 20; animation: dibujar 450ms var(--curva-salida) forwards; }
-@keyframes dibujar { to { stroke-dashoffset: 0; } }
 
 .escena__celular {
   position: absolute; right: -8px; bottom: -78px; width: 230px;

@@ -29,3 +29,9 @@ export function esAdministrador(evento: APIGatewayProxyEventV2WithJWTAuthorizer)
 export function correoDelUsuario(evento: APIGatewayProxyEventV2WithJWTAuthorizer): string {
   return String(evento.requestContext?.authorizer?.jwt?.claims?.email ?? "");
 }
+
+// Las cuentas de los botones "Probar como…" (públicas). En ellas los cambios
+// no tocan los datos que ven todos los visitantes ("modo demo").
+export function esCuentaDemo(evento: APIGatewayProxyEventV2WithJWTAuthorizer): boolean {
+  return correoDelUsuario(evento).endsWith("@vendemas.example");
+}

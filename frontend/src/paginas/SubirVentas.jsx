@@ -30,12 +30,18 @@ function leerCsv(texto) {
 }
 
 // Excel: la librería se carga SOLO cuando alguien sube un .xlsx (la app no pesa más por ella)
+// Las fechas en Excel son un NÚMERO de días (por ejemplo 46368 = 2026-12-12). Se leen así, sin
+// convertirlas a fecha con hora, para que la zona horaria no las corra un día. Luego se escriben AAAA-MM-DD.
 async function leerExcel(archivo) {
   const XLSX = await import('xlsx')
   const libro = XLSX.read(await archivo.arrayBuffer(), { cellDates: false })
   const hoja = libro.Sheets[libro.SheetNames[0]]
-  const filas = XLSX.utils.sheet_to_json(hoja, { raw: false, defval: '', dateNF: 'yyyy-mm-dd' })
-  return filas.map((fila) => Object.fromEntries(Object.entries(fila).map(([k, v]) => [normalizar(k), String(v).trim()])))
+  const filas = XLSX.utils.sheet_to_json(hoja, { raw: true, defval: '' })
+  return filas.map((fila) => Object.fromEntries(Object.entries(fila).map(([k, v]) => {
+    const campo = normalizar(k)
+    if (campo === 'fecha' && typeof v === 'number') return [campo, XLSX.SSF.format('yyyy-mm-dd', v)]
+    return [campo, String(v).trim()]
+  })))
 }
 
 function descargarPlantilla() {
@@ -110,7 +116,9 @@ export default function SubirVentas() {
       <section className="tarjeta vacio subida-lista entrada">
         <IconCircleCheck size={48} stroke={1.5} aria-hidden="true" />
         <h2>{revision.guardadas.toLocaleString('es-CO')} ventas guardadas</h2>
-        <p>Ya están en tus datos. Ve a Acciones y toca "Recalcular" para que la IA las tenga en cuenta.</p>
+        <p>{revision.modo_demo
+          ? 'Modo demo: se guardaron en S3 en una carpeta aparte, para no cambiar los datos que ven los demás visitantes.'
+          : 'Ya están en tus datos. Ve a Acciones y toca "Recalcular" para que la IA las tenga en cuenta.'}</p>
         <button className="boton boton--principal" type="button" onClick={empezarDeNuevo}>Subir otro archivo</button>
       </section>
     )

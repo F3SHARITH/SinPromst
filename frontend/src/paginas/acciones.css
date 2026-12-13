@@ -68,11 +68,6 @@
 .mini-icono { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; margin-right: 10px; vertical-align: middle; }
 
 /* ---------- Comunes ---------- */
-.tono-naranja { background: var(--naranja-100); color: var(--naranja-700); }
-.tono-verde { background: var(--verde-100); color: var(--verde-700); }
-.tono-gris { background: #f1efe8; color: #5f5e5a; }
-.check-dibujado { stroke-dasharray: 22; stroke-dashoffset: 22; animation: dibujar 450ms var(--curva-salida) forwards; }
-@keyframes dibujar { to { stroke-dashoffset: 0; } }
 .girando { animation: girar 900ms linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
 

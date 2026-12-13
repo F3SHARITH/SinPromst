@@ -39,7 +39,7 @@ Sirve para cualquier negocio: **de la tienda de barrio a la cadena con varias se
 | 🏠 **Inicio** | Tablero del día: plata en juego, avance de acciones hechas, el asistente y las ventas de 30 días |
 | 📋 **Tus 5 acciones de hoy** | Cinco tarjetas con la **plata en juego** y un **mensaje de WhatsApp escrito por la IA**, listo para copiar |
 | 💬 **Asistente de WhatsApp** | Responde **al instante** las preguntas básicas (precio, si hay, horario, domicilio, pagos) con los datos reales del negocio; lo demás lo **pasa a una persona** con un borrador |
-| 🧬 **El ADN de tus ventas** | Lo que revelan los chats: responder rápido vende 3 veces más, el domicilio es la objeción n.º 1… y **Analiza un chat** con IA |
+| 🧬 **El ADN de tus ventas** | Calculado **en vivo con Athena** sobre los chats: responder rápido vende 3 veces más, el domicilio es la objeción n.º 1… y **Analiza un chat** con IA |
 | 👥 **Clientes** | Quién dejó de venir y los mejores clientes, con botón para escribirles por WhatsApp |
 | 📤 **Subir ventas** (admin) | Carga el Excel o CSV de la caja, revisa cada fila y guarda solo las válidas |
 | 🏪 **Mi negocio · Equipo** (admin) | Datos del negocio (los usa el asistente), quién tiene acceso y las solicitudes de nuevos negocios |
@@ -76,7 +76,8 @@ API Gateway (HTTP API · autorizador de Cognito · límite de peticiones)
         └── POST /demo/entrar ───────► Lambda demo-entrar ──► SSM (clave cifrada) ──► Cognito
 
 WhatsApp Business (Meta) ──► /webhook/whatsapp ──► Lambda asistente   (listo, sin probar con cuenta real)
-CloudWatch (logs + 12 alarmas) ──► SNS ──► correo del equipo
+EventBridge (5:00 a. m.) ──► prepara acciones, ADN y reportes del día (el primer visitante no espera)
+CloudWatch (logs + 14 alarmas: errores y uso alto de la IA) ──► SNS ──► correo del equipo
 ```
 
 **Todo el backend está escrito como código** en [`amplify/backend.ts`](amplify/backend.ts)
@@ -95,6 +96,7 @@ CloudWatch (logs + 12 alarmas) ──► SNS ──► correo del equipo
 | **Amazon Cognito** | Login y roles (administrador / colaborador) | Usuarios administrados; gratis hasta 10.000 al mes |
 | **Amazon DynamoDB** | Acciones hechas, caché del día, datos del negocio, historial del asistente y solicitudes | Pago por petición; el TTL borra solo lo viejo |
 | **AWS Systems Manager (SSM)** | Guarda cifradas las claves de las cuentas demo | Nunca hay contraseñas en el código ni en el navegador |
+| **Amazon EventBridge** | Cada madrugada prepara las acciones, el ADN y los reportes del día | El primer visitante no espera los ~10 s de Athena + IA |
 | **Amazon CloudWatch** | Logs ordenados y alarmas de errores | Enterarnos de un fallo antes que el usuario |
 | **Amazon SNS** | Envía el correo cuando suena una alarma | Integración directa con CloudWatch |
 
@@ -108,6 +110,8 @@ CloudWatch (logs + 12 alarmas) ──► SNS ──► correo del equipo
 - **El asistente no inventa**: solo responde solo lo básico y, si su respuesta trae una cifra que no está en los datos del negocio, la pasa a una persona. El mensaje del cliente se trata como información, nunca como órdenes.
 - **Subir ventas revisa cada fila** (fecha y día de la semana, total = cantidad × precio, canal…) y la Lambda solo puede **crear** archivos nuevos: no puede leer ni borrar los datos originales.
 - **El webhook de WhatsApp exige la firma de Meta**; sin ella responde 401.
+- **Modo demo**: las cuentas de "Probar como…" pueden usar todo, pero no cambian los datos que ven los demás visitantes (los datos del negocio no se guardan y las ventas subidas van a una carpeta aparte).
+- **Límites por ruta** en lo que usa la IA (2 peticiones por segundo) y **alarmas de uso alto**: un abuso no se convierte en una factura sorpresa.
 - **Bucket S3 privado**, cifrado y solo por HTTPS.
 - **Sin llaves en el código**: las Lambdas usan su rol de IAM; el correo de alertas se pasa como variable de entorno.
 - **Límite de peticiones** en la API (10 por segundo) para que nadie abuse de la demo ni de la IA.
@@ -165,7 +169,7 @@ CORREO_ALERTAS=tu-correo@ejemplo.com npx ampx sandbox --once
 # 3. Crear las 2 cuentas demo (claves al azar, guardadas cifradas en SSM)
 npm run usuarios-demo
 
-# 4. Probar la API completa (48 pruebas: login, roles, asistente, subir ventas…)
+# 4. Probar la API completa (53 pruebas: login, roles, asistente, modo demo, subir ventas…)
 npm run probar
 npm run limpiar-demo   # deja la demo como nueva después de probar
 

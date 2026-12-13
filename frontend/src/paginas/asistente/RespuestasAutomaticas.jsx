@@ -32,7 +32,7 @@ export default function RespuestasAutomaticas({ negocio, onGuardado }) {
       const guardado = await guardarNegocio(datos)
       setErrores({})
       onGuardado(guardado)
-      avisar('Listo. El asistente ya usa estos datos.')
+      avisar(guardado.modo_demo ? guardado.aviso : 'Listo. El asistente ya usa estos datos.')
     } catch (e) {
       setErrores(e.errores ?? {})
       avisar(e.message)
