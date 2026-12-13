@@ -1,4 +1,4 @@
-+# Backend de VendeMás
+# Backend de VendeMás
 
 VendeMás ayuda a una tienda de barrio a responder la pregunta: **¿qué puedo hacer hoy para vender más?** El backend revisa las ventas, encuentra oportunidades y prepara tarjetas con acciones y mensajes que la tienda puede copiar a WhatsApp.
 
