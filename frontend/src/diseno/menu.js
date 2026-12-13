@@ -7,18 +7,20 @@
 // grupo:   "negocio" (el día a día) o "administracion" (lo del dueño)
 // enBarra: aparece en la barra inferior del celular (máx. 4)
 //
-//   plataforma    = equipo VendeMás: solo aprueba negocios
-//   administrador = dueño del negocio: todo lo de SU negocio
-//   colaborador   = empleado: vende en la Caja y atiende (sin cifras de plata)
+//   plataforma    = "Admin VendeMás": aprueba negocios (no ve ventas de nadie)
+//   administrador = "Dueño del negocio": todo lo de SU negocio, también lo privado
+//   colaborador   = "Empleado": vende, atiende y revisa inventario (sin cifras privadas)
+// (Los nombres de Cognito no cambian; solo cómo se muestran. Ver docs/prompt-mejoras-v2.md)
 // =====================================================================
 
 import {
   IconBolt, IconBrandWhatsapp, IconBuildingStore, IconBuildingWarehouse, IconCash, IconChartDots, IconFileSpreadsheet,
-  IconHome, IconPackage, IconUsers, IconUsersGroup,
+  IconHome, IconPackage, IconPlugConnected, IconUsers, IconUsersGroup,
 } from '@tabler/icons-react'
 
 const NEGOCIO = ['administrador', 'colaborador']
 const DUENO = ['administrador']
+const EMPLEADO = ['colaborador']
 
 export const MODULOS = [
   { ruta: '/app', etiqueta: 'Inicio', icono: IconHome, roles: NEGOCIO, grupo: 'negocio', enBarra: true, exacta: true },
@@ -26,9 +28,11 @@ export const MODULOS = [
   { ruta: '/app/acciones', etiqueta: 'Acciones', icono: IconBolt, roles: NEGOCIO, grupo: 'negocio', enBarra: true },
   { ruta: '/app/asistente', etiqueta: 'Asistente', icono: IconBrandWhatsapp, roles: NEGOCIO, grupo: 'negocio', enBarra: true },
   { ruta: '/app/clientes', etiqueta: 'Clientes', icono: IconUsers, roles: NEGOCIO, grupo: 'negocio' },
+  { ruta: '/app/inventario', etiqueta: 'Inventario', icono: IconBuildingWarehouse, roles: EMPLEADO, grupo: 'negocio' },
   { ruta: '/app/adn', etiqueta: 'ADN de ventas', icono: IconChartDots, roles: DUENO, grupo: 'negocio' },
   { ruta: '/app/productos', etiqueta: 'Productos', icono: IconPackage, roles: DUENO, grupo: 'administracion' },
   { ruta: '/app/cargar-datos', etiqueta: 'Cargar datos', icono: IconFileSpreadsheet, roles: DUENO, grupo: 'administracion' },
+  { ruta: '/app/conectar-caja', etiqueta: 'Conectar mi caja', icono: IconPlugConnected, roles: DUENO, grupo: 'administracion' },
   { ruta: '/app/negocio', etiqueta: 'Mi negocio', icono: IconBuildingStore, roles: DUENO, grupo: 'administracion' },
   { ruta: '/app/equipo', etiqueta: 'Equipo', icono: IconUsersGroup, roles: DUENO, grupo: 'administracion' },
   { ruta: '/app/negocios', etiqueta: 'Negocios', icono: IconBuildingWarehouse, roles: ['plataforma'], grupo: 'plataforma', enBarra: true, exacta: true },

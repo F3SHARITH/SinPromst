@@ -64,9 +64,11 @@ export async function obtenerAdn() {
   return pedir('/adn')
 }
 
-export async function analizarChat(texto) {
+// Acepta el texto del chat, o un objeto { texto } o { imagenes: [{ tipo, base64 }] } (contrato 3.4)
+export async function analizarChat(entrada) {
   if (!API) return chatEjemplo.respuesta
-  return pedir('/analizar-chat', { method: 'POST', body: JSON.stringify({ texto }) })
+  const cuerpo = typeof entrada === 'string' ? { texto: entrada } : entrada
+  return pedir('/analizar-chat', { method: 'POST', body: JSON.stringify(cuerpo) })
 }
 
 // ---------- Rutas públicas (sin login) ----------
@@ -183,3 +185,16 @@ export const retirarColaborador = (sub) => pedir(`/equipo/${encodeURIComponent(s
 export const aprobarSolicitud = (id) => pedir(`/solicitudes/${encodeURIComponent(id)}/aprobar`, enviarJson('POST'))
 export const rechazarSolicitud = (id) => pedir(`/solicitudes/${encodeURIComponent(id)}/rechazar`, enviarJson('POST'))
 export const obtenerNegociosPlataforma = () => pedir('/plataforma/negocios')
+
+// ---------- Turnos de caja (docs/prompt-mejoras-v2.md, contrato 3.5) ----------
+export const obtenerTurno = () => pedir('/caja/turno')
+export const abrirTurno = (base) => pedir('/caja/turno/abrir', enviarJson('POST', { base }))
+// datos = { tipo: "entrada" | "salida", categoria, valor, descripcion }
+export const registrarMovimiento = (datos) => pedir('/caja/movimientos', enviarJson('POST', datos))
+export const cerrarTurno = (contado, nota) => pedir('/caja/turno/cerrar', enviarJson('POST', { contado, nota }))
+export const obtenerTurnos = () => pedir('/caja/turnos')
+
+// ---------- Conectar la caja que el negocio ya usa (contrato 3.6) ----------
+export const obtenerIntegracion = () => pedir('/integracion')
+export const crearLlaveIntegracion = () => pedir('/integracion/llave', enviarJson('POST', {}))
+export const borrarLlaveIntegracion = () => pedir('/integracion/llave', { method: 'DELETE' })
