@@ -112,6 +112,12 @@ export async function obtenerEstadisticasAsistente() {
   return pedir('/asistente/estadisticas')
 }
 
+export const obtenerEstadoTelegram = () => pedir('/asistente/telegram')
+export const conectarTelegram = (token) => pedir('/asistente/telegram', enviarJson('PUT', { token }))
+export const desconectarTelegram = () => pedir('/asistente/telegram', { method: 'DELETE' })
+export const obtenerPedidosTelegram = () => pedir('/asistente/pedidos')
+export const actualizarPedidoTelegram = (id, estado) => pedir(`/asistente/pedidos/${encodeURIComponent(id)}/estado`, enviarJson('POST', { estado }))
+
 export async function obtenerNegocio() {
   return pedir('/negocio')
 }

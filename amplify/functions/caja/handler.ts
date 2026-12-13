@@ -23,7 +23,7 @@ import { Miembro, negocioDelUsuario } from "../compartido/negocio";
 import { DIAS, Fila, agregarVentas, escribirTabla, estaActivo, hoyColombia, leerTabla } from "../compartido/archivos-negocio";
 import { olvidarCache } from "../compartido/cache";
 
-const CANALES = ["local", "whatsapp", "domicilio"];
+const CANALES = ["local", "whatsapp", "telegram", "domicilio"];
 const entero = (valor: unknown) => (/^\d+$/.test(String(valor ?? "").trim()) ? Number(String(valor).trim()) : NaN);
 const AVISO_DEMO = "Modo demo: la venta se calculó, pero no se guarda para no cambiar los datos que ven todos.";
 
@@ -122,7 +122,7 @@ async function registrarVenta(evento: APIGatewayProxyEventV2WithJWTAuthorizer, m
   if (!items.length) return responderError(400, "Agrega al menos un producto a la venta");
   if (items.length > 30) return responderError(400, "Máximo 30 productos distintos por venta");
   const canal = String(datos.canal ?? "local").toLowerCase();
-  if (!CANALES.includes(canal)) return responderError(400, "El canal debe ser local, whatsapp o domicilio");
+  if (!CANALES.includes(canal)) return responderError(400, "El canal debe ser local, whatsapp, telegram o domicilio");
 
   // 2. Los productos y clientes del negocio (el PRECIO sale de aquí, nunca del navegador)
   const [productos, clientes] = await Promise.all([leerTabla("productos", miembro.negocioId), leerTabla("clientes", miembro.negocioId)]);

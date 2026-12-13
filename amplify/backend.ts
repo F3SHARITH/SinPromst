@@ -157,6 +157,15 @@ const tablaHistorial = new dynamodb.Table(pilaDatos, "TablaHistorialAsistente", 
   removalPolicy: RemovalPolicy.DESTROY,
 });
 
+// Pedidos recibidos por Telegram y marcas de idempotencia para webhooks.
+const tablaPedidosTelegram = new dynamodb.Table(pilaDatos, "TablaPedidosTelegram", {
+  partitionKey: { name: "negocio", type: dynamodb.AttributeType.STRING },
+  sortKey: { name: "orden", type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  timeToLiveAttribute: "expira",
+  removalPolicy: RemovalPolicy.RETAIN,
+});
+
 // 1.8 DynamoDB: a qué negocio pertenece cada usuario (sub de Cognito -> negocio_id y rol).
 //     El índice "porNegocio" lista rápido el equipo de un negocio.
 const tablaMiembros = new dynamodb.Table(pilaDatos, "TablaMiembros", {
@@ -362,8 +371,15 @@ lambdaAsistente.addToRolePolicy(permisoIA);
 // 2.4b Asistente: leer/guardar los datos del negocio y escribir/leer su historial
 tablaConfig.grantReadWriteData(lambdaAsistente);
 tablaHistorial.grantReadWriteData(lambdaAsistente);
+tablaPedidosTelegram.grantReadWriteData(lambdaAsistente);
 backend.asistente.addEnvironment("TABLA_CONFIG", tablaConfig.tableName);
 backend.asistente.addEnvironment("TABLA_HISTORIAL", tablaHistorial.tableName);
+backend.asistente.addEnvironment("TABLA_PEDIDOS_TELEGRAM", tablaPedidosTelegram.tableName);
+backend.asistente.addEnvironment("BUCKET_DATOS", BUCKET_DATOS);
+lambdaAsistente.addToRolePolicy(new iam.PolicyStatement({
+  actions: ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"],
+  resources: [`arn:aws:ssm:${region}:${cuenta}:parameter/vendemas/telegram/*`],
+}));
 // Conexión con WhatsApp Business (Meta): solo si se pasan al desplegar. Nunca van en el código.
 for (const nombre of ["WHATSAPP_VERIFY_TOKEN", "WHATSAPP_TOKEN", "WHATSAPP_PHONE_ID", "WHATSAPP_APP_SECRET"]) {
   if (process.env[nombre]) backend.asistente.addEnvironment(nombre, process.env[nombre]!);
@@ -433,6 +449,11 @@ ruta("/equipo", apigwv2.HttpMethod.GET, "RutaEquipo", lambdaEquipo);
 ruta("/solicitudes", apigwv2.HttpMethod.GET, "RutaSolicitudesListar", lambdaSolicitudes);
 ruta("/asistente/responder", apigwv2.HttpMethod.POST, "RutaAsistenteResponder", lambdaAsistente);
 ruta("/asistente/estadisticas", apigwv2.HttpMethod.GET, "RutaAsistenteEstadisticas", lambdaAsistente);
+ruta("/asistente/telegram", apigwv2.HttpMethod.GET, "RutaTelegramEstado", lambdaAsistente);
+ruta("/asistente/telegram", apigwv2.HttpMethod.PUT, "RutaTelegramConectar", lambdaAsistente);
+ruta("/asistente/telegram", apigwv2.HttpMethod.DELETE, "RutaTelegramDesconectar", lambdaAsistente);
+ruta("/asistente/pedidos", apigwv2.HttpMethod.GET, "RutaTelegramPedidos", lambdaAsistente);
+ruta("/asistente/pedidos/{id}/estado", apigwv2.HttpMethod.POST, "RutaTelegramPedidoEstado", lambdaAsistente);
 ruta("/negocio", apigwv2.HttpMethod.GET, "RutaNegocioLeer", lambdaAsistente);
 ruta("/negocio", apigwv2.HttpMethod.PUT, "RutaNegocioGuardar", lambdaAsistente); // la Lambda exige administrador
 ruta("/clientes", apigwv2.HttpMethod.GET, "RutaClientes", lambdaReportes);
@@ -463,6 +484,8 @@ ruta("/solicitudes", apigwv2.HttpMethod.POST, "RutaSolicitudesCrear", lambdaSoli
 // Webhook de WhatsApp Business: Meta no usa nuestro login, así que se protege con su firma
 ruta("/webhook/whatsapp", apigwv2.HttpMethod.GET, "RutaWebhookVerificar", lambdaAsistente, true);
 ruta("/webhook/whatsapp", apigwv2.HttpMethod.POST, "RutaWebhookMensajes", lambdaAsistente, true);
+ruta("/webhook/telegram/{negocio}", apigwv2.HttpMethod.POST, "RutaWebhookTelegram", lambdaAsistente, true);
+backend.asistente.addEnvironment("TELEGRAM_WEBHOOK_BASE", api.apiEndpoint);
 
 // Límite de peticiones: la demo es pública, así nadie puede abusar (ni gastar la IA)
 const etapa = api.defaultStage!.node.defaultChild as apigwv2.CfnStage;
