@@ -33,8 +33,14 @@ export default function Telegram({ soloLectura = false }) {
     try {
       const estado = await conectarTelegram(token)
       setToken('')
-      if (estado.modo_demo) return setMensaje(estado.aviso) // en la demo no se conecta nada
-      setConexion(estado); setMensaje(`Bot @${estado.bot.username} conectado.`)
+      // 1. En la demo no se conecta nada: solo se muestra el aviso
+      if (estado?.modo_demo) return setMensaje(estado.aviso)
+      // 2. En un negocio real, AWS debe confirmar la conexión
+      if (!estado?.conectado) throw new Error('AWS no confirmó la conexión del bot. Actualiza el estado e inténtalo de nuevo.')
+      setConexion(estado)
+      setMensaje(estado.bot?.username
+        ? `Bot @${estado.bot.username} conectado.`
+        : 'AWS aceptó la conexión, pero no devolvió el usuario del bot. Actualiza el estado para verificarla.')
       await cargar()
     } catch (e) { setError(e.message) } finally { setOcupado(false) }
   }
@@ -67,12 +73,12 @@ export default function Telegram({ soloLectura = false }) {
       </label>
       <button className="boton boton--principal" disabled={ocupado || !token.trim()}>{ocupado ? 'Conectando…' : 'Conectar bot'}</button>
     </form> : <div className="telegram__estado">
-      <p>Conectado con <strong>@{conexion.bot?.username}</strong></p>
+      <p>Conectado con <strong>{conexion.bot?.username ? `@${conexion.bot.username}` : 'el bot de Telegram'}</strong></p>
       <button className="boton boton--fantasma" type="button" onClick={desconectar} disabled={ocupado}>Desconectar</button>
     </div>)}
     {!soloLectura && <div className="telegram__instrucciones">
       <strong>Cómo hacer un pedido</strong>
-      <p>En el chat con el bot: <code>/pedido 2 arroz, 1 leche</code>. Para consultar disponibilidad, envía el nombre del producto.</p>
+      <p>En el chat con el bot: <code>/pedido 2 Arroz 1 kg, 1 Leche 1 L</code> (ejemplo con los datos de prueba). En la tienda real, usa el nombre exacto que aparece en Productos. Para consultar disponibilidad, envía el nombre del producto.</p>
       <p>El bot comprueba las cantidades con el inventario de la tienda. El pedido queda pendiente; revísalo aquí y registra la venta en Caja después de confirmar.</p>
     </div>}
     <div className="telegram__lista">

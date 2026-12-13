@@ -2,15 +2,21 @@
    acciones.css · Pantalla "Acciones de hoy", tarjetas, tabla y avisos
    ===================================================================== */
 
-.acciones-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.acciones-cabeza { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; margin-bottom: 16px; }
+.acciones-cabeza .pagina__titulo { margin: 0; }
+.acciones-cabeza .pagina__bajada { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+.acciones-cabeza .boton { grid-column: 2; grid-row: 1; }
 
 .acciones-resumen { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; margin-bottom: 20px; }
 .acciones-resumen .tarjeta { display: grid; gap: 4px; }
 .acciones-resumen span { font-size: var(--texto-sm); color: var(--tinta-suave); }
 .acciones-resumen strong { font-family: var(--fuente-titulo); font-weight: 500; font-size: var(--texto-xl); font-variant-numeric: tabular-nums; }
-.acciones-resumen__plata strong { color: var(--verde-700); }
+.acciones-resumen__plata strong { color: var(--verde-700); overflow-wrap: anywhere; }
+.acciones-resumen__conteo { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }
+.acciones-resumen__conteo span { white-space: nowrap; }
+.acciones-resumen__conteo strong { color: var(--tinta); font-size: var(--texto-lg); }
 .barra-avance { height: 8px; border-radius: 4px; background: var(--fondo); overflow: hidden; margin-top: 6px; }
-.barra-avance div { height: 100%; background: var(--naranja-600); border-radius: 4px; transform-origin: left; transition: transform 900ms var(--curva-salida); }
+.barra-avance div { height: 100%; background: var(--verde-600); border-radius: 4px; transform-origin: left; transition: transform var(--dur-lenta) var(--curva-salida); }
 
 .acciones-controles { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -27,34 +33,54 @@
 .selector-vista button[aria-pressed="true"] { background: var(--verde-100); color: var(--verde-700); }
 
 /* ---------- Tarjetas de acción ---------- */
+.acciones-tarjetas { display: grid; gap: 28px; }
+.acciones-tarjetas--ocultas { display: none; }
+.acciones-grupo__titulo { font-size: var(--texto-lg); margin-bottom: 12px; }
 .lista-acciones { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; }
 
 .accion {
-  display: grid; gap: 14px; padding: 20px; border-radius: 16px;
+  display: grid; grid-template-rows: auto 1fr auto auto auto; gap: 12px; min-width: 0;
+  padding: 20px; border-radius: 16px;
   background: var(--superficie); border: 1px solid var(--borde);
-  transition: border-color var(--dur-media), transform var(--dur-media) var(--curva-salida), box-shadow var(--dur-media);
+  overflow-wrap: anywhere;
 }
-.accion:hover { transform: translateY(-2px); box-shadow: var(--sombra-suave); }
-.accion--hecha { background: #fafbf9; }
-.accion--hecha .accion__titulos h3, .accion--hecha .accion__plata { color: var(--tinta-suave); }
-.accion--hecha .accion__icono { background: var(--verde-600); color: #fff; }
+.accion--destacada {
+  grid-column: 1 / -1; border-inline-start: 4px solid var(--naranja-600);
+  background: linear-gradient(135deg, var(--naranja-100), var(--superficie) 65%);
+  box-shadow: var(--sombra-suave);
+}
+.accion--hecha { background: var(--fondo); }
+.accion--hecha .accion__plata { color: var(--tinta-suave); }
+.accion--hecha .accion__icono { background: var(--verde-100); color: var(--verde-700); }
 
-.accion__cabeza { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; }
-.accion__icono { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; transition: background-color var(--dur-media); }
-.accion__prioridad { margin: 0 0 2px; font-size: var(--texto-xs); color: var(--naranja-700); font-weight: 500; }
-.accion__titulos h3 { font-size: 1.125rem; }
-.accion__plata { margin: 0; text-align: right; font-family: var(--fuente-titulo); font-weight: 500; font-size: var(--texto-lg); color: var(--verde-700); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.accion__plata span { display: block; font: 400 var(--texto-xs) var(--fuente-texto); color: var(--tinta-tenue); }
-.accion__detalle { margin: 0; color: var(--tinta-suave); font-size: var(--texto-sm); }
+.accion__cabeza { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
+.accion__icono { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; }
+.accion__prioridad, .accion__estado { margin: 0 0 4px; font-size: var(--texto-sm); font-weight: 600; }
+.accion__prioridad { color: var(--naranja-700); }
+.accion__estado { color: var(--verde-700); }
+.accion__titulos h3 { font-size: 1.2rem; line-height: 1.2; }
+.accion--destacada h3 { font-size: clamp(1.3rem, 3vw, 1.65rem); }
+.accion__detalle { margin: 0; color: var(--tinta-suave); }
+.accion__plata { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0; color: var(--verde-700); font-variant-numeric: tabular-nums; }
+.accion__plata strong { font: 600 var(--texto-lg) / 1.2 var(--fuente-titulo); }
+.accion__plata span { color: var(--tinta-suave); font-size: var(--texto-sm); }
 
-/* El mensaje se ve como una burbuja de WhatsApp: así se entiende que es para enviar */
-.accion__mensaje { padding: 12px; border-radius: 12px; background: #efeae2; }
-.accion__mensaje p { margin: 0; padding: 10px 12px; max-width: 92%; border-radius: 12px; border-top-right-radius: 4px; margin-left: auto; background: #d9fdd3; font-size: var(--texto-sm); }
+.accion__vista-mensaje { border-top: 1px solid var(--borde); }
+.accion__vista-mensaje summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: var(--alto-control); padding: 0 4px; border-radius: 6px;
+  color: var(--verde-700); font-weight: 600; cursor: pointer; list-style: none;
+}
+.accion__vista-mensaje summary::-webkit-details-marker { display: none; }
+.accion__vista-mensaje[open] summary svg { transform: rotate(180deg); }
+.accion__ocultar-mensaje, .accion__vista-mensaje[open] .accion__ver-mensaje { display: none; }
+.accion__vista-mensaje[open] .accion__ocultar-mensaje { display: inline; }
+.accion__mensaje { padding: 10px 12px; border-radius: 10px; background: var(--verde-100); white-space: pre-wrap; }
+.accion__mensaje p { margin: 0; }
 
-.accion__botones { display: flex; gap: 10px; flex-wrap: wrap; }
-.accion__botones .boton { flex: 1 1 180px; }
-.boton--hecha { background: var(--verde-100); border-color: var(--verde-100); color: var(--verde-700); }
-.boton--hecha:disabled { opacity: 1; cursor: default; }
+.accion__botones { display: flex; gap: 8px; flex-wrap: wrap; }
+.accion__botones .boton { min-width: 0; padding: 8px 14px; line-height: 1.25; text-align: center; }
+.accion__botones svg { flex-shrink: 0; }
 
 /* ---------- Tabla (vista de computador) ---------- */
 .tabla-contenedor { padding: 0; overflow-x: auto; }
@@ -80,15 +106,23 @@
 }
 
 @media (max-width: 860px) {
+  .acciones-cabeza .pagina__titulo { font-size: clamp(1.35rem, 6.5vw, var(--texto-xl)); }
+  .acciones-cabeza .boton { padding-inline: 10px; }
   .acciones-resumen { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .selector-vista { display: none; }  /* en el celular, solo tarjetas */
+  .acciones-resumen .tarjeta { padding: 12px; }
+  .acciones-resumen__plata strong { font-size: clamp(1.15rem, 5.3vw, var(--texto-xl)); }
+  .acciones-tabla, .selector-vista { display: none; }
+  .acciones-tarjetas--ocultas { display: grid; }
+  .acciones-controles .chips { min-width: 0; padding: 4px; overflow-x: auto; flex-wrap: nowrap; }
+  .chip { min-height: var(--alto-control); }
+  .acciones-controles .chip { flex: 0 0 auto; }
   .avisos { bottom: 88px; width: calc(100% - 32px); }
-  .accion__cabeza { grid-template-columns: auto minmax(0, 1fr); }
-  .accion__plata { grid-column: 2; text-align: left; }
+  .lista-acciones { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .accion { padding: 16px; }
+  .accion__botones .boton { flex: 1 1 145px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .check-dibujado { animation: none; stroke-dashoffset: 0; }
   .girando { animation: none; }
-  .accion:hover { transform: none; }
 }
