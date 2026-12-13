@@ -7,7 +7,6 @@ import '@fontsource/bricolage-grotesque/500.css'
 import '@fontsource/figtree/400.css'
 import '@fontsource/figtree/500.css'
 
-import './estilos.css'          // estilos de las pantallas de Kevin (se rediseñan en la etapa 3)
 import './estilos/tokens.css'   // colores, tipografía y movimiento
 import './estilos/app.css'      // layout, menú y componentes comunes
 import App from './App.jsx'

@@ -6,6 +6,9 @@
    ===================================================================== */
 
 /* ---------- 1. Base ---------- */
+/* El relleno (padding) y el borde cuentan DENTRO del ancho: así nada se sale de la pantalla */
+*, *::before, *::after { box-sizing: border-box; }
+
 body {
   margin: 0;
   background: var(--fondo);

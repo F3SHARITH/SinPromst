@@ -35,9 +35,10 @@ async function pedir(ruta, opciones = {}) {
   return datos
 }
 
-export async function obtenerAcciones() {
+// recalcular = true (solo administrador): ignora la caché del día y vuelve a correr Athena + IA
+export async function obtenerAcciones(recalcular = false) {
   if (!API) return accionesEjemplo
-  return pedir('/acciones')
+  return pedir(recalcular ? '/acciones?recalcular=1' : '/acciones')
 }
 
 export async function marcarAccionHecha(id) {

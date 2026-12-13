@@ -1,43 +1,40 @@
+// =====================================================================
+// AnalizarChat.jsx · Pega un chat y la IA dice qué pasó y cómo responder
+// (lógica y validaciones de Kevin; diseño nuevo en dos columnas)
+// =====================================================================
+
 import { useState } from 'react'
+import { IconBulb, IconCopy, IconMessageSearch, IconSparkles } from '@tabler/icons-react'
 import { analizarChat, usaDatosDeEjemplo } from '../api'
-import Cargando from '../components/Cargando'
-import MensajeError from '../components/MensajeError'
 import chatEjemplo from '../datos/analizar-chat.json'
+import { useAviso } from '../diseno/Avisos'
+
+const MAXIMO = 5000
+const NOMBRE_OBJECION = {
+  precio: 'Precio', domicilio: 'Domicilio', tiempo_de_respuesta: 'Tiempo de respuesta',
+  no_hay_producto: 'No había el producto', otra: 'Otra', ninguna: 'Ninguna',
+}
 
 export default function AnalizarChat() {
+  const avisar = useAviso()
   const [texto, setTexto] = useState('')
   const [resultado, setResultado] = useState(null)
   const [error, setError] = useState('')
   const [analizando, setAnalizando] = useState(false)
-  const [copiado, setCopiado] = useState(false)
 
+  // 1. Validar y enviar (las mismas reglas del contrato)
   async function analizar(evento) {
     evento.preventDefault()
-
-    if (!texto.trim()) {
-      setError('Pega un chat para analizar.')
-      setResultado(null)
-      return
-    }
-
-    if (texto.length > 5000) {
-      setError('El chat es muy largo (máx. 5.000 caracteres).')
-      setResultado(null)
-      return
-    }
+    if (!texto.trim()) return setError('Pega un chat para analizar.')
+    if (texto.length > MAXIMO) return setError('El chat es muy largo (máx. 5.000 caracteres).')
 
     setError('')
     setAnalizando(true)
     setResultado(null)
-
     try {
       setResultado(await analizarChat(texto))
-    } catch (errorAnalisis) {
-      setError(
-        errorAnalisis instanceof Error
-          ? errorAnalisis.message
-          : 'No se pudo analizar el chat.',
-      )
+    } catch (e) {
+      setError(e.message)
     } finally {
       setAnalizando(false)
     }
@@ -46,87 +43,75 @@ export default function AnalizarChat() {
   async function copiarRespuesta() {
     try {
       await navigator.clipboard.writeText(resultado.respuesta_sugerida)
-      setCopiado(true)
-      window.setTimeout(() => setCopiado(false), 2000)
+      avisar('Respuesta copiada. Pégala en WhatsApp.')
     } catch {
-      setError('No se pudo copiar. Revisa los permisos del navegador.')
+      avisar('No se pudo copiar. Selecciónala y cópiala a mano.')
     }
   }
 
   return (
-    <section className="pantalla">
-      <div className="pantalla__encabezado">
-        <p className="sobretitulo">Recupera una venta</p>
-        <h2>Analiza un chat</h2>
-        <p className="resumen">
-          Pega la conversación y descubre qué pasó y cómo responder.
-        </p>
-      </div>
-      {usaDatosDeEjemplo() && (
-        <p className="aviso-ejemplo">
-          Modo de ejemplo: el resultado es una muestra y no analiza el texto ingresado.
-        </p>
-      )}
-      <form className="formulario-chat" onSubmit={analizar}>
-        <label htmlFor="chat">Conversación de WhatsApp</label>
-        <textarea
-          id="chat"
-          rows="8"
-          value={texto}
-          onChange={(evento) => setTexto(evento.target.value)}
-          placeholder="Cliente: Hola, ¿tienen arroz?"
-          aria-describedby="contador-caracteres"
-          disabled={analizando}
-        />
-        <div className="formulario-chat__pie">
-          <span id="contador-caracteres">{texto.length} / 5.000 caracteres</span>
-          <button
-            className="boton boton--secundario"
-            type="button"
-            onClick={() => {
-              setTexto(chatEjemplo.peticion.texto)
-              setError('')
-              setResultado(null)
-            }}
-            disabled={analizando}
-          >
-            Usar chat de ejemplo
-          </button>
-        </div>
-        <MensajeError mensaje={error} />
-        <button
-          className="boton boton--principal boton--ancho"
-          type="submit"
-          disabled={analizando}
-        >
-          {analizando ? 'Analizando...' : 'Analizar chat'}
-        </button>
-      </form>
-      {analizando && <Cargando mensaje="Analizando el chat..." />}
-      {resultado && (
-        <article className="resultado-chat">
-          <p className="sobretitulo">Resultado del análisis</p>
-          <h3 className={resultado.se_vendio ? 'resultado-chat__venta' : 'resultado-chat__perdida'}>
-            {resultado.se_vendio ? '¡Venta realizada!' : 'Venta perdida'}
-          </h3>
-          <p>{resultado.motivo}</p>
-          <p className="etiqueta-objecion">
-            Objeción principal: <strong>{resultado.objecion.replaceAll('_', ' ')}</strong>
-          </p>
-          <div className="respuesta-sugerida">
-            <h4>Respuesta sugerida</h4>
-            <p>{resultado.respuesta_sugerida}</p>
-            <button
-              className="boton boton--secundario"
-              type="button"
-              onClick={copiarRespuesta}
-            >
-              {copiado ? '¡Copiada! ✓' : 'Copiar respuesta'}
+    <section className="analizar" aria-labelledby="titulo-analizar">
+      <h2 id="titulo-analizar" className="analizar__titulo"><IconMessageSearch size={24} stroke={1.75} aria-hidden="true" /> Analiza un chat</h2>
+      <p className="pagina__bajada">Pega una conversación y la IA te dice por qué se ganó o se perdió la venta, y qué responder.</p>
+      {usaDatosDeEjemplo() && <p className="aviso aviso--info">Modo de ejemplo: el resultado es una muestra y no analiza el texto.</p>}
+
+      <div className="analizar__grilla">
+        {/* Columna 1: el formulario */}
+        <form className="tarjeta analizar__formulario" onSubmit={analizar} noValidate>
+          <div className="campo">
+            <label htmlFor="chat">Conversación de WhatsApp</label>
+            <textarea id="chat" rows="9" value={texto} disabled={analizando} placeholder="Cliente: Hola, ¿tienen arroz?"
+              aria-describedby="contador-caracteres" aria-invalid={Boolean(error)}
+              onChange={(e) => { setTexto(e.target.value); setError('') }} />
+            <span id="contador-caracteres" className={`analizar__contador${texto.length > MAXIMO ? ' excedido' : ''}`}>
+              {texto.length.toLocaleString('es-CO')} / 5.000
+            </span>
+            {error && <span className="campo__error" role="alert">{error}</span>}
+          </div>
+          <div className="analizar__botones">
+            <button className="boton" type="button" disabled={analizando}
+              onClick={() => { setTexto(chatEjemplo.peticion.texto); setError(''); setResultado(null) }}>
+              Usar chat de ejemplo
+            </button>
+            <button className="boton boton--principal" type="submit" disabled={analizando}>
+              <IconSparkles size={18} stroke={1.75} aria-hidden="true" /> {analizando ? 'Analizando…' : 'Analizar chat'}
             </button>
           </div>
-          <p className="consejo"><strong>Consejo:</strong> {resultado.consejo}</p>
-        </article>
-      )}
+        </form>
+
+        {/* Columna 2: el resultado (o su espacio) */}
+        <div className="analizar__resultado" aria-live="polite">
+          {!resultado && !analizando && (
+            <div className="tarjeta vacio">
+              <IconMessageSearch size={32} stroke={1.5} aria-hidden="true" />
+              <p>El resultado aparecerá aquí.</p>
+            </div>
+          )}
+          {analizando && (
+            <div className="tarjeta" style={{ display: 'grid', gap: 12 }}>
+              <div className="esqueleto" style={{ height: 28, width: '50%' }} />
+              <div className="esqueleto" style={{ height: 60 }} />
+              <div className="esqueleto" style={{ height: 90 }} />
+            </div>
+          )}
+          {resultado && (
+            <article className="tarjeta resultado escalonado">
+              <span className={`veredicto ${resultado.se_vendio ? 'veredicto--venta' : 'veredicto--perdida'}`}>
+                {resultado.se_vendio ? 'Venta realizada' : 'Venta perdida'}
+              </span>
+              <p className="resultado__motivo">{resultado.motivo}</p>
+              <p className="resultado__objecion">Objeción: <strong>{NOMBRE_OBJECION[resultado.objecion] ?? resultado.objecion}</strong></p>
+              <div className="accion__mensaje">
+                <p>{resultado.respuesta_sugerida}</p>
+              </div>
+              <button className="boton" type="button" onClick={copiarRespuesta}>
+                <IconCopy size={18} stroke={1.75} aria-hidden="true" /> Copiar respuesta
+              </button>
+              <p className="resultado__consejo"><IconBulb size={18} stroke={1.75} aria-hidden="true" /> {resultado.consejo}</p>
+            </article>
+          )}
+        </div>
+      </div>
     </section>
   )
 }
