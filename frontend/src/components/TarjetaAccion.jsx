@@ -1,33 +1,33 @@
 // =====================================================================
-// TarjetaAccion.jsx · Una acción del día (rediseño de la tarjeta de Kevin)
+// TarjetaAccion.jsx · Una recomendación con su importe y su mensaje
 // ---------------------------------------------------------------------
-// Muestra: ícono por tipo, prioridad, título, el porqué, la plata en juego
-// y el mensaje de WhatsApp listo. Botones: copiar el mensaje y marcar hecha.
-// Al marcarla, el check se dibuja y la tarjeta se va al final de la lista
-// (esa animación la hace la pantalla con View Transitions).
+// El mensaje de WhatsApp se puede consultar y copiar desde la tarjeta.
 // =====================================================================
 
-import { IconCheck, IconCopy, IconLoader2 } from '@tabler/icons-react'
+import { useRef } from 'react'
+import { IconCheck, IconChevronDown, IconCopy, IconLoader2 } from '@tabler/icons-react'
 import { ESTILO_POR_TIPO } from '../paginas/publico/iconos'
 import { formatearPesos } from '../formato'
 import { useAviso } from '../diseno/Avisos'
 
-export default function TarjetaAccion({ accion, marcando, onMarcar }) {
+export default function TarjetaAccion({ accion, destacada, marcando, guardando, onMarcar }) {
   const avisar = useAviso()
+  const mensaje = useRef(null)
   const { icono: Icono, tono } = ESTILO_POR_TIPO[accion.tipo] ?? ESTILO_POR_TIPO.producto_quieto
+  const estado = accion.hecha ? ' accion--hecha' : destacada ? ' accion--destacada' : ''
 
-  // Copiar el mensaje (código de Kevin, ahora con aviso flotante)
   async function copiarMensaje() {
     try {
       await navigator.clipboard.writeText(accion.mensaje)
       avisar('Mensaje copiado. Pégalo en WhatsApp.')
     } catch {
+      if (mensaje.current) mensaje.current.open = true
       avisar('No se pudo copiar. Selecciona el texto y cópialo a mano.')
     }
   }
 
   return (
-    <article className={`accion${accion.hecha ? ' accion--hecha' : ''}`} style={{ viewTransitionName: `accion-${accion.id}` }}>
+    <article className={`accion${estado}`} style={{ viewTransitionName: `accion-${accion.id}` }}>
       <header className="accion__cabeza">
         <span className={`accion__icono tono-${tono}`}>
           {accion.hecha ? (
@@ -37,30 +37,37 @@ export default function TarjetaAccion({ accion, marcando, onMarcar }) {
           ) : <Icono size={20} stroke={1.75} aria-hidden="true" />}
         </span>
         <div className="accion__titulos">
-          <p className="accion__prioridad">{accion.hecha ? 'Hecha' : `Prioridad ${accion.prioridad}`}</p>
+          {destacada && <p className="accion__prioridad">La más urgente</p>}
+          {accion.hecha && <p className="accion__estado">Hecha</p>}
           <h3>{accion.titulo}</h3>
         </div>
-        <p className="accion__plata">
-          {formatearPesos(accion.plata_en_juego)}
-          <span>en juego</span>
-        </p>
       </header>
 
       <p className="accion__detalle">{accion.detalle}</p>
+      <p className="accion__plata">
+        <strong>{formatearPesos(accion.plata_en_juego)}</strong>
+        <span>en juego</span>
+      </p>
 
-      <div className="accion__mensaje">
-        <p>{accion.mensaje}</p>
-      </div>
+      <details className="accion__vista-mensaje" ref={mensaje}>
+        <summary>
+          <span className="accion__ver-mensaje">Ver mensaje</span>
+          <span className="accion__ocultar-mensaje">Ocultar mensaje</span>
+          <IconChevronDown size={18} stroke={1.75} aria-hidden="true" />
+        </summary>
+        <div className="accion__mensaje"><p>{accion.mensaje}</p></div>
+      </details>
 
       <footer className="accion__botones">
-        <button className="boton" type="button" onClick={copiarMensaje}>
+        <button className={`boton${accion.hecha ? '' : ' boton--principal'}`} type="button" onClick={copiarMensaje}>
           <IconCopy size={18} stroke={1.75} aria-hidden="true" /> {accion.boton?.texto ?? 'Copiar mensaje'}
         </button>
-        <button className={`boton${accion.hecha ? ' boton--hecha' : ' boton--principal'}`} type="button"
-          onClick={() => onMarcar(accion.id)} disabled={accion.hecha || marcando}>
-          {marcando ? <IconLoader2 className="girando" size={18} stroke={1.75} aria-hidden="true" /> : <IconCheck size={18} stroke={1.75} aria-hidden="true" />}
-          {marcando ? 'Guardando…' : accion.hecha ? 'Hecha' : 'Marcar como hecha'}
-        </button>
+        {!accion.hecha && (
+          <button className="boton" type="button" onClick={() => onMarcar(accion.id)} disabled={guardando}>
+            {marcando ? <IconLoader2 className="girando" size={18} stroke={1.75} aria-hidden="true" /> : <IconCheck size={18} stroke={1.75} aria-hidden="true" />}
+            {marcando ? 'Guardando…' : 'Marcar como hecha'}
+          </button>
+        )}
       </footer>
     </article>
   )
