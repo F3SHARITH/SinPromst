@@ -47,3 +47,39 @@
   .anillo__avance { animation: none; transition: none; }
   .grafica-ventas__barra { transition: none; transform: none; }
 }
+
+/* ---------- Tiquete de caja registradora (resumen del día) ---------- */
+/* Papel térmico: blanco cálido, letra de máquina, líneas punteadas y borde de abajo en zigzag */
+.tiquete-contenedor { display: grid; gap: 12px; align-content: start; }
+.tiquete {
+  --papel: #fffdf8;
+  position: relative; margin: 0; padding: 22px 22px 30px;
+  background: var(--papel); color: #2b2620;
+  font-family: "Cascadia Mono", "Consolas", "Courier New", monospace; font-size: 13px; line-height: 1.6;
+  box-shadow: 0 1px 2px rgb(15 31 23 / 8%), 0 10px 24px rgb(15 31 23 / 7%);
+  /* Se "imprime" de arriba hacia abajo una sola vez */
+  animation: imprimir 900ms var(--curva-salida) both;
+}
+/* Borde inferior en zigzag (como el papel que corta la caja) */
+.tiquete::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px;
+  background: linear-gradient(-45deg, transparent 7px, var(--papel) 0) 0 0 / 14px 10px repeat-x,
+              linear-gradient(45deg, transparent 7px, var(--papel) 0) 0 0 / 14px 10px repeat-x;
+}
+@keyframes imprimir { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -12px 0); } }
+.tiquete__cabeza { display: grid; justify-items: center; gap: 0; padding-bottom: 12px; border-bottom: 1px dashed #b9b2a6; text-align: center; }
+.tiquete__cabeza strong { font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase; }
+.tiquete__cabeza span { color: #6b6358; }
+.tiquete__lineas { list-style: none; margin: 0; padding: 12px 0; display: grid; gap: 6px; border-bottom: 1px dashed #b9b2a6; }
+.tiquete__lineas li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+.tiquete__lineas li.hecha { color: #8c857a; text-decoration: line-through; text-decoration-color: #b9b2a6; }
+.tiquete__concepto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tiquete__valor { font-variant-numeric: tabular-nums; }
+.tiquete__total { display: flex; justify-content: space-between; margin: 12px 0 4px; font-size: 16px; font-weight: 700; }
+.tiquete__total span:last-child { color: var(--verde-700); }
+.tiquete__pie { margin: 10px 0 0; text-align: center; color: #8c857a; font-size: 12px; }
+.tiquete-boton { justify-self: stretch; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tiquete { animation: none; }
+}

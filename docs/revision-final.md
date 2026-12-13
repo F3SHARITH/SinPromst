@@ -9,7 +9,7 @@
 |---|---|---|
 | A. Funcionalidad | 🟢 | 53 de 53 pruebas; los dos roles recorridos en computador y celular; 2 errores reales encontrados y arreglados (fechas de Excel y marcas por día) |
 | B. Diseño anti-IA | 🟡 | Limpio, accesible y con producto real, pero algunas secciones siguen la plantilla de "3 columnas iguales" (ver sección 4) |
-| C. Accesibilidad y rendimiento | 🟢 | Accesibilidad 100; escritorio 96; celular mejorado con carga por partes |
+| C. Accesibilidad y rendimiento | 🟢 | Accesibilidad 100; escritorio 99; celular simulado 67–73 (depende de la memoria del computador de prueba) |
 | D. Seguridad | 🟢 | Roles con Cognito, modo demo, límites por ruta, 6 de 6 intentos de engaño fallidos, 0 secretos en git |
 | E. AWS y costos | 🟢 | 14 servicios, caché diaria + EventBridge, 14 alarmas, presupuesto de USD 5 |
 | F. Código | 🟢 | Comentado en español con pasos numerados; CSS repetido y archivos sin uso, quitados |
@@ -44,10 +44,10 @@ los títulos de las acciones suenan a sistema ("Reposición urgente de Gaseosa 1
 **Lo que ya está bien:** producto real en el hero (no ilustraciones), cifras reales con su fuente, sin degradados ni emojis en la interfaz,
 una paleta con intención (verde = dinero, naranja = urgente) y movimiento con propósito.
 
-**3 ideas fuertes (no aplicadas, para no arriesgar antes de la entrega):**
-1. El resumen del día como **tiquete de caja registradora** (un solo motivo propio del negocio).
+**3 ideas fuertes (la 1 y la 3 ya se aplicaron; la 2 queda pendiente porque cambia los textos de la IA de Harold):**
+1. ✅ El resumen del día como **tiquete de caja registradora** (Inicio de la app).
 2. **Microtextos con voz colombiana**: "Hoy se te va a acabar la gaseosa".
-3. **Romper la simetría** del inicio: un dato gigante a sangre ("6.374 ventas leídas") en lugar de una fila de 3 tarjetas.
+3. ✅ **Banda asimétrica** en el inicio público: "6.374 ventas leídas" gigante.
 
 ## 5. Guion de video
 

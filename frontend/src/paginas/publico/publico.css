@@ -234,3 +234,27 @@
   .hero__titulo em::after { animation: none; transform: none; }
   .check-dibujado { animation: none; stroke-dashoffset: 0; }
 }
+
+/* ---------- Banda de datos (un número gigante, asimétrica) ---------- */
+.banda-datos { background: var(--verde-700); color: #e9f1ec; padding: 56px 0; overflow: hidden; }
+.banda-datos__grilla { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 32px; align-items: end; }
+.banda-datos__gigante { margin: 0; font-family: var(--fuente-titulo); font-size: clamp(1.25rem, 2vw, 1.6rem); line-height: 1; color: #b9cbbf; }
+.banda-datos__gigante strong {
+  display: block; font-weight: 500; font-size: clamp(4.5rem, 13vw, 10.5rem); letter-spacing: -0.04em; color: #fff;
+  font-variant-numeric: tabular-nums; margin-bottom: 8px;
+}
+.banda-datos__lado { display: grid; gap: 6px; padding-bottom: 10px; }
+.banda-datos__lado p { margin: 0; font-size: 1.125rem; }
+.banda-datos__lado strong { font-family: var(--fuente-titulo); font-weight: 500; font-size: 1.6rem; color: #f0a54e; margin-right: 6px; }
+.banda-datos__frase { margin-top: 10px !important; padding-top: 12px; border-top: 1px solid rgb(255 255 255 / 18%); color: #b9cbbf; font-size: 1rem !important; }
+.banda-datos__lado p { opacity: 0; transform: translateY(12px); transition: opacity 600ms var(--curva-salida), transform 600ms var(--curva-salida); }
+.banda-datos.visible .banda-datos__lado p { opacity: 1; transform: none; }
+.banda-datos.visible .banda-datos__lado p:nth-child(2) { transition-delay: 120ms; }
+.banda-datos.visible .banda-datos__lado p:nth-child(3) { transition-delay: 240ms; }
+.banda-datos.visible .banda-datos__lado p:nth-child(4) { transition-delay: 420ms; }
+@media (max-width: 760px) {
+  .banda-datos__grilla { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .banda-datos__lado p { opacity: 1 !important; transform: none !important; transition: none !important; }
+}

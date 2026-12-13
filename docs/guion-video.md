@@ -39,7 +39,7 @@
 > en sus 6.374 ventas."
 
 ### 3. Las acciones del día (0:45 – 1:40)
-*(Tocar "Probar como administrador". Mostrar Inicio un segundo y entrar a Acciones.)*
+*(Tocar "Probar como administrador". En el Inicio se "imprime" el tiquete del día: dejarlo terminar y entrar a Acciones.)*
 > "La gaseosa se va a acabar el sábado; diez clientes que venían cada quince días dejaron de venir;
 > hay noventa mil pesos quietos en aceite. Cada acción trae su mensaje de WhatsApp ya escrito:
 > lo copio, lo envío y la marco como hecha."

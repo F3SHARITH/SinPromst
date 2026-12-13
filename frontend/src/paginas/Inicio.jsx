@@ -12,10 +12,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { IconArrowRight, IconBolt, IconBrandWhatsapp, IconUpload, IconUsers } from '@tabler/icons-react'
-import { obtenerAcciones, obtenerEstadisticasAsistente, obtenerVentas30Dias } from '../api'
+import { obtenerAcciones, obtenerEstadisticasAsistente, obtenerNegocio, obtenerVentas30Dias } from '../api'
 import { useSesion } from '../sesion/SesionContexto'
 import { useAparecer, useContador } from '../hooks/animaciones'
-import { ESTILO_POR_TIPO } from './publico/iconos'
 import { formatearPesos } from '../formato'
 import './inicio.css'
 
@@ -74,17 +73,44 @@ function GraficaVentas({ dias }) {
   )
 }
 
+// Tiquete de caja: el resumen del día como lo imprime la caja registradora de la tienda.
+// Es el "motivo propio" del negocio (no una tarjeta genérica). Se "imprime" de arriba abajo una vez.
+function Tiquete({ acciones, total, negocio }) {
+  const hoy = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })
+  return (
+    <figure className="tiquete" aria-label={`Resumen del día: ${formatearPesos(total)} en juego`}>
+      <figcaption className="tiquete__cabeza">
+        <strong>{negocio || 'Tu negocio'}</strong>
+        <span>{hoy}</span>
+        <span>Lo que puedes ganar hoy</span>
+      </figcaption>
+      <ul className="tiquete__lineas">
+        {acciones.map((accion) => (
+          <li key={accion.id} className={accion.hecha ? 'hecha' : ''}>
+            <span className="tiquete__concepto">{accion.hecha ? '✓ ' : ''}{accion.titulo}</span>
+            <span className="tiquete__valor">{formatearPesos(accion.plata_en_juego)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="tiquete__total"><span>TOTAL EN JUEGO</span><span>{formatearPesos(total)}</span></p>
+      <p className="tiquete__pie">Gracias por vender más · VendeMás</p>
+    </figure>
+  )
+}
+
 export default function Inicio() {
   const { usuario, esAdministrador } = useSesion()
   const [acciones, setAcciones] = useState(null)
   const [asistente, setAsistente] = useState(null)
   const [ventas, setVentas] = useState(null)
   const [error, setError] = useState('')
+  const [negocio, setNegocio] = useState('')
 
   useEffect(() => {
     obtenerAcciones().then(setAcciones).catch((e) => setError(e.message))
     obtenerEstadisticasAsistente().then(setAsistente).catch(() => setAsistente({}))
     obtenerVentas30Dias().then(setVentas).catch(() => setVentas({ dias: [] }))
+    obtenerNegocio().then((n) => setNegocio(n.nombre)).catch(() => {})
   }, [])
 
   const plata = useContador(acciones?.total_plata_en_juego ?? 0, Boolean(acciones))
@@ -120,25 +146,16 @@ export default function Inicio() {
       </div>
 
       <div className="tablero-grilla">
-        {/* 3. Próximas acciones */}
-        <section className="tarjeta">
-          <h2 className="tablero-subtitulo">Lo más urgente</h2>
-          {!acciones && [1, 2, 3].map((n) => <div key={n} className="esqueleto" style={{ height: 48, marginBottom: 8 }} />)}
-          {acciones && pendientes.length === 0 && <p className="campo__ayuda">No tienes acciones pendientes. ¡Buen trabajo!</p>}
-          <ul className="urgentes escalonado">
-            {pendientes.map((accion) => {
-              const { icono: Icono, tono } = ESTILO_POR_TIPO[accion.tipo] ?? ESTILO_POR_TIPO.producto_quieto
-              return (
-                <li key={accion.id}>
-                  <Link to="/app/acciones" className="urgente">
-                    <span className={`mini-icono tono-${tono}`}><Icono size={16} stroke={1.75} aria-hidden="true" /></span>
-                    <span className="urgente__titulo">{accion.titulo}</span>
-                    <strong>{formatearPesos(accion.plata_en_juego)}</strong>
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
+        {/* 3. El tiquete del día (todas las acciones, las hechas con ✓) */}
+        <section className="tiquete-contenedor">
+          {acciones
+            ? <Tiquete acciones={[...lista].sort((a, b) => (a.hecha - b.hecha) || (a.prioridad - b.prioridad))} total={acciones.total_plata_en_juego} negocio={negocio} />
+            : <div className="esqueleto" style={{ height: 320, borderRadius: 4 }} />}
+          {acciones && pendientes.length > 0 && (
+            <Link className="boton boton--principal tiquete-boton" to="/app/acciones">
+              Empezar por la más urgente <IconArrowRight size={18} stroke={1.75} aria-hidden="true" />
+            </Link>
+          )}
         </section>
 
         {/* 4. Ventas de los últimos 30 días */}

@@ -37,6 +37,25 @@ function Seccion({ id, className = '', children }) {
   )
 }
 
+// Banda de datos: rompe la simetría con UN número gigante. Son las cifras reales de la tienda de demo.
+function BandaDatos() {
+  const [ref, visible] = useAparecer()
+  const ventas = useContador(6374, visible, 1600)
+  return (
+    <section ref={ref} className={`banda-datos${visible ? ' visible' : ''}`} aria-label="Lo que VendeMás leyó de la tienda de demo">
+      <div className="wrap banda-datos__grilla">
+        <p className="banda-datos__gigante"><strong>{ventas.toLocaleString('es-CO')}</strong> ventas leídas</p>
+        <div className="banda-datos__lado">
+          <p><strong>150</strong> clientes</p>
+          <p><strong>200</strong> chats de WhatsApp</p>
+          <p><strong>30</strong> productos</p>
+          <p className="banda-datos__frase">De 90 días de la caja salen 5 acciones para hoy.</p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 const SERVICIOS_AWS = [
   { nombre: 'Amazon S3', para: 'guarda tus ventas' },
   { nombre: 'Amazon Athena', para: 'las consulta con SQL' },
@@ -134,6 +153,8 @@ export default function InicioPublico() {
             {resumen ? <EscenaProducto acciones={resumen.acciones} /> : <div className="escena escena--cargando esqueleto" />}
           </div>
         </section>
+
+        <BandaDatos />
 
         {/* 2. CÓMO FUNCIONA */}
         <Seccion id="como-funciona">

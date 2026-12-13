@@ -165,6 +165,7 @@ h1, h2, h3 {
 .menu-pie { margin-top: auto; display: grid; gap: 8px; }
 
 .etiqueta-rol {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -301,7 +302,7 @@ h1, h2, h3 {
 @keyframes dibujar { to { stroke-dashoffset: 0; } }
 
 /* Marcas de "Modo demo" y "En vivo" */
-.etiqueta-demo { padding: 4px 10px; border-radius: var(--radio-etiqueta); font-size: var(--texto-xs); font-weight: 500; background: #eef0ff; color: #3d3d8f; }
+.etiqueta-demo { white-space: nowrap; padding: 4px 10px; border-radius: var(--radio-etiqueta); font-size: var(--texto-xs); font-weight: 500; background: #eef0ff; color: #3d3d8f; }
 .etiqueta-vivo { display: inline-flex; align-items: center; gap: 6px; margin: -12px 0 20px; padding: 4px 12px; border-radius: var(--radio-etiqueta); font-size: var(--texto-xs); font-weight: 500; background: var(--verde-100); color: var(--verde-700); }
 .etiqueta-vivo::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--verde-600); animation: latido 1.6s ease-in-out infinite; }
 @keyframes latido { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
