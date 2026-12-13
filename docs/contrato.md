@@ -269,9 +269,18 @@ Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con
 | `DELETE /negocio/datos` | 👑 | `{ confirmacion: "<nombre exacto del negocio>" }` → `{ borrado, archivos, registros }`. Borra productos, clientes, ventas, chats, configuración y cachés del negocio. `403` en la demo |
 | `GET /productos` | 🔒 | → `{ productos: [{ producto_id, nombre, categoria, precio, inventario_actual, costo? }] }` (`costo` solo para el administrador) |
 | `PUT /productos/{id}` | 👑 | `{ precio?, inventario_actual?, activo? }` → `{ producto }`. `activo: false` retira el producto (sale de la Caja y no se vende; sus ventas viejas no cambian), `true` lo reactiva |
+| `GET /caja/turno` | 🔒 | → `{ turno: { base, ventas: { efectivo, nequi, daviplata, tarjeta, transferencia }, total_ventas, entradas, salidas, efectivo_esperado } \| null, movimientos }` |
+| `POST /caja/turno/abrir` | 🔒 | `{ base }` → `201 { turno }`. `409` si ya hay una caja abierta |
+| `POST /caja/movimientos` | 🔒 | `{ tipo: "entrada" \| "salida", categoria, valor, descripcion? }` → `201 { movimiento, turno }`. `salario` y `retiro` solo el dueño (`403`) |
+| `POST /caja/turno/cerrar` | 🔒 | `{ contado, nota? }` → `{ turno }` con `diferencia = contado − efectivo_esperado` |
+| `GET /caja/turnos` | 👑 | → `{ turnos: [...] }` historial de cierres con su diferencia |
+| `GET /integracion` | 👑 | → `{ activa, url, creada, termina_en, ventas_recibidas, ultima_recepcion }` (nunca la llave) |
+| `POST /integracion/llave` | 👑 | → `201 { llave }` (se muestra UNA vez; en AWS solo queda su huella SHA-256). Cambiarla invalida la anterior |
+| `DELETE /integracion/llave` | 👑 | → `{ activa: false }` |
+| `POST /integracion/ventas` | 🔑 | Encabezado `x-api-key` + `{ ventas: [{ venta_id, fecha, producto_id, cantidad, precio_unitario, cliente_id?, canal?, medio_pago? }] }` (máx. 500) → `201 { recibidas, guardadas, errores }`. `401` con una llave falsa o borrada |
 | `GET /caja/clientes` | 🔒 | → `{ clientes: [{ cliente_id, nombre, barrio, telefono }] }` |
 | `POST /caja/clientes` | 🔒 | `{ nombre, barrio?, telefono? }` → `201 { cliente }` |
-| `POST /caja/venta` | 🔒 | `{ items: [{ producto_id, cantidad }], cliente_id?, canal: "local" | "whatsapp" | "telegram" | "domicilio" }` → `201 { venta_id, fecha, hora, total, items: [{ ..., quedan }], cliente }`. El precio lo pone el servidor; descuenta el inventario. `409` si no alcanzan las existencias |
+| `POST /caja/venta` | 🔒 | `{ items: [{ producto_id, cantidad }], cliente_id?, medio_pago?: "efectivo" (por defecto) \| "nequi" \| "daviplata" \| "tarjeta" \| "transferencia", canal: "local" | "whatsapp" | "telegram" | "domicilio" }` → `201 { venta_id, fecha, hora, total, items: [{ ..., quedan }], cliente }`. El precio lo pone el servidor; descuenta el inventario (no en servicios) y suma al turno. `409` si no alcanzan las existencias o si la caja no está abierta |
 | `GET /acciones?recalcular=1` | 👑 | Igual que `GET /acciones`, pero ignora la caché del día. Todas las respuestas traen `desde_cache` |
 | `POST /asistente/responder` | 🔒 | `{ "mensaje": "..." }` (máx. 500) → `{ respuesta, decision: "respondio_solo" \| "paso_a_persona", intencion, borrador, motivo, ms }` |
 | `GET /asistente/estadisticas` | 🔒 | → `{ total, respondidos_solos, porcentaje_solos, ms_promedio, temas: [{ intencion, cantidad }] }` (últimos 7 días) |

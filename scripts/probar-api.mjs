@@ -223,6 +223,10 @@ const negocioDemo = await pedir("PUT", "/negocio", {
   nombre: "Nombre cambiado por un visitante", tipo: "tienda", sedes: 1, horario: "24 horas", domicilio: "Gratis siempre", pagos: "Efectivo",
 });
 revisar("Modo demo · PUT /negocio responde 200 pero con modo_demo (no se guarda)", negocioDemo.codigo === 200 && negocioDemo.cuerpo?.modo_demo === true, `(llegó ${negocioDemo.codigo})`);
+const turnoDemo = await pedir("GET", "/caja/turno");
+revisar("Modo demo · la caja aparece abierta (turno de ejemplo, no se guarda)", turnoDemo.codigo === 200 && turnoDemo.cuerpo?.turno?.estado === "abierto" && turnoDemo.cuerpo?.modo_demo === true, `(llegó ${turnoDemo.codigo})`);
+const movimientoMalo = await pedir("POST", "/caja/movimientos", { tipo: "salida", categoria: "inventada", valor: 1000 });
+revisar("Caja · una categoría de salida que no existe responde 400", movimientoMalo.codigo === 400, `(llegó ${movimientoMalo.codigo})`);
 const telegramDemo = await pedir("PUT", "/asistente/telegram", { token: "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ" });
 revisar("Modo demo · conectar un bot de Telegram NO guarda nada (modo_demo)", telegramDemo.codigo === 200 && telegramDemo.cuerpo?.modo_demo === true, `(llegó ${telegramDemo.codigo}: ${JSON.stringify(telegramDemo.cuerpo).slice(0, 120)})`);
 const quitarTelegramDemo = await pedir("DELETE", "/asistente/telegram");

@@ -44,12 +44,13 @@ import { subirVentas } from "./functions/subir-ventas/resource";
 import { reportes } from "./functions/reportes/resource";
 import { caja } from "./functions/caja/resource";
 import { cuenta as funcionCuenta } from "./functions/cuenta/resource"; // "cuenta" ya es la cuenta de AWS
+import { integracion } from "./functions/integracion/resource";
 import { auth } from "./auth/resource";
 
 // Todo lo que se despliega debe estar aquí: lo que falte, no se crea.
 const backend = defineBackend({
   auth, accionesDeHoy, adn, analizarChat, marcarHecha, demoEntrar, equipo, demoResumen, solicitudes, asistente, subirVentas, reportes,
-  caja, cuenta: funcionCuenta,
+  caja, cuenta: funcionCuenta, integracion,
 });
 
 const BASE_DATOS = "vendemas";
@@ -166,6 +167,16 @@ const tablaPedidosTelegram = new dynamodb.Table(pilaDatos, "TablaPedidosTelegram
   removalPolicy: RemovalPolicy.RETAIN,
 });
 
+// 1.7b DynamoDB: la caja de cada negocio (turnos, entradas y salidas). Ver amplify/functions/caja/turnos.ts
+//      Partición = negocio: cada negocio lee SOLO sus filas con una consulta directa.
+const tablaCaja = new dynamodb.Table(pilaDatos, "TablaCaja", {
+  partitionKey: { name: "negocio", type: dynamodb.AttributeType.STRING },
+  sortKey: { name: "clave", type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true }, // es plata: se puede recuperar hasta 35 días atrás
+  removalPolicy: RemovalPolicy.DESTROY,
+});
+
 // 1.8 DynamoDB: a qué negocio pertenece cada usuario (sub de Cognito -> negocio_id y rol).
 //     El índice "porNegocio" lista rápido el equipo de un negocio.
 const tablaMiembros = new dynamodb.Table(pilaDatos, "TablaMiembros", {
@@ -191,8 +202,12 @@ const tablaNegocios = new dynamodb.Table(pilaDatos, "TablaNegocios", {
 //      negocio = '...'. Así es imposible leer por error los datos de todos.
 const columnasTexto = (nombres: string[]) => nombres.map((name) => ({ name, type: "string" }));
 const tablasNegocio: Record<string, { name: string; type: string }[]> = {
-  ventas: columnasTexto(["venta_id", "fecha", "dia_semana", "cliente_id", "producto_id", "cantidad", "precio_unitario", "total", "canal"]),
-  productos: columnasTexto(["producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual", "activo"]),
+  ventas: columnasTexto(["venta_id", "fecha", "dia_semana", "cliente_id", "producto_id", "cantidad", "precio_unitario", "total", "canal", "medio_pago"]),
+  productos: columnasTexto([
+    "producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual", "activo",
+    "tipo", "codigo_barras", "subcategoria", "marca", "presentacion", "unidad_medida", "iva_porcentaje",
+    "stock_minimo", "proveedor", "fecha_vencimiento", "ubicacion", "duracion_minutos", "descripcion",
+  ]),
   clientes: columnasTexto(["cliente_id", "nombre", "barrio", "fecha_registro", "telefono"]),
   chats: [
     { name: "chat_id", type: "string" }, { name: "cliente_id", type: "string" }, { name: "fecha", type: "string" },
@@ -245,6 +260,7 @@ const lambdaSubir = backend.subirVentas.resources.lambda;
 const lambdaReportes = backend.reportes.resources.lambda;
 const lambdaCaja = backend.caja.resources.lambda;
 const lambdaCuenta = backend.cuenta.resources.lambda;
+const lambdaIntegracion = backend.integracion.resources.lambda;
 
 // 2.1 Variables de entorno: así el código no escribe nombres "a mano"
 for (const fn of [backend.accionesDeHoy, backend.marcarHecha]) {
@@ -276,6 +292,7 @@ backend.demoEntrar.addEnvironment("CLIENT_ID", userPoolClient.userPoolClientId);
 const lambdasDeNegocio = {
   accionesDeHoy: lambdaAcciones, marcarHecha: lambdaHecha, adn: lambdaAdn, reportes: lambdaReportes, asistente: lambdaAsistente,
   subirVentas: lambdaSubir, caja: lambdaCaja, cuenta: lambdaCuenta, equipo: lambdaEquipo, solicitudes: lambdaSolicitudes,
+  integracion: lambdaIntegracion,
 };
 for (const [nombre, fn] of Object.entries(lambdasDeNegocio)) {
   const funcion = backend[nombre as keyof typeof lambdasDeNegocio];
@@ -301,6 +318,10 @@ tablaCache.grantReadWriteData(lambdaAdn); // el ADN en vivo también se guarda 1
 tablaCache.grantWriteData(lambdaSubir);
 tablaCache.grantWriteData(lambdaCaja);
 for (const fn of [backend.subirVentas, backend.caja, backend.cuenta]) fn.addEnvironment("TABLA_CACHE", tablaCache.tableName);
+// La caja (turnos y movimientos): la usa la Lambda caja; "Borrar mis datos" también la limpia
+tablaCaja.grantReadWriteData(lambdaCaja);
+tablaCaja.grantReadWriteData(lambdaCuenta);
+for (const fn of [backend.caja, backend.cuenta]) fn.addEnvironment("TABLA_CAJA", tablaCaja.tableName);
 // "Borrar mis datos" (cuenta): borra la configuración, la caché y las marcas de SU negocio
 tablaCache.grantReadWriteData(lambdaCuenta);
 tablaHechas.grantReadWriteData(lambdaCuenta);
@@ -312,10 +333,17 @@ backend.cuenta.addEnvironment("TABLA_CONFIG", tablaConfig.tableName);
 //      - Cargar datos y la Caja: leer y escribir (NO pueden borrar)
 //      - cuenta: leer y BORRAR (solo para "Borrar mis datos")
 //      El código siempre arma la ruta con el negocio del usuario (compartido/archivos-negocio.ts).
-for (const fn of [lambdaSubir, lambdaCaja]) {
+for (const fn of [lambdaSubir, lambdaCaja, lambdaIntegracion]) {
   bucket.grantRead(fn, "vendemas-n/*");
   bucket.grantPut(fn, "vendemas-n/*");
 }
+// Integración con la caja externa: guarda la huella de la llave (TablaConfig), lee los productos
+// del negocio, agrega las ventas a su carpeta y borra la caché del día (los datos cambiaron)
+tablaConfig.grantReadWriteData(lambdaIntegracion);
+tablaCache.grantWriteData(lambdaIntegracion);
+backend.integracion.addEnvironment("TABLA_CONFIG", tablaConfig.tableName);
+backend.integracion.addEnvironment("TABLA_CACHE", tablaCache.tableName);
+backend.integracion.addEnvironment("BUCKET_DATOS", BUCKET_DATOS);
 bucket.grantPut(lambdaSubir, "vendemas/demo-subidas/*"); // modo demo: carpeta que Athena NO lee
 bucket.grantRead(lambdaCuenta, "vendemas-n/*");
 bucket.grantDelete(lambdaCuenta, "vendemas-n/*");
@@ -471,6 +499,11 @@ ruta("/productos/{id}", apigwv2.HttpMethod.PUT, "RutaProductoEditar", lambdaCaja
 ruta("/caja/clientes", apigwv2.HttpMethod.GET, "RutaCajaClientes", lambdaCaja);
 ruta("/caja/clientes", apigwv2.HttpMethod.POST, "RutaCajaClienteNuevo", lambdaCaja);
 ruta("/caja/venta", apigwv2.HttpMethod.POST, "RutaCajaVenta", lambdaCaja);
+ruta("/caja/turno", apigwv2.HttpMethod.GET, "RutaCajaTurno", lambdaCaja);
+ruta("/caja/turno/abrir", apigwv2.HttpMethod.POST, "RutaCajaTurnoAbrir", lambdaCaja);
+ruta("/caja/movimientos", apigwv2.HttpMethod.POST, "RutaCajaMovimiento", lambdaCaja);
+ruta("/caja/turno/cerrar", apigwv2.HttpMethod.POST, "RutaCajaTurnoCerrar", lambdaCaja);
+ruta("/caja/turnos", apigwv2.HttpMethod.GET, "RutaCajaTurnos", lambdaCaja);
 // Mi cuenta: quién soy, términos, guía de primer uso, borrar mis datos
 ruta("/yo", apigwv2.HttpMethod.GET, "RutaYo", lambdaCuenta);
 ruta("/terminos/aceptar", apigwv2.HttpMethod.POST, "RutaTerminosAceptar", lambdaCuenta);
@@ -491,6 +524,12 @@ ruta("/solicitudes", apigwv2.HttpMethod.POST, "RutaSolicitudesCrear", lambdaSoli
 ruta("/webhook/whatsapp", apigwv2.HttpMethod.GET, "RutaWebhookVerificar", lambdaAsistente, true);
 ruta("/webhook/whatsapp", apigwv2.HttpMethod.POST, "RutaWebhookMensajes", lambdaAsistente, true);
 ruta("/webhook/telegram/{negocio}", apigwv2.HttpMethod.POST, "RutaWebhookTelegram", lambdaAsistente, true);
+// Conectar la caja que el negocio ya usa: el dueño maneja la llave; la caja externa envía ventas
+// sin login de Cognito (la protege la llave secreta del encabezado x-api-key)
+ruta("/integracion", apigwv2.HttpMethod.GET, "RutaIntegracion", lambdaIntegracion);
+ruta("/integracion/llave", apigwv2.HttpMethod.POST, "RutaIntegracionLlave", lambdaIntegracion);
+ruta("/integracion/llave", apigwv2.HttpMethod.DELETE, "RutaIntegracionLlaveBorrar", lambdaIntegracion);
+ruta("/integracion/ventas", apigwv2.HttpMethod.POST, "RutaIntegracionVentas", lambdaIntegracion, true);
 // La dirección del webhook NO se pasa como variable (api.apiEndpoint): eso haría que la Lambda
 // dependa de la API y la API de la Lambda (dependencia circular). La Lambda la saca de la petición.
 
@@ -508,6 +547,7 @@ etapa.routeSettings = {
   "POST /solicitudes": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 3 },
   "POST /caja/venta": { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 },
   "DELETE /negocio/datos": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 2 },
+  "POST /integracion/ventas": { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
 };
 
 // =====================================================================
@@ -526,7 +566,7 @@ const funciones = {
   "acciones-de-hoy": lambdaAcciones, adn: lambdaAdn, "analizar-chat": lambdaChat,
   "marcar-hecha": lambdaHecha, "demo-entrar": lambdaDemo, equipo: lambdaEquipo,
   "demo-resumen": lambdaResumen, solicitudes: lambdaSolicitudes, asistente: lambdaAsistente,
-  "subir-ventas": lambdaSubir, reportes: lambdaReportes, caja: lambdaCaja, cuenta: lambdaCuenta,
+  "subir-ventas": lambdaSubir, reportes: lambdaReportes, caja: lambdaCaja, cuenta: lambdaCuenta, integracion: lambdaIntegracion,
 };
 for (const [nombre, fn] of Object.entries(funciones)) {
   const alarma = new cloudwatch.Alarm(pilaAlarmas, `Alarma-${nombre}`, {

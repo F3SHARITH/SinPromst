@@ -27,3 +27,9 @@ test("rechaza un id de negocio con algo raro (inyección de SQL)", () => {
   assert.throws(() => consultaDelNegocio("SELECT 1", ""), /Negocio inválido/);
   assert.throws(() => consultaDelNegocio("SELECT 1", "N-AB12CD34"), /Negocio inválido/);
 });
+
+test("las consultas de inventario solo ven PRODUCTOS (los servicios no tienen existencias)", () => {
+  const sql = consultaDelNegocio("SELECT 1", "n-ab12cd34", "2026-12-13");
+  assert.match(sql, /productos AS \(SELECT \* FROM productos_n WHERE negocio = 'n-ab12cd34' AND coalesce\(tipo, ''\) <> 'servicio'\)/);
+  assert.match(sql, /ventas AS \(SELECT \* FROM ventas_n WHERE negocio = 'n-ab12cd34'\)/);
+});
