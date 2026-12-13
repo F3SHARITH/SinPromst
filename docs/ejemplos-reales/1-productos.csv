@@ -1,0 +1,11 @@
+producto_id,nombre,categoria,costo,precio,inventario_actual
+P001,Arroz 500 g,Despensa,2100,2800,40
+P002,Aceite 1 L,Despensa,7800,9900,15
+P003,Huevos x 12,Despensa,9800,12500,10
+P004,Leche entera 1 L,Lácteos,3100,4200,30
+P005,Queso campesino 250 g,Lácteos,5200,7000,8
+P006,Pan tajado,Panadería,4300,6000,12
+P007,Gaseosa 1.5 L,Bebidas,3000,4500,24
+P008,Agua 600 ml,Bebidas,900,1800,36
+P009,Café molido 250 g,Despensa,6000,8500,20
+P010,Jabón de loza,Aseo,2600,3800,4

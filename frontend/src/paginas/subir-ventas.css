@@ -1,0 +1,26 @@
+/* subir-ventas.css · Zona para soltar el archivo, vista previa y revisión */
+
+.zona-archivo {
+  display: grid; justify-items: center; gap: 6px; padding: 40px 20px; text-align: center; cursor: pointer;
+  border: 2px dashed var(--borde-fuerte); border-radius: 16px; background: var(--superficie); color: var(--tinta-suave);
+  transition: border-color var(--dur-rapida), background-color var(--dur-rapida), transform var(--dur-media) var(--curva-salida);
+}
+.zona-archivo strong { color: var(--tinta); font-weight: 500; }
+.zona-archivo span { font-size: var(--texto-sm); }
+.zona-archivo:hover, .zona-archivo:focus-within { border-color: var(--verde-600); }
+.zona-archivo.encima { border-color: var(--verde-600); background: var(--verde-100); transform: scale(1.01); }
+.zona-archivo.con-archivo { border-style: solid; border-color: var(--verde-500); color: var(--verde-700); }
+
+.vista-previa__titulo { margin: 0; padding: 12px 16px; font-size: var(--texto-sm); color: var(--tinta-suave); border-bottom: 1px solid var(--borde); }
+.tabla--compacta th, .tabla--compacta td { padding: 8px 12px; white-space: nowrap; }
+
+.revision { display: grid; gap: 12px; margin-top: 16px; }
+.revision__numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.revision__numeros .tarjeta { display: grid; gap: 2px; }
+.revision__numeros span { font-size: var(--texto-sm); color: var(--tinta-suave); }
+.revision__numeros strong { font-family: var(--fuente-titulo); font-weight: 500; font-size: var(--texto-xl); }
+.revision--bien strong { color: var(--verde-700); }
+.revision--mal strong { color: var(--rojo-600); }
+
+.subir-botones { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.subida-lista { color: var(--verde-700); }

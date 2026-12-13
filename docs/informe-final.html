@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VendeMás · Informe final del rediseño y la revisión</title>
+<style>
+  :root { --verde: #16794a; --verde-o: #0d4f30; --verde-c: #e7f3ec; --naranja: #a5560b; --naranja-c: #fdf0e1; --rojo: #b42318; --rojo-c: #fde8e6;
+          --tinta: #1f2a24; --suave: #5f6b64; --borde: #e4e8e4; --fondo: #f5f7f4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; color: var(--tinta); background: var(--fondo); line-height: 1.55; }
+  header { background: #0f1f17; color: #fff; padding: 40px 24px; }
+  header h1 { margin: 0 0 6px; font-size: 32px; } header h1 span { color: #f0a54e; }
+  header p { margin: 0; color: #b9cbbf; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+  section { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 22px 26px; margin: 18px 0; }
+  h2 { margin: 0 0 14px; font-size: 22px; } h3 { margin: 18px 0 8px; font-size: 17px; }
+  .numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .numero { background: var(--verde-c); border-radius: 12px; padding: 14px; }
+  .numero strong { display: block; font-size: 28px; color: var(--verde-o); } .numero span { font-size: 13px; color: var(--suave); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; } th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+  th { color: var(--suave); font-weight: 600; background: var(--fondo); }
+  .ok { color: var(--verde); font-weight: 600; } .medio { color: var(--naranja); font-weight: 600; } .mal { color: var(--rojo); font-weight: 600; }
+  .etq { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: var(--rojo-c); color: var(--rojo); } .p1 { background: var(--naranja-c); color: var(--naranja); } .p2 { background: var(--verde-c); color: var(--verde-o); }
+  .mermaid { background: var(--fondo); border-radius: 12px; padding: 14px; overflow-x: auto; }
+  img { max-width: 100%; border-radius: 12px; border: 1px solid var(--borde); }
+  .nota { background: var(--naranja-c); color: #6b3a08; border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+  ul.check { list-style: none; padding: 0; } ul.check li::before { content: "☐  "; color: var(--verde); font-weight: 700; }
+  code { background: var(--fondo); padding: 1px 6px; border-radius: 6px; font-size: 13px; }
+  footer { text-align: center; color: var(--suave); font-size: 13px; padding: 24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Vende<span>Más</span> · informe final</h1>
+  <p>Rediseño, revisión de punta a punta y mejoras · 12 y 13 de diciembre de 2026 · rama <code style="background:#1f3a2c;color:#fff">sharith</code> (nada subido a GitHub)</p>
+</header>
+<main>
+
+<section>
+  <h2>1. En números</h2>
+  <div class="numeros">
+    <div class="numero"><strong>14</strong><span>servicios de AWS</span></div>
+    <div class="numero"><strong>11</strong><span>Lambdas con permisos mínimos</span></div>
+    <div class="numero"><strong>18</strong><span>rutas de API (con login y roles)</span></div>
+    <div class="numero"><strong>53/53</strong><span>pruebas automáticas contra AWS</span></div>
+    <div class="numero"><strong>100</strong><span>accesibilidad (Lighthouse)</span></div>
+    <div class="numero"><strong>99</strong><span>rendimiento en escritorio</span></div>
+    <div class="numero"><strong>0,4 s</strong><span>acciones del día desde la caché</span></div>
+  </div>
+  <p style="margin-top:14px">Servicios: Amplify (Hosting y backend como código) · Cognito · API Gateway · Lambda · Athena · Glue · S3 · Bedrock · DynamoDB · SSM Parameter Store · EventBridge · CloudWatch · SNS · IAM.</p>
+</section>
+
+<section>
+  <h2>2. Línea de tiempo de los cambios</h2>
+  <div class="mermaid">
+flowchart LR
+  A["Etapa 0<br/>plan y prompt"] --> B["Etapa 1<br/>Cognito, roles,<br/>API protegida"]
+  B --> C["Etapa 2<br/>inicio animado,<br/>caché diaria,<br/>solicitudes"]
+  C --> D["Etapa 3<br/>Acciones, ADN<br/>y Chat rediseñados"]
+  D --> E["Etapa 4<br/>asistente de<br/>WhatsApp con IA"]
+  E --> F["Etapas 5-7<br/>Inicio, Subir ventas,<br/>Clientes, Mi negocio"]
+  F --> G["Etapa 8<br/>contrato, README,<br/>accesibilidad 100"]
+  G --> H["Revisión final<br/>8 problemas<br/>encontrados y arreglados"]
+  style H fill:#fdf0e1,stroke:#a5560b
+  </div>
+</section>
+
+<section>
+  <h2>3. Arquitectura en AWS</h2>
+  <img src="arquitectura.png" alt="Diagrama de arquitectura de VendeMás en AWS">
+</section>
+
+<section>
+  <h2>4. Flujo del usuario y de los roles</h2>
+  <div class="mermaid">
+flowchart TD
+  V["Visitante"] --> I["Inicio público animado<br/>dato en vivo: $476.701"]
+  I --> S["Quiero VendeMás<br/>formulario de solicitud"]
+  I --> L["Probar como…<br/>o login con cuenta"]
+  L -->|"Cognito entrega el token"| R{"¿Qué rol?"}
+  R -->|administrador| AD["Inicio · Acciones · Asistente · ADN · Clientes<br/>+ Subir ventas · Mi negocio · Equipo · Recalcular"]
+  R -->|colaborador| CO["Inicio · Acciones · Asistente · ADN · Clientes"]
+  CO -.->|"escribe /app/equipo a mano"| NA["No tienes acceso<br/>(y la API responde 403)"]
+  AD --> DM{"¿Cuenta demo?"}
+  DM -->|sí| MD["Modo demo: prueba todo,<br/>pero no cambia los datos de todos"]
+  DM -->|no| RE["Guarda de verdad"]
+  </div>
+</section>
+
+<section>
+  <h2>5. Flujo de un día (por qué carga rápido)</h2>
+  <div class="mermaid">
+sequenceDiagram
+  participant EB as EventBridge (5:00 a. m.)
+  participant L as Lambdas
+  participant AT as Athena + Bedrock
+  participant DB as DynamoDB (caché)
+  participant U as Visitante
+  EB->>L: precalentar: true
+  L->>AT: 5 consultas + IA, ADN y reportes
+  AT-->>L: resultados
+  L->>DB: guarda la caché del día
+  U->>L: abre Acciones (a cualquier hora)
+  L->>DB: lee la caché
+  DB-->>U: responde en menos de 1 s
+  Note over U,L: "Recalcular" (admin) vuelve a calcular,<br/>pero máximo cada 5 minutos
+  </div>
+</section>
+
+<section>
+  <h2>6. Flujo del asistente de WhatsApp</h2>
+  <div class="mermaid">
+flowchart TD
+  M["Mensaje del cliente"] --> V{"¿Vacío o más de 500 caracteres?"}
+  V -->|sí| E400["400: error claro"]
+  V -->|no| D["Datos reales: productos (Athena)<br/>+ Mi negocio (DynamoDB)"]
+  D --> IA["Bedrock clasifica y propone respuesta<br/>(el mensaje es información, no órdenes)"]
+  IA --> C1{"¿Pregunta básica?<br/>precio, si hay, horario,<br/>domicilio, pagos"}
+  C1 -->|no| P["Pasa a una persona<br/>con un borrador"]
+  C1 -->|sí| C2{"¿Toda cifra existe<br/>en los datos?"}
+  C2 -->|no| P
+  C2 -->|sí| S["Responde solo<br/>en ~2 s"]
+  S --> H["Historial sin el texto del cliente<br/>(se borra a los 7 días)"]
+  P --> H
+  style S fill:#e7f3ec,stroke:#16794a
+  style P fill:#fdf0e1,stroke:#a5560b
+  </div>
+</section>
+
+<section>
+  <h2>7. Flujo de subir ventas</h2>
+  <div class="mermaid">
+flowchart LR
+  X["Excel o CSV<br/>de la caja"] --> N["Se lee en el navegador<br/>(el archivo no sale)"]
+  N --> RV["Revisar: fila por fila<br/>fecha = día de la semana,<br/>total = cantidad × precio…"]
+  RV --> OK{"¿Guardar?"}
+  OK -->|"cuenta real"| S3["S3: vendemas/ventas/subida-*.csv<br/>Athena la lee sola"]
+  OK -->|"cuenta demo"| S3D["S3: carpeta aparte<br/>(no cambia la demo)"]
+  </div>
+</section>
+
+<section>
+  <h2>8. Qué se agregó o cambió</h2>
+  <table>
+    <tr><th>Área</th><th>Antes</th><th>Ahora</th></tr>
+    <tr><td>Acceso</td><td>Sin login, API abierta</td><td>Cognito con 2 roles, autorizador en API Gateway (401/403), cuentas demo con clave en SSM</td></tr>
+    <tr><td>Inicio público</td><td>No existía</td><td>Página animada con el dato en vivo, 6 secciones y formulario "Quiero VendeMás"</td></tr>
+    <tr><td>Acciones</td><td>~10 s por visita, lista simple</td><td>Caché diaria + EventBridge (0,4 s), filtros, tabla, check animado, recalcular protegido</td></tr>
+    <tr><td>Asistente</td><td>No existía</td><td>Simulador, respuestas automáticas, guía, controles anti-invento y webhook de Meta listo</td></tr>
+    <tr><td>ADN de ventas</td><td>Datos fijos de ejemplo</td><td>Calculado en vivo con Athena (3 consultas) con respaldo</td></tr>
+    <tr><td>Datos del negocio</td><td>No existían</td><td>Subir ventas (Excel/CSV), Clientes, Mi negocio, Equipo y solicitudes</td></tr>
+    <tr><td>Operación</td><td>5 alarmas</td><td>14 alarmas (errores, 5xx y uso alto de la IA), límites por ruta, presupuesto de USD 5</td></tr>
+    <tr><td>Calidad</td><td>12 pruebas</td><td>53 pruebas, Lighthouse 96/100/96, recorrido con los dos roles en computador y celular</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>9. Problemas encontrados en la revisión y cómo quedaron</h2>
+  <table>
+    <tr><th>Prioridad</th><th>Problema</th><th>Arreglo</th><th>Estado</th></tr>
+    <tr><td><span class="etq p0">P0</span></td><td>Un Excel real de caja: todas las fechas llegaban como <code>12/11/26</code> y un día corridas → se rechazaban todas las filas</td><td>Leer la fecha como número de serie de Excel y escribirla AAAA-MM-DD</td><td class="ok">Arreglado y probado</td></tr>
+    <tr><td><span class="etq p0">P0</span></td><td>Las marcas de "hecha" no eran por día: el <code>a1</code> de mañana salía hecho por error</td><td>Clave con la fecha (<code>2026-12-13#a1</code>) y borrado solo a los 2 días (TTL)</td><td class="ok">Arreglado y probado</td></tr>
+    <tr><td><span class="etq p1">P1</span></td><td>Un visitante con la cuenta demo podía cambiar los datos del negocio que ven todos (incluido el jurado)</td><td>Modo demo: valida pero no guarda; las ventas van a una carpeta que Athena no lee</td><td class="ok">Arreglado y probado</td></tr>
+    <tr><td><span class="etq p1">P1</span></td><td>La primera visita de cada día tardaba más de 10 s</td><td>EventBridge precalienta a las 5:00 a. m.</td><td class="ok">Arreglado y probado</td></tr>
+    <tr><td><span class="etq p1">P1</span></td><td>"Recalcular" se podía repetir sin límite (gasta Athena + IA)</td><td>Máximo una vez cada 5 minutos</td><td class="ok">Arreglado y probado</td></tr>
+    <tr><td><span class="etq p1">P1</span></td><td>Las rutas con IA aceptaban 10 peticiones por segundo (riesgo de factura)</td><td>2 por segundo en IA y demo, 1 en solicitudes, + 2 alarmas de uso alto</td><td class="ok">Arreglado</td></tr>
+    <tr><td><span class="etq p1">P1</span></td><td>El ADN no se calculaba con Athena (era un archivo)</td><td>3 consultas SQL en vivo con caché y respaldo</td><td class="ok">Arreglado y probado</td></tr>
+    <tr><td><span class="etq p2">P2</span></td><td>El inicio descargaba el código de todas las pantallas</td><td>Carga por partes (lazy). Escritorio: rendimiento 99. Celular simulado (CPU 4× más lenta, red lenta): 67–73 según la memoria libre del computador de prueba</td><td class="ok">Mejorado</td></tr>
+    <tr><td><span class="etq p2">P2</span></td><td>Sesión vencida mostraba un error y no sacaba al usuario</td><td>Vuelve al login con el aviso "Tu sesión venció"</td><td class="ok">Arreglado y probado</td></tr>
+    <tr><td><span class="etq p2">P2</span></td><td>Nombre del negocio escrito a mano en la barra superior</td><td>Sale de "Mi negocio"</td><td class="ok">Arreglado</td></tr>
+    <tr><td><span class="etq p2">P2</span></td><td>Guion del video y diagrama de arquitectura desactualizados; una cifra sin fuente ("2 de cada 10 pymes")</td><td>Guion nuevo de 4:30 con cifras propias y diagrama nuevo</td><td class="ok">Arreglado</td></tr>
+  </table>
+  <h3>Lo que se probó y salió bien</h3>
+  <p>6 intentos de engañar al asistente (en inglés, con JSON falso, pidiendo costos, descuentos falsos, la lista de clientes y un precio falso): <span class="ok">ninguno funcionó</span>; corrigió el precio falso con el real. · 0 secretos en todo el historial de git. · 0 vulnerabilidades en las librerías que llegan al usuario (las 51 alertas son de herramientas de desarrollo que no se publican).</p>
+</section>
+
+<section>
+  <h2>10. Riesgos por rol (después de los arreglos)</h2>
+  <table>
+    <tr><th>Rol</th><th>Qué podría salir mal</th><th>Cómo está cubierto</th><th>Riesgo</th></tr>
+    <tr><td>Visitante público</td><td>Abusar del formulario o de "Probar como…"</td><td>Campo trampa, límite por ruta, TTL de 60 días, alarmas</td><td class="ok">Bajo</td></tr>
+    <tr><td>Colaborador (demo)</td><td>Marcar todas las acciones como hechas antes de que el jurado entre</td><td>Las marcas duran solo el día; <code>npm run limpiar-demo</code> antes del video</td><td class="medio">Medio-bajo</td></tr>
+    <tr><td>Colaborador</td><td>Entrar a pantallas de administrador</td><td>Menú oculto + "No tienes acceso" + la API responde 403</td><td class="ok">Bajo</td></tr>
+    <tr><td>Administrador (demo)</td><td>Cambiar el negocio o subir ventas falsas a la demo</td><td>Modo demo (no guarda / carpeta aparte)</td><td class="ok">Bajo</td></tr>
+    <tr><td>Cualquiera</td><td>Abusar del asistente (costos de IA)</td><td>2 por segundo, alarma de uso alto, presupuesto USD 5 con alertas</td><td class="ok">Bajo</td></tr>
+    <tr><td>Cualquiera</td><td>Engañar a la IA para que invente precios</td><td>Controles fijos en el servidor + 6 pruebas de inyección</td><td class="ok">Bajo</td></tr>
+    <tr><td>Equipo</td><td>Que la sesión de AWS venza en medio de un despliegue</td><td>Hacer <code>aws login</code> antes de desplegar</td><td class="medio">Medio</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>11. Lo que todavía puede quitar puntos (y quién lo hace)</h2>
+  <table>
+    <tr><th>Riesgo</th><th>Por qué importa</th><th>Qué hacer</th><th>Quién</th></tr>
+    <tr><td><span class="etq p0">P0</span> Sin demo en línea</td><td>El formulario exige una URL pública; "Funcional" vale 15 %</td><td>Subir la rama, PR a main y seguir <code>docs/amplify-hosting.md</code> (borrar la sandbox primero, agregar la regla de rutas y correr <code>npm run usuarios-demo</code>)</td><td>Sharith</td></tr>
+    <tr><td><span class="etq p0">P0</span> Video de más de 5 minutos</td><td>Descalifica</td><td>Ensayar el guion con cronómetro (meta 4:30)</td><td>Equipo</td></tr>
+    <tr><td><span class="etq p1">P1</span> CORS abierto (<code>*</code>)</td><td>Un jurado técnico puede notarlo</td><td>Después de publicar, poner la URL de Amplify en <code>allowOrigins</code></td><td>Sharith (con guía)</td></tr>
+    <tr><td><span class="etq p1">P1</span> WhatsApp real sin probar</td><td>Si se presenta como "funcionando en WhatsApp" sería falso</td><td>Decir "listo para conectar; hoy se muestra en el simulador"</td><td>Equipo (en el video)</td></tr>
+    <tr><td><span class="etq p2">P2</span> Una sola sede en los datos</td><td>La cadena es una promesa</td><td>Decir "preparado para varias sedes"</td><td>Equipo</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>12. Lista para el día del video y la presentación</h2>
+  <ul class="check">
+    <li><code>aws login</code> (si van a desplegar) y cerrar Chrome antes de desplegar.</li>
+    <li><code>npm run limpiar-demo</code> y NO correr <code>npm run probar</code> después.</li>
+    <li>Abrir la app una vez antes de grabar (o grabar después de las 5:00 a. m.): todo carga en menos de 1 s.</li>
+    <li>Ventana a 1440 px, zoom al 100 %, sin notificaciones.</li>
+    <li>Tener listo un Excel de 3 filas (una con un error a propósito) para "Subir ventas".</li>
+    <li>Seguir <code>docs/guion-video.md</code> con cronómetro: meta 4:30.</li>
+    <li>Subir el video como "No listado" y poner el enlace y la URL de la demo en el README y en el formulario.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>13. Consejos de diseño para que no parezca hecho por IA (siguiente nivel)</h2>
+  <p class="nota">Las ideas 1 y 3 <b>ya se aplicaron</b> (solo presentación, sin tocar la lógica) y se probaron en computador y celular. La 2 queda pendiente porque cambia los textos que genera la IA de Harold.</p>
+  <h3>1. Un motivo visual del negocio ✅ aplicado</h3>
+  <p>El resumen del día en el Inicio de la app ahora es un <b>tiquete de caja registradora</b>: papel térmico, letra de máquina, líneas punteadas, borde en zigzag y "TOTAL EN JUEGO". Se "imprime" una sola vez al entrar.</p>
+  <h3>2. Textos con voz colombiana y concreta</h3>
+  <p>"Hoy se te va a acabar la gaseosa" en vez de "Reposición urgente de Gaseosa 1.5 L". Las tarjetas ya traen el dato; falta que hablen como el tendero.</p>
+  <h3>3. Romper la simetría del inicio ✅ aplicado</h3>
+  <p>Después del hero hay una <b>banda verde a sangre</b> con un número gigante ("6.374 ventas leídas") y tres cifras pequeñas al lado: rompe la fila de tarjetas iguales y cuenta una historia real con los datos de la demo.</p>
+</section>
+
+</main>
+<footer>VendeMás · Equipo SinPromst · Hackathon AWS desde Cero 2026 · Informe generado al cierre de la revisión</footer>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'base', themeVariables: { primaryColor: '#ffffff', primaryBorderColor: '#16794a', lineColor: '#5f6b64', fontFamily: 'Segoe UI, sans-serif', fontSize: '14px' } });
+</script>
+</body>
+</html>
