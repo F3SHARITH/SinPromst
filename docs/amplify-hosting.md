@@ -1,56 +1,63 @@
-# T4 · Conectar el repositorio con Amplify Hosting (lo hace Sharith)
+# T4 · Publicar la página con Amplify Hosting (lo hace Sharith)
 
-**Para qué:** que cada cambio que entre a `main` publique **solo** la app y el backend,
-y tener la **URL pública** que pide el hackathon.
+**Para qué:** tener la **URL pública** que pide el hackathon, y que cada cambio que entre a `main`
+vuelva a publicar la página sola.
 
-## Antes de empezar (requisitos)
-1. En `main` ya deben estar: la carpeta `amplify/`, `amplify.yml`, `package.json`,
-   `package-lock.json` y la app de Kevin en `frontend/` (con su `package.json`).
-   Si falta la app de Kevin, el paso del frontend falla (el backend sí se despliega).
-2. **Borra la copia de prueba (sandbox)** antes del primer despliegue en Hosting, porque usan
-   los mismos nombres (base de datos `vendemas` y grupo de Athena `vendemas`):
+**Cómo está armado:** Hosting publica **solo el frontend** (`frontend/`). El backend (API, Lambdas,
+Cognito, DynamoDB, Athena, SNS, alarmas) ya está desplegado aparte con `npx ampx sandbox --once`,
+y la página se conecta a él con 3 variables de entorno. Así no chocan los nombres del backend
+(grupo de Athena `vendemas`, tablas `*_n`) y se conservan los usuarios y datos reales.
+Las instrucciones del build están en [`amplify.yml`](../amplify.yml).
+
+## Antes de empezar
+1. Los cambios deben estar en `main` (PR de `sharith` → `main` unido).
+2. Saca los 3 valores del backend (desde la carpeta del proyecto, con el `amplify_outputs.json` del sandbox):
 
 ```powershell
-npx ampx sandbox delete --yes
+node -p "require('./amplify_outputs.json').custom.api_url"
+```
+```powershell
+node -p "require('./amplify_outputs.json').auth.user_pool_client_id"
 ```
 
+No son secretos (también viajan dentro del JavaScript de la página), pero no se escriben en el código.
+
 ## Pasos en la consola de AWS (unos 10 minutos)
-1. Entra a la consola de AWS → busca **Amplify** → verifica arriba a la derecha la región **Ohio (us-east-2)**.
-2. Clic en **"Crear nueva aplicación"** (*Create new app*).
-3. Elige **GitHub** → **Siguiente** → autoriza a AWS Amplify en GitHub (**esta autorización la haces tú**).
-4. Repositorio: **F3SHARITH/SinPromst** · Rama: **main** → **Siguiente**.
-5. Amplify detecta el archivo `amplify.yml`: **no lo cambies**.
-6. En **Rol de servicio**: elige **"Crear y usar un rol de servicio nuevo"**.
-7. Abre **Configuración avanzada** → **Variables de entorno** → agrega:
+1. Entra a la consola de AWS → busca **Amplify** → revisa arriba a la derecha la región **Ohio (us-east-2)**.
+2. **Crear nueva aplicación** (*Create new app*) → **GitHub** → **Siguiente**.
+3. Autoriza a AWS Amplify en GitHub (**esta autorización la haces tú**) y dale acceso al repositorio `SinPromst`.
+4. Repositorio **F3SHARITH/SinPromst** · rama **main** → **Siguiente**.
+5. Amplify detecta `amplify.yml`: **no lo cambies**. Si pregunta por un monorepo, déjalo **sin marcar**.
+6. Abre **Configuración avanzada** → **Variables de entorno** → agrega:
 
 | Variable | Valor |
 |---|---|
-| `CORREO_ALERTAS` | tu correo (ahí llegan las alarmas) |
+| `VITE_API_URL` | el primer valor de arriba (empieza por `https://` y termina en `amazonaws.com`) |
+| `VITE_COGNITO_CLIENT_ID` | el segundo valor de arriba |
+| `VITE_COGNITO_REGION` | `us-east-2` |
 
-8. **Siguiente** → **Guardar e implementar** (*Save and deploy*).
-9. Espera unos 10 a 15 minutos. Los pasos son: *Provision → Build → Deploy*.
+7. **Siguiente** → **Guardar e implementar** (*Save and deploy*). Tarda unos 3 a 5 minutos.
 
-✅ **Salió bien si:**
-- Los tres pasos quedan en verde.
-- Aparece una URL como `https://main.xxxxxxxx.amplifyapp.com`: **esa es la demo pública**.
-- Te llega un correo de AWS: **"AWS Notification - Subscription Confirmation"**. Ábrelo y haz
-  clic en **"Confirm subscription"** (si no lo confirmas, las alarmas no te llegan).
+✅ **Salió bien si** el paso *Build* y el paso *Deploy* quedan en verde y aparece una URL como
+`https://main.xxxxxxxx.amplifyapp.com`: **esa es la demo pública**.
 
 ## Después de publicar
-0. **Regla para las rutas de la app** (sin esto, abrir directo `/app/acciones` da error 404):
-   en la consola de Amplify → tu app → **Hosting → Rewrites and redirects → Manage redirects**, agrega:
+1. **Regla para las rutas de la app** (sin esto, abrir directo `/app/caja` da error 404):
+   consola de Amplify → tu app → **Hosting → Rewrites and redirects → Manage redirects** → agrega:
+
    | Source address | Target address | Type |
    |---|---|---|
    | `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>` | `/index.html` | `200 (Rewrite)` |
-   Y crea las cuentas demo en ese ambiente: `npm run usuarios-demo` (con el `amplify_outputs.json` de producción).
-1. Copia la URL en el `README.md` (sección "Demo en línea").
-2. En `amplify/backend.ts`, cambia `allowOrigins: ["*"]` por la URL pública (más seguro).
-3. Abre la URL en el celular y prueba las 3 pantallas.
+
+2. Copia la URL en el `README.md` (sección "Demo en línea").
+3. Abre la URL en el celular y prueba: inicio público, "Probar como administrador", Caja y "¿Olvidaste tu contraseña?".
 
 ## Si algo falla
-| Error en la consola | Qué hacer |
+| Lo que dice el build | Qué hacer |
 |---|---|
-| Falla el paso **Build** en `frontend` | Falta la app de Kevin en `frontend/` o `npm run build` falla: pruébalo en tu computador |
-| `AccessDenied` en el backend | Revisa que el rol de servicio tenga la política `AmplifyBackendDeployFullAccess` |
-| Error de que ya existe `vendemas` | No borraste la sandbox: ejecuta `npx ampx sandbox delete --yes` y vuelve a desplegar |
+| `Falta la variable VITE_API_URL…` | No pusiste las variables: **Hosting → Variables de entorno**, agrégalas y dale **Volver a implementar** |
+| Error de versión de Node | Revisa que el log muestre `v22…` después de `nvm install 22` |
+| `npm ci` falla descargando `xlsx` | Reintenta el build (la librería se baja de `cdn.sheetjs.com`) |
+| La página abre pero el login dice "Falta configurar…" | Las variables se agregaron después del build: **Volver a implementar** |
 | Pantalla en blanco | Revisa que `baseDirectory` en `amplify.yml` sea `frontend/dist` |
+| Abrir `/app/...` directo da 404 | Falta la regla de rutas (paso 1 de "Después de publicar") |
