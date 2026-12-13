@@ -74,7 +74,8 @@ h1, h2, h3 {
 .boton--fantasma { border-color: transparent; background: transparent; }
 .boton--fantasma:hover { background: var(--verde-100); }
 
-.campo { display: grid; gap: 6px; }
+.campo { display: grid; gap: 6px; min-width: 0; }
+.campo input, .campo select, .campo textarea { width: 100%; box-sizing: border-box; min-width: 0; }
 .campo label { font-size: var(--texto-sm); font-weight: 500; }
 .campo input,
 .campo select,

@@ -108,6 +108,36 @@ revisar("POST /analizar-chat con más de 5000 caracteres responde 400", largo.co
 const noJson = await pedir("POST", "/analizar-chat", "esto no es json");
 revisar("POST /analizar-chat con algo que no es JSON responde 400", noJson.codigo === 400, `(llegó ${noJson.codigo})`);
 
-// 6. Resumen
+// 6. Caché diaria de acciones: la segunda vez sale de DynamoDB (rápido)
+const inicioCache = Date.now();
+const desdeCache = await pedir("GET", "/acciones");
+const msCache = Date.now() - inicioCache;
+revisar("La segunda vez, GET /acciones sale de la caché", desdeCache.cuerpo?.desde_cache === true, `(desde_cache=${desdeCache.cuerpo?.desde_cache})`);
+revisar("Desde la caché responde en menos de 3 s", msCache < 3000, `(${msCache} ms)`);
+
+// 7. Rutas públicas del inicio (sin token)
+const tokenGuardado = tokenActual;
+tokenActual = "";
+const resumen = await pedir("GET", "/demo/resumen");
+revisar("GET /demo/resumen (pública) responde 200 con el total", resumen.codigo === 200 && typeof resumen.cuerpo?.total_plata_en_juego === "number", `(llegó ${resumen.codigo})`);
+revisar("El resumen público NO trae los mensajes de WhatsApp", !resumen.cuerpo?.acciones?.some((a) => "mensaje" in a));
+const solicitudMala = await pedir("POST", "/solicitudes", { nombre: "A", correo: "no-es-correo" });
+revisar("POST /solicitudes con datos malos responde 400 con errores por campo", solicitudMala.codigo === 400 && Boolean(solicitudMala.cuerpo?.errores?.correo), `(llegó ${solicitudMala.codigo})`);
+const solicitudBuena = await pedir("POST", "/solicitudes", {
+  nombre: "Prueba automática", negocio: "Negocio de prueba", tipo: "tienda", correo: "prueba@vendemas.example", sedes: 1,
+});
+revisar("POST /solicitudes válida responde 201", solicitudBuena.codigo === 201, `(llegó ${solicitudBuena.codigo})`);
+
+// 8. Permisos de las rutas de administrador nuevas
+tokenActual = tokenColaborador;
+const listaColab = await pedir("GET", "/solicitudes");
+revisar("El colaborador recibe 403 en GET /solicitudes", listaColab.codigo === 403, `(llegó ${listaColab.codigo})`);
+const recalcularColab = await pedir("GET", "/acciones?recalcular=1");
+revisar("El colaborador no puede recalcular las acciones (403)", recalcularColab.codigo === 403, `(llegó ${recalcularColab.codigo})`);
+tokenActual = tokenGuardado;
+const listaAdmin = await pedir("GET", "/solicitudes");
+revisar("El administrador ve las solicitudes (200)", listaAdmin.codigo === 200 && Array.isArray(listaAdmin.cuerpo?.solicitudes), `(llegó ${listaAdmin.codigo})`);
+
+// 9. Resumen
 console.log(`\nResultado: ${pasaron} pasaron, ${fallaron} fallaron.`);
 process.exit(fallaron === 0 ? 0 : 1);

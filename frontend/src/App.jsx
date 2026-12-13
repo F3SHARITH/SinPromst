@@ -1,7 +1,7 @@
 // =====================================================================
 // App.jsx · Las rutas (pantallas) de VendeMás
 // ---------------------------------------------------------------------
-//   /             inicio público (etapa 2; por ahora lleva al login)
+//   /             inicio público animado (con el formulario "Quiero VendeMás")
 //   /entrar       login con cuenta o con las cuentas demo
 //   /app/...      la app, solo con sesión. Algunas pantallas, solo administrador.
 // =====================================================================
@@ -11,6 +11,7 @@ import { ProveedorSesion } from './sesion/SesionContexto'
 import { RequiereSesion, SoloAdmin } from './diseno/Rutas'
 import Layout from './diseno/Layout'
 import Entrar from './paginas/Entrar'
+import InicioPublico from './paginas/publico/InicioPublico'
 import AccionesHoy from './paginas/AccionesHoy'
 import Adn from './paginas/Adn'
 import AnalizarChat from './paginas/AnalizarChat'
@@ -22,7 +23,7 @@ export default function App() {
     <ProveedorSesion>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Navigate to="/entrar" replace />} />
+          <Route path="/" element={<InicioPublico />} />
           <Route path="/entrar" element={<Entrar />} />
 
           <Route path="/app" element={<RequiereSesion><Layout /></RequiereSesion>}>

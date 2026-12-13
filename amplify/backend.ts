@@ -33,10 +33,14 @@ import { analizarChat } from "./functions/analizar-chat/resource";
 import { marcarHecha } from "./functions/marcar-hecha/resource";
 import { demoEntrar } from "./functions/demo-entrar/resource";
 import { equipo } from "./functions/equipo/resource";
+import { demoResumen } from "./functions/demo-resumen/resource";
+import { solicitudes } from "./functions/solicitudes/resource";
 import { auth } from "./auth/resource";
 
 // Todo lo que se despliega debe estar aquí: lo que falte, no se crea.
-const backend = defineBackend({ auth, accionesDeHoy, adn, analizarChat, marcarHecha, demoEntrar, equipo });
+const backend = defineBackend({
+  auth, accionesDeHoy, adn, analizarChat, marcarHecha, demoEntrar, equipo, demoResumen, solicitudes,
+});
 
 const BASE_DATOS = "vendemas";
 const GRUPO_ATHENA = "vendemas";
@@ -108,6 +112,23 @@ const tablaHechas = new dynamodb.Table(pilaDatos, "TablaAccionesHechas", {
   removalPolicy: RemovalPolicy.DESTROY,
 });
 
+// 1.4 DynamoDB: caché de las acciones del día (se calculan 1 vez al día y no en cada visita).
+//     "expira" es un TTL: DynamoDB borra sola cada fila vieja, gratis.
+const tablaCache = new dynamodb.Table(pilaDatos, "TablaCache", {
+  partitionKey: { name: "clave", type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  timeToLiveAttribute: "expira",
+  removalPolicy: RemovalPolicy.DESTROY,
+});
+
+// 1.5 DynamoDB: solicitudes de negocios que quieren VendeMás (formulario del inicio)
+const tablaSolicitudes = new dynamodb.Table(pilaDatos, "TablaSolicitudes", {
+  partitionKey: { name: "id", type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  timeToLiveAttribute: "expira",
+  removalPolicy: RemovalPolicy.DESTROY,
+});
+
 // =====================================================================
 // 2. PERMISOS MÍNIMOS para cada Lambda (Clase 2: mínimo privilegio)
 // =====================================================================
@@ -117,10 +138,15 @@ const lambdaChat = backend.analizarChat.resources.lambda;
 const lambdaHecha = backend.marcarHecha.resources.lambda;
 const lambdaDemo = backend.demoEntrar.resources.lambda;
 const lambdaEquipo = backend.equipo.resources.lambda;
+const lambdaResumen = backend.demoResumen.resources.lambda;
+const lambdaSolicitudes = backend.solicitudes.resources.lambda;
 
 // 2.1 Variables de entorno: así el código no escribe nombres "a mano"
 for (const fn of [backend.accionesDeHoy, backend.marcarHecha]) {
   fn.addEnvironment("TABLA_HECHAS", tablaHechas.tableName);
+}
+for (const fn of [backend.accionesDeHoy, backend.demoResumen]) {
+  fn.addEnvironment("TABLA_CACHE", tablaCache.tableName);
 }
 // Nombres que usa el código de Harold (backend/funciones/acciones-de-hoy/athena.mjs)
 for (const fn of [backend.accionesDeHoy, backend.adn]) {
@@ -143,6 +169,12 @@ backend.demoEntrar.addEnvironment("CLIENT_ID", userPoolClient.userPoolClientId);
 // 2.2 DynamoDB: una Lambda solo lee y la otra solo escribe
 tablaHechas.grantReadData(lambdaAcciones);
 tablaHechas.grantWriteData(lambdaHecha);
+// Caché: acciones-de-hoy lee y escribe; el inicio público (demo-resumen) SOLO lee
+tablaCache.grantReadWriteData(lambdaAcciones);
+tablaCache.grantReadData(lambdaResumen);
+// Solicitudes: la misma Lambda guarda (POST pública) y lista (GET de administrador)
+tablaSolicitudes.grantReadWriteData(lambdaSolicitudes);
+backend.solicitudes.addEnvironment("TABLA_SOLICITUDES", tablaSolicitudes.tableName);
 
 // 2.3 Athena: consultar SOLO nuestra base y nuestro grupo de trabajo
 const permisoAthena = new iam.PolicyStatement({
@@ -226,8 +258,11 @@ ruta("/analizar-chat", apigwv2.HttpMethod.POST, "RutaAnalizarChat", lambdaChat);
 ruta("/acciones/{id}/hecha", apigwv2.HttpMethod.POST, "RutaMarcarHecha", lambdaHecha);
 // Rutas privadas de administrador (la Lambda revisa el rol y responde 403 al colaborador)
 ruta("/equipo", apigwv2.HttpMethod.GET, "RutaEquipo", lambdaEquipo);
+ruta("/solicitudes", apigwv2.HttpMethod.GET, "RutaSolicitudesListar", lambdaSolicitudes);
 // Rutas públicas
 ruta("/demo/entrar", apigwv2.HttpMethod.POST, "RutaDemoEntrar", lambdaDemo, true);
+ruta("/demo/resumen", apigwv2.HttpMethod.GET, "RutaDemoResumen", lambdaResumen, true);
+ruta("/solicitudes", apigwv2.HttpMethod.POST, "RutaSolicitudesCrear", lambdaSolicitudes, true);
 
 // Límite de peticiones: la demo es pública, así nadie puede abusar (ni gastar la IA)
 const etapa = api.defaultStage!.node.defaultChild as apigwv2.CfnStage;
@@ -248,6 +283,7 @@ if (process.env.CORREO_ALERTAS) {
 const funciones = {
   "acciones-de-hoy": lambdaAcciones, adn: lambdaAdn, "analizar-chat": lambdaChat,
   "marcar-hecha": lambdaHecha, "demo-entrar": lambdaDemo, equipo: lambdaEquipo,
+  "demo-resumen": lambdaResumen, solicitudes: lambdaSolicitudes,
 };
 for (const [nombre, fn] of Object.entries(funciones)) {
   const alarma = new cloudwatch.Alarm(pilaAlarmas, `Alarma-${nombre}`, {

@@ -55,6 +55,39 @@ export async function analizarChat(texto) {
   return pedir('/analizar-chat', { method: 'POST', body: JSON.stringify({ texto }) })
 }
 
+// ---------- Rutas públicas (sin login) ----------
+
+// Resumen de la demo para el inicio público. Si falla, el inicio usa el ejemplo.
+export async function obtenerResumenDemo() {
+  if (!API) throw new Error('Sin API')
+  const respuesta = await fetch(`${API}/demo/resumen`)
+  if (!respuesta.ok) throw new Error('Sin resumen')
+  return respuesta.json()
+}
+
+// Formulario "Quiero VendeMás para mi negocio"
+export async function enviarSolicitud(datos) {
+  if (!API) return { recibida: true }
+  const respuesta = await fetch(`${API}/solicitudes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(datos),
+  })
+  const cuerpo = await respuesta.json().catch(() => ({}))
+  if (!respuesta.ok) {
+    const error = new Error(cuerpo.error || 'No pudimos enviar tu solicitud.')
+    error.errores = cuerpo.errores ?? {}
+    throw error
+  }
+  return cuerpo
+}
+
+export async function obtenerSolicitudes() {
+  if (!API) return { solicitudes: [] }
+  return pedir('/solicitudes')
+}
+
+// ---------- Equipo ----------
 export async function obtenerEquipo() {
   if (!API) return { personas: [] }
   return pedir('/equipo')
