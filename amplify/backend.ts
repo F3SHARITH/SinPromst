@@ -157,6 +157,15 @@ const tablaHistorial = new dynamodb.Table(pilaDatos, "TablaHistorialAsistente", 
   removalPolicy: RemovalPolicy.DESTROY,
 });
 
+// Pedidos recibidos por Telegram y marcas de idempotencia para webhooks.
+const tablaPedidosTelegram = new dynamodb.Table(pilaDatos, "TablaPedidosTelegram", {
+  partitionKey: { name: "negocio", type: dynamodb.AttributeType.STRING },
+  sortKey: { name: "orden", type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  timeToLiveAttribute: "expira",
+  removalPolicy: RemovalPolicy.RETAIN,
+});
+
 // 1.8 DynamoDB: a qué negocio pertenece cada usuario (sub de Cognito -> negocio_id y rol).
 //     El índice "porNegocio" lista rápido el equipo de un negocio.
 const tablaMiembros = new dynamodb.Table(pilaDatos, "TablaMiembros", {
@@ -183,7 +192,7 @@ const tablaNegocios = new dynamodb.Table(pilaDatos, "TablaNegocios", {
 const columnasTexto = (nombres: string[]) => nombres.map((name) => ({ name, type: "string" }));
 const tablasNegocio: Record<string, { name: string; type: string }[]> = {
   ventas: columnasTexto(["venta_id", "fecha", "dia_semana", "cliente_id", "producto_id", "cantidad", "precio_unitario", "total", "canal"]),
-  productos: columnasTexto(["producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual"]),
+  productos: columnasTexto(["producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual", "activo"]),
   clientes: columnasTexto(["cliente_id", "nombre", "barrio", "fecha_registro", "telefono"]),
   chats: [
     { name: "chat_id", type: "string" }, { name: "cliente_id", type: "string" }, { name: "fecha", type: "string" },
@@ -315,6 +324,19 @@ for (const fn of [backend.subirVentas, backend.caja, backend.cuenta]) fn.addEnvi
 tablaSolicitudes.grantReadWriteData(lambdaSolicitudes);
 backend.solicitudes.addEnvironment("TABLA_SOLICITUDES", tablaSolicitudes.tableName);
 
+// 2.2b Aviso por correo al equipo VendeMás cuando llega una solicitud nueva (SNS).
+//      El tema vive en la MISMA pila que la Lambda: si estuviera en la pila de alarmas
+//      se formaría un círculo (las alarmas ya dependen de las Lambdas).
+//      El correo NO va en el código: es el mismo CORREO_ALERTAS del despliegue.
+const temaSolicitudes = new sns.Topic(Stack.of(lambdaSolicitudes), "TemaSolicitudes", {
+  displayName: "Solicitudes VendeMás",
+});
+if (process.env.CORREO_ALERTAS) {
+  temaSolicitudes.addSubscription(new subs.EmailSubscription(process.env.CORREO_ALERTAS));
+}
+temaSolicitudes.grantPublish(lambdaSolicitudes); // solo esta Lambda puede publicar
+backend.solicitudes.addEnvironment("TEMA_SOLICITUDES", temaSolicitudes.topicArn);
+
 // 2.3 Athena: consultar SOLO nuestra base y nuestro grupo de trabajo
 const permisoAthena = new iam.PolicyStatement({
   actions: ["athena:StartQueryExecution", "athena:GetQueryExecution", "athena:GetQueryResults", "athena:StopQueryExecution", "athena:GetWorkGroup"],
@@ -349,8 +371,15 @@ lambdaAsistente.addToRolePolicy(permisoIA);
 // 2.4b Asistente: leer/guardar los datos del negocio y escribir/leer su historial
 tablaConfig.grantReadWriteData(lambdaAsistente);
 tablaHistorial.grantReadWriteData(lambdaAsistente);
+tablaPedidosTelegram.grantReadWriteData(lambdaAsistente);
 backend.asistente.addEnvironment("TABLA_CONFIG", tablaConfig.tableName);
 backend.asistente.addEnvironment("TABLA_HISTORIAL", tablaHistorial.tableName);
+backend.asistente.addEnvironment("TABLA_PEDIDOS_TELEGRAM", tablaPedidosTelegram.tableName);
+backend.asistente.addEnvironment("BUCKET_DATOS", BUCKET_DATOS);
+lambdaAsistente.addToRolePolicy(new iam.PolicyStatement({
+  actions: ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"],
+  resources: [`arn:aws:ssm:${region}:${cuenta}:parameter/vendemas/telegram/*`],
+}));
 // Conexión con WhatsApp Business (Meta): solo si se pasan al desplegar. Nunca van en el código.
 for (const nombre of ["WHATSAPP_VERIFY_TOKEN", "WHATSAPP_TOKEN", "WHATSAPP_PHONE_ID", "WHATSAPP_APP_SECRET"]) {
   if (process.env[nombre]) backend.asistente.addEnvironment(nombre, process.env[nombre]!);
@@ -420,6 +449,11 @@ ruta("/equipo", apigwv2.HttpMethod.GET, "RutaEquipo", lambdaEquipo);
 ruta("/solicitudes", apigwv2.HttpMethod.GET, "RutaSolicitudesListar", lambdaSolicitudes);
 ruta("/asistente/responder", apigwv2.HttpMethod.POST, "RutaAsistenteResponder", lambdaAsistente);
 ruta("/asistente/estadisticas", apigwv2.HttpMethod.GET, "RutaAsistenteEstadisticas", lambdaAsistente);
+ruta("/asistente/telegram", apigwv2.HttpMethod.GET, "RutaTelegramEstado", lambdaAsistente);
+ruta("/asistente/telegram", apigwv2.HttpMethod.PUT, "RutaTelegramConectar", lambdaAsistente);
+ruta("/asistente/telegram", apigwv2.HttpMethod.DELETE, "RutaTelegramDesconectar", lambdaAsistente);
+ruta("/asistente/pedidos", apigwv2.HttpMethod.GET, "RutaTelegramPedidos", lambdaAsistente);
+ruta("/asistente/pedidos/{id}/estado", apigwv2.HttpMethod.POST, "RutaTelegramPedidoEstado", lambdaAsistente);
 ruta("/negocio", apigwv2.HttpMethod.GET, "RutaNegocioLeer", lambdaAsistente);
 ruta("/negocio", apigwv2.HttpMethod.PUT, "RutaNegocioGuardar", lambdaAsistente); // la Lambda exige administrador
 ruta("/clientes", apigwv2.HttpMethod.GET, "RutaClientes", lambdaReportes);
@@ -450,6 +484,9 @@ ruta("/solicitudes", apigwv2.HttpMethod.POST, "RutaSolicitudesCrear", lambdaSoli
 // Webhook de WhatsApp Business: Meta no usa nuestro login, así que se protege con su firma
 ruta("/webhook/whatsapp", apigwv2.HttpMethod.GET, "RutaWebhookVerificar", lambdaAsistente, true);
 ruta("/webhook/whatsapp", apigwv2.HttpMethod.POST, "RutaWebhookMensajes", lambdaAsistente, true);
+ruta("/webhook/telegram/{negocio}", apigwv2.HttpMethod.POST, "RutaWebhookTelegram", lambdaAsistente, true);
+// La dirección del webhook NO se pasa como variable (api.apiEndpoint): eso haría que la Lambda
+// dependa de la API y la API de la Lambda (dependencia circular). La Lambda la saca de la petición.
 
 // Límite de peticiones: la demo es pública, así nadie puede abusar (ni gastar la IA)
 const etapa = api.defaultStage!.node.defaultChild as apigwv2.CfnStage;

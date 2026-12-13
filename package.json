@@ -12,7 +12,7 @@
     "usuarios-demo": "node scripts/crear-usuarios-demo.mjs",
     "limpiar-demo": "node scripts/limpiar-demo.mjs",
     "migrar-demo": "node scripts/migrar-demo.mjs",
-    "unitarias": "node --test amplify/functions/compartido/athena-negocio.test.mjs amplify/functions/compartido/archivos-negocio.test.mjs",
+    "unitarias": "node --test amplify/functions/compartido/athena-negocio.test.mjs amplify/functions/compartido/archivos-negocio.test.mjs amplify/functions/compartido/correo.test.mjs",
     "negocio-prueba": "node scripts/crear-negocio-prueba.mjs",
     "probar-real": "node scripts/probar-negocio-real.mjs"
   },
@@ -24,6 +24,7 @@
     "@aws-sdk/client-cognito-identity-provider": "^3.1189.0",
     "@aws-sdk/client-dynamodb": "^3.1189.0",
     "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/client-sns": "^3.1189.0",
     "@aws-sdk/client-ssm": "^3.1189.0",
     "@aws-sdk/credential-providers": "^3.1189.0",
     "@aws-sdk/lib-dynamodb": "^3.1189.0",

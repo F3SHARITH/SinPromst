@@ -1,38 +1,40 @@
 # =====================================================================
 # amplify.yml · Cómo Amplify Hosting construye y publica VendeMás
 # ---------------------------------------------------------------------
-# Cada vez que algo entra a la rama main en GitHub:
-#   1. backend:  despliega todo lo de amplify/backend.ts (S3, Athena,
-#                API, Lambdas, DynamoDB, alarmas) y crea amplify_outputs.json
-#   2. frontend: construye la app React de frontend/ con la URL de la API
-#                y la publica en la URL pública de Amplify
-# El correo de las alarmas se configura en la consola de Amplify como
-# variable de entorno CORREO_ALERTAS (nunca en este archivo).
+# Hosting publica SOLO el frontend (la app React de frontend/).
+# El backend (API, Lambdas, Cognito, DynamoDB, Athena, alarmas) ya está
+# desplegado aparte con `npx ampx sandbox --once`, y la app se conecta a él
+# con 3 variables de entorno que se ponen en la consola de Amplify
+# (Hosting → Variables de entorno). No son secretos: también viajan dentro
+# del JavaScript de la página, pero así no quedan amarradas al código.
+#   VITE_API_URL            la URL de la API Gateway
+#   VITE_COGNITO_CLIENT_ID  el cliente de Cognito (login)
+#   VITE_COGNITO_REGION     us-east-2
+# ¿Por qué no despliega también el backend? Porque usaría los mismos nombres
+# (grupo de Athena "vendemas" y tablas *_n) que el backend que ya existe, y
+# chocaría. Así conservamos los usuarios y datos reales que ya están creados.
+# Cada vez que algo entra a la rama main en GitHub, la página se publica sola.
 # =====================================================================
 version: 1
-backend:
-  phases:
-    build:
-      commands:
-        - npm ci --cache .npm --prefer-offline
-        - npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID
 frontend:
   phases:
     build:
       commands:
-        # La URL de la API y los datos del login salen de amplify_outputs.json (lo crea el paso del backend)
-        - export VITE_API_URL=$(node -p "require('./amplify_outputs.json').custom.api_url")
-        - export VITE_COGNITO_CLIENT_ID=$(node -p "require('./amplify_outputs.json').auth.user_pool_client_id")
-        - export VITE_COGNITO_REGION=$(node -p "require('./amplify_outputs.json').auth.aws_region")
-        - cd frontend
-        - npm ci
-        - npm run build
+        # 1. Vite 8 necesita Node 20.19 o más nuevo: pedimos Node 22 a la máquina de build
+        - nvm install 22
+        - node --version
+        # 2. Si falta una variable, el build se detiene con un mensaje claro
+        #    (si no, la página se publicaría pero el login no funcionaría)
+        - 'test -n "$VITE_API_URL" || (echo "Falta la variable VITE_API_URL en la consola de Amplify" && exit 1)'
+        - 'test -n "$VITE_COGNITO_CLIENT_ID" || (echo "Falta la variable VITE_COGNITO_CLIENT_ID en la consola de Amplify" && exit 1)'
+        # 3. Instalar y construir dentro de frontend/ (--prefix = "hazlo en esa carpeta")
+        #    Vite lee las variables VITE_* y las pone dentro de la página
+        - npm ci --prefix frontend
+        - npm run build --prefix frontend
   artifacts:
     baseDirectory: frontend/dist
     files:
       - '**/*'
   cache:
     paths:
-      - .npm/**/*
-      - node_modules/**/*
       - frontend/node_modules/**/*

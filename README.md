@@ -5,7 +5,7 @@
 
 | | |
 |---|---|
-| 🌐 **Demo en línea** | _Se agrega cuando Amplify Hosting publique la rama `main`_ |
+| 🌐 **Demo en línea** | **https://main.d2i5vkwjn22ek7.amplifyapp.com** · entra con "Probar como administrador" o "Probar como colaborador" (sin contraseña) |
 | 🎬 **Video** | _Se agrega al grabarlo (máximo 5 minutos)_ |
 | 🧪 **Datos** | **Cada negocio, sus datos**: un negocio nuevo entra vacío y carga los suyos (Excel o Caja). La tienda de demo es de prueba y está marcada "Demo" |
 
@@ -108,7 +108,7 @@ CloudWatch (logs + 16 alarmas: errores de las 13 Lambdas, 5xx y uso alto de la I
 | **AWS Systems Manager (SSM)** | Guarda cifradas las claves de las cuentas demo | Nunca hay contraseñas en el código ni en el navegador |
 | **Amazon EventBridge** | Cada madrugada prepara las acciones, el ADN y los reportes del día | El primer visitante no espera los ~10 s de Athena + IA |
 | **Amazon CloudWatch** | Logs ordenados y alarmas de errores | Enterarnos de un fallo antes que el usuario |
-| **Amazon SNS** | Envía el correo cuando suena una alarma | Integración directa con CloudWatch |
+| **Amazon SNS** | Envía el correo cuando suena una alarma y cuando llega una solicitud de un negocio nuevo | Integración directa con CloudWatch y Lambda, sin servidor de correo propio |
 
 ## 4. Seguridad y costos
 
@@ -186,7 +186,7 @@ npm run migrar-demo
 #    (opcional) un negocio real vacío con sus usuarios: ver docs/guia-datos-reales.md
 #    npm run negocio-prueba -- --nombre "Mi Tienda" --admin correo --colaborador correo --plataforma correo
 
-# 4. Probar: unitarias (7), API con la demo (74) y un negocio REAL de punta a punta (31)
+# 4. Probar: unitarias (10), API con la demo (80) y un negocio REAL de punta a punta (37)
 npm run unitarias
 npm run probar
 npm run probar-real   # crea un negocio temporal, lo prueba todo y lo borra al final

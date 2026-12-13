@@ -2,11 +2,13 @@
 // caja · La "caja registradora" de VendeMás (una Lambda, varias rutas)
 // ---------------------------------------------------------------------
 //   GET  /productos          productos del negocio (para la caja y la pantalla Productos)
-//   PUT  /productos/{id}     cambiar precio o existencias de uno (solo administrador)
+//   PUT  /productos/{id}     cambiar precio, existencias o retirarlo/reactivarlo (solo administrador)
 //   GET  /caja/clientes      clientes del negocio (para elegir en la caja)
 //   POST /caja/clientes      crear un cliente nuevo desde la caja
 //   POST /caja/venta         registrar una venta: guarda la venta y DESCUENTA el inventario
 // Lo usan el administrador y el colaborador (el colaborador no ve el costo).
+// RETIRAR un producto: no se borra del archivo (las ventas viejas necesitan su nombre),
+// se marca activo = "no". Así sale de la caja y no se puede vender, y se puede reactivar.
 // Cada negocio solo toca SUS archivos (compartido/archivos-negocio.ts).
 // Nota para la sustentación: el inventario vive en un archivo CSV por negocio
 // que se lee y se reescribe en cada venta. Para un hackathon es suficiente;
@@ -18,10 +20,10 @@ import { randomUUID } from "node:crypto";
 import { responder, responderError, registrar, leerCuerpoJson } from "../compartido/respuestas";
 import { esAdministrador } from "../compartido/roles";
 import { Miembro, negocioDelUsuario } from "../compartido/negocio";
-import { DIAS, Fila, agregarVentas, escribirTabla, hoyColombia, leerTabla } from "../compartido/archivos-negocio";
+import { DIAS, Fila, agregarVentas, escribirTabla, estaActivo, hoyColombia, leerTabla } from "../compartido/archivos-negocio";
 import { olvidarCache } from "../compartido/cache";
 
-const CANALES = ["local", "whatsapp", "domicilio"];
+const CANALES = ["local", "whatsapp", "telegram", "domicilio"];
 const entero = (valor: unknown) => (/^\d+$/.test(String(valor ?? "").trim()) ? Number(String(valor).trim()) : NaN);
 const AVISO_DEMO = "Modo demo: la venta se calculó, pero no se guarda para no cambiar los datos que ven todos.";
 
@@ -33,6 +35,7 @@ function productoParaMostrar(p: Fila, verCosto: boolean) {
     categoria: p.categoria,
     precio: Number(p.precio),
     inventario_actual: Number(p.inventario_actual),
+    activo: estaActivo(p),
     ...(verCosto ? { costo: Number(p.costo) } : {}),
   };
 }
@@ -40,7 +43,9 @@ function productoParaMostrar(p: Fila, verCosto: boolean) {
 // ---------- GET /productos ----------
 async function listarProductos(miembro: Miembro, verCosto: boolean) {
   const productos = await leerTabla("productos", miembro.negocioId);
-  const lista = productos.map((p) => productoParaMostrar(p, verCosto)).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  // El colaborador solo ve los que se pueden vender; el administrador ve todos (también los retirados)
+  const visibles = verCosto ? productos : productos.filter(estaActivo);
+  const lista = visibles.map((p) => productoParaMostrar(p, verCosto)).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   return responder(200, { productos: lista });
 }
 
@@ -66,11 +71,15 @@ async function editarProducto(evento: APIGatewayProxyEventV2WithJWTAuthorizer, m
     if (!(inventario >= 0 && inventario <= 1_000_000)) return responderError(400, "Las existencias deben ser un número entero (0 o más)");
     nuevo.inventario_actual = String(inventario);
   }
+  if (datos.activo !== undefined) {
+    if (typeof datos.activo !== "boolean") return responderError(400, "activo debe ser true o false");
+    nuevo.activo = datos.activo ? "si" : "no";
+  }
 
   // 2. Guardar (en la demo no se guarda)
   if (!miembro.esDemo) {
     await escribirTabla("productos", miembro.negocioId, productos.map((p) => (p.producto_id === id ? nuevo : p)));
-    registrar("info", "producto_editado", { negocio: miembro.negocioId });
+    registrar("info", datos.activo === false ? "producto_retirado" : "producto_editado", { negocio: miembro.negocioId });
   }
   return responder(200, { producto: productoParaMostrar(nuevo, true), ...(miembro.esDemo ? { modo_demo: true, aviso: "Modo demo: el cambio no se guarda." } : {}) });
 }
@@ -113,7 +122,7 @@ async function registrarVenta(evento: APIGatewayProxyEventV2WithJWTAuthorizer, m
   if (!items.length) return responderError(400, "Agrega al menos un producto a la venta");
   if (items.length > 30) return responderError(400, "Máximo 30 productos distintos por venta");
   const canal = String(datos.canal ?? "local").toLowerCase();
-  if (!CANALES.includes(canal)) return responderError(400, "El canal debe ser local, whatsapp o domicilio");
+  if (!CANALES.includes(canal)) return responderError(400, "El canal debe ser local, whatsapp, telegram o domicilio");
 
   // 2. Los productos y clientes del negocio (el PRECIO sale de aquí, nunca del navegador)
   const [productos, clientes] = await Promise.all([leerTabla("productos", miembro.negocioId), leerTabla("clientes", miembro.negocioId)]);
@@ -127,6 +136,7 @@ async function registrarVenta(evento: APIGatewayProxyEventV2WithJWTAuthorizer, m
   for (const item of items) {
     const producto = porId.get(String(item.producto_id ?? ""));
     if (!producto) return responderError(400, "Uno de los productos no existe en tu negocio");
+    if (!estaActivo(producto)) return responderError(400, `${producto.nombre} está retirado: no se puede vender`);
     const cantidad = entero(item.cantidad);
     if (!(cantidad >= 1 && cantidad <= 1000)) return responderError(400, "Cada cantidad debe ser un número entero de 1 a 1.000");
     const quedan = Number(producto.inventario_actual);

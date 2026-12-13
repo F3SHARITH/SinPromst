@@ -13,15 +13,18 @@
 // El número de WhatsApp conectado atiende al negocio WHATSAPP_NEGOCIO (por defecto, la demo).
 // =====================================================================
 
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, PutCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
-import { esAdministrador } from "../compartido/roles";
+import { DynamoDBDocumentClient, PutCommand, ScanCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { SSMClient, GetParameterCommand, PutParameterCommand, DeleteParameterCommand } from "@aws-sdk/client-ssm";
+import { esAdministrador, gruposDelUsuario, GRUPO_COLABORADOR } from "../compartido/roles";
 import { negocioDelUsuario } from "../compartido/negocio";
 import { responderMensaje } from "./agente.mjs";
 import { guardarNegocio, leerNegocio, validarNegocio } from "./negocio.mjs";
+import { estaActivo, leerTabla } from "../compartido/archivos-negocio";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const ssm = new SSMClient({});
 const SIETE_DIAS = 7 * 24 * 60 * 60;
 
 const json = (codigo, cuerpo) => ({
@@ -110,6 +113,185 @@ async function guardarConfig(evento, miembro) {
   return json(200, { ...negocio, es_ejemplo: false, configurado: true });
 }
 
+const parametroTelegram = (negocioId) => `/vendemas/telegram/${negocioId}`;
+async function configuracionTelegram(negocioId) {
+  try {
+    const r = await ssm.send(new GetParameterCommand({ Name: parametroTelegram(negocioId), WithDecryption: true }));
+    return JSON.parse(r.Parameter?.Value ?? "{}");
+  } catch (e) {
+    if (e.name === "ParameterNotFound") return null;
+    throw e;
+  }
+}
+async function telegramApi(token, metodo, datos) {
+  const r = await fetch(`https://api.telegram.org/bot${token}/${metodo}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos),
+  });
+  const resultado = await r.json();
+  if (!r.ok || !resultado.ok) throw new Error(resultado.description || `Telegram ${metodo} falló`);
+  return resultado.result;
+}
+
+async function gestionarTelegram(evento, miembro) {
+  if (!esAdministrador(evento)) return json(403, { error: "Solo un administrador puede gestionar el bot" });
+  const metodo = evento.requestContext?.http?.method;
+  if (metodo === "GET") {
+    const c = await configuracionTelegram(miembro.negocioId);
+    return json(200, { conectado: Boolean(c), bot: c?.bot ?? null });
+  }
+  // La cuenta demo es pública: nadie puede conectar su bot ni quitar el de la demo
+  if (miembro.esDemo) {
+    return json(200, { modo_demo: true, aviso: "Modo demo: aquí no se conecta ni se desconecta ningún bot. En tu negocio real sí puedes conectar el tuyo." });
+  }
+  if (metodo === "DELETE") {
+    const c = await configuracionTelegram(miembro.negocioId);
+    if (c?.token) await telegramApi(c.token, "deleteWebhook", { drop_pending_updates: true }).catch(() => {});
+    await ssm.send(new DeleteParameterCommand({ Name: parametroTelegram(miembro.negocioId) })).catch((e) => { if (e.name !== "ParameterNotFound") throw e; });
+    return json(200, { conectado: false });
+  }
+  let token;
+  try { token = String(cuerpoJson(evento).token ?? "").trim(); } catch { return json(400, { error: "El cuerpo debe ser JSON" }); }
+  if (!/^[0-9]{6,}:[A-Za-z0-9_-]{20,}$/.test(token)) return json(400, { error: "El token de BotFather no tiene un formato válido" });
+  let bot;
+  try { bot = await telegramApi(token, "getMe", {}); } catch { return json(400, { error: "Telegram no reconoció el token. Revísalo e intenta de nuevo." }); }
+  const secret = randomBytes(32).toString("hex");
+  const cfg = { token, secret, bot: { id: bot.id, username: bot.username, first_name: bot.first_name } };
+  await ssm.send(new PutParameterCommand({ Name: parametroTelegram(miembro.negocioId), Type: "SecureString", Value: JSON.stringify(cfg), Overwrite: true }));
+  try {
+    await telegramApi(token, "setWebhook", {
+      // La dirección de NUESTRA API sale de la misma petición (así no depende de una variable)
+      url: `https://${evento.requestContext.domainName}/webhook/telegram/${miembro.negocioId}`,
+      secret_token: secret, allowed_updates: ["message"], drop_pending_updates: true,
+    });
+  } catch (e) {
+    await ssm.send(new DeleteParameterCommand({ Name: parametroTelegram(miembro.negocioId) }));
+    throw e;
+  }
+  registrar("info", "telegram_conectado", { negocio: miembro.negocioId, bot: bot.username });
+  return json(200, { conectado: true, bot: cfg.bot });
+}
+
+const sinAcentos = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const inventarioDisponible = (p) => Number(p.inventario_actual) > 0;
+async function enviarTelegram(token, chatId, texto) {
+  return telegramApi(token, "sendMessage", { chat_id: chatId, text: texto });
+}
+async function pedidoTelegram(evento, miembro) {
+  if (!esAdministrador(evento) && !gruposDelUsuario(evento).includes(GRUPO_COLABORADOR)) {
+    return json(403, { error: "Tu rol no tiene acceso a los pedidos" });
+  }
+  const resultado = await dynamo.send(new QueryCommand({
+    TableName: process.env.TABLA_PEDIDOS_TELEGRAM,
+    KeyConditionExpression: "negocio = :n AND begins_with(orden, :p)",
+    ExpressionAttributeValues: { ":n": miembro.negocioId, ":p": "pedido#" },
+    ScanIndexForward: false, Limit: 100,
+  }));
+  // El chat_id de Telegram no sale del servidor; los pedidos van del más nuevo al más viejo
+  const pedidos = (resultado.Items ?? [])
+    .map(({ chat_id, ...pedido }) => pedido)
+    .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  return json(200, { pedidos });
+}
+async function cambiarEstadoPedido(evento, miembro) {
+  if (!esAdministrador(evento)) return json(403, { error: "Solo un administrador puede gestionar pedidos" });
+  let estado;
+  try { estado = String(cuerpoJson(evento).estado ?? ""); } catch { return json(400, { error: "El cuerpo debe ser JSON" }); }
+  if (!["confirmado", "rechazado", "atendido"].includes(estado)) return json(400, { error: "Estado no válido" });
+  const id = evento.pathParameters?.id;
+  if (!id) return json(400, { error: "Falta el pedido" });
+  try {
+    const r = await dynamo.send(new UpdateCommand({
+      TableName: process.env.TABLA_PEDIDOS_TELEGRAM, Key: { negocio: miembro.negocioId, orden: `pedido#${id}` },
+      UpdateExpression: "SET #estado = :e, actualizado = :a", ConditionExpression: "attribute_exists(id)",
+      ExpressionAttributeNames: { "#estado": "estado" }, ExpressionAttributeValues: { ":e": estado, ":a": new Date().toISOString() }, ReturnValues: "ALL_NEW",
+    }));
+    if (r.Attributes?.chat_id) {
+      const cfg = await configuracionTelegram(miembro.negocioId);
+      if (cfg?.token) {
+        const mensaje = estado === "confirmado"
+          ? `La tienda confirmó tu pedido #${id.slice(0, 8)}. Gracias por comprar.`
+          : estado === "rechazado"
+            ? `La tienda no pudo aceptar tu pedido #${id.slice(0, 8)}. Comunícate directamente con el negocio para más información.`
+            : `La tienda actualizó tu pedido #${id.slice(0, 8)}.`;
+        await enviarTelegram(cfg.token, r.Attributes.chat_id, mensaje).catch((e) => registrar("warn", "telegram_aviso_estado_fallo", { negocio: miembro.negocioId, pedido: id, mensaje: e.message }));
+      }
+    }
+    return json(200, r.Attributes);
+  } catch (e) {
+    if (e.name === "ConditionalCheckFailedException") return json(404, { error: "Pedido no encontrado" });
+    throw e;
+  }
+}
+
+async function procesarTelegram(evento) {
+  const negocioId = evento.pathParameters?.negocio;
+  if (!/^(demo|n-[a-z0-9]{8})$/.test(negocioId ?? "")) return json(404, { error: "Webhook inválido" });
+  const cfg = await configuracionTelegram(negocioId);
+  const firma = evento.headers?.["x-telegram-bot-api-secret-token"] ?? evento.headers?.["X-Telegram-Bot-Api-Secret-Token"];
+  if (!cfg || firma !== cfg.secret) return json(401, { error: "Webhook no autorizado" });
+  const update = cuerpoJson(evento);
+  if (!update.update_id) return json(200, { ok: true });
+  const updateOrden = `update#${update.update_id}`;
+  try {
+    await dynamo.send(new PutCommand({ TableName: process.env.TABLA_PEDIDOS_TELEGRAM, Item: {
+      negocio: negocioId, orden: updateOrden, expira: Math.floor(Date.now() / 1000) + 30 * 86400,
+    }, ConditionExpression: "attribute_not_exists(orden)" }));
+  } catch (e) {
+    if (e.name === "ConditionalCheckFailedException") return json(200, { ok: true, duplicado: true });
+    throw e;
+  }
+  const m = update.message;
+  if (!m?.text || m.chat?.type !== "private") return json(200, { ok: true });
+  const texto = m.text.trim();
+  // Solo los productos activos: un producto retirado no se ofrece ni se puede pedir
+  const productos = (await leerTabla("productos", negocioId)).filter(estaActivo);
+  let respuesta;
+  if (/^\/(start|ayuda)(@\w+)?\b/i.test(texto)) {
+    respuesta = "¡Hola! Consulta inventario escribiendo el nombre del producto. Para pedir: /pedido cantidad nombre exacto, cantidad nombre exacto (ejemplo: /pedido 2 Arroz 1 kg, 1 Leche 1 L). Tu pedido quedará pendiente de confirmación.";
+  } else if (/^\/pedido\b/i.test(texto)) {
+    const partes = texto.replace(/^\/pedido\b/i, "").trim().split(",").map((x) => x.trim()).filter(Boolean);
+    const items = [];
+    const errores = [];
+    for (const parte of partes) {
+      const match = parte.match(/^(\d+)\s+(.+)$/);
+      if (!match) { errores.push(`Formato inválido: ${parte}`); continue; }
+      const cantidad = Number(match[1]);
+      const nombre = sinAcentos(match[2]);
+      const candidatos = productos.filter((p) => sinAcentos(p.nombre) === nombre);
+      const p = candidatos[0];
+      if (!p) errores.push(`No encontré “${match[2]}”. Escribe el nombre tal como aparece en el inventario.`);
+      else if (!inventarioDisponible(p)) errores.push(`${p.nombre} está agotado.`);
+      else if (cantidad > Number(p.inventario_actual)) errores.push(`Solo quedan ${p.inventario_actual} de ${p.nombre}.`);
+      else items.push({ producto_id: p.producto_id, nombre: p.nombre, cantidad, precio_unitario: Number(p.precio), total: cantidad * Number(p.precio) });
+    }
+    if (!partes.length) errores.push("Indica los productos así: /pedido cantidad nombre exacto, cantidad nombre exacto (ejemplo: /pedido 2 Arroz 1 kg, 1 Leche 1 L)");
+    if (errores.length) respuesta = `${errores.join("\n")}\nCorrige el pedido y vuelve a enviarlo.`;
+    else {
+      const id = randomUUID(); const fecha = new Date().toISOString();
+      const total = items.reduce((s, x) => s + x.total, 0);
+      await dynamo.send(new PutCommand({ TableName: process.env.TABLA_PEDIDOS_TELEGRAM, Item: {
+        negocio: negocioId, orden: `pedido#${id}`, id, fecha, estado: "pendiente", canal: "telegram",
+        cliente: m.from?.first_name ?? "Cliente de Telegram", chat_id: String(m.chat.id), items, total,
+        expira: Math.floor(Date.now() / 1000) + 30 * 86400,
+      }, ConditionExpression: "attribute_not_exists(orden)" }));
+      respuesta = `Recibimos tu pedido #${id.slice(0, 8)}. Total estimado: $${total.toLocaleString("es-CO")}. Está pendiente de confirmación de la tienda; te avisaremos cuando lo revisen.`;
+      registrar("info", "pedido_telegram_recibido", { negocio: negocioId, pedido: id, unidades: items.length });
+    }
+  } else {
+    const buscar = sinAcentos(texto.replace(/[¿?¡!.,]/g, " "));
+    if (buscar.length < 2) {
+      await enviarTelegram(cfg.token, m.chat.id, "Escribe el nombre del producto para consultar su disponibilidad, o usa /ayuda.");
+      return json(200, { ok: true });
+    }
+    const coincidencias = productos.filter((p) => sinAcentos(p.nombre).includes(buscar) || buscar.includes(sinAcentos(p.nombre)));
+    respuesta = coincidencias.length
+      ? coincidencias.slice(0, 8).map((p) => `${p.nombre}: ${inventarioDisponible(p) ? `${p.inventario_actual} disponibles · $${Number(p.precio).toLocaleString("es-CO")}` : "agotado"}`).join("\n")
+      : "No identifiqué el producto. Escribe su nombre como aparece en la tienda o usa /ayuda.";
+  }
+  await enviarTelegram(cfg.token, m.chat.id, respuesta);
+  return json(200, { ok: true });
+}
+
 // Meta llama aquí una vez para comprobar que el webhook es nuestro
 function verificarWebhook(evento) {
   const p = evento.queryStringParameters ?? {};
@@ -156,6 +338,7 @@ export const handler = async (evento) => {
     // 1. Las rutas de WhatsApp no tienen login (Meta las protege con su firma)
     if (evento.routeKey === "GET /webhook/whatsapp") return verificarWebhook(evento);
     if (evento.routeKey === "POST /webhook/whatsapp") return await recibirWebhook(evento);
+    if (evento.routeKey === "POST /webhook/telegram/{negocio}") return await procesarTelegram(evento);
 
     // 2. Las demás: ¿de qué negocio es quien pregunta?
     const miembro = await negocioDelUsuario(evento);
@@ -163,6 +346,11 @@ export const handler = async (evento) => {
     switch (evento.routeKey) {
       case "POST /asistente/responder": return await responder(evento, miembro);
       case "GET /asistente/estadisticas": return await estadisticas(miembro);
+      case "GET /asistente/telegram":
+      case "PUT /asistente/telegram":
+      case "DELETE /asistente/telegram": return await gestionarTelegram(evento, miembro);
+      case "GET /asistente/pedidos": return await pedidoTelegram(evento, miembro);
+      case "POST /asistente/pedidos/{id}/estado": return await cambiarEstadoPedido(evento, miembro);
       case "GET /negocio": return json(200, { ...await leerNegocio(miembro.negocioId), es_demo: miembro.esDemo });
       case "PUT /negocio": return await guardarConfig(evento, miembro);
       default: return json(404, { error: "Ruta no encontrada" });

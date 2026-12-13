@@ -5,7 +5,7 @@
 //   1. Buscar el producto (nombre o código) y tocarlo para agregarlo
 //   2. Ajustar cantidades con + y −
 //   3. Elegir el cliente (o "cliente ocasional", o crear uno nuevo ahí mismo)
-//   4. Canal: en el local, por WhatsApp o domicilio
+//   4. Canal: en el local, WhatsApp, Telegram o domicilio
 //   5. "Registrar venta": se guarda, se descuenta el inventario y sale el recibo
 // El PRECIO lo pone el servidor (no el navegador): así nadie lo cambia.
 // =====================================================================
@@ -24,6 +24,7 @@ import './inicio.css'
 const CANALES = [
   { valor: 'local', etiqueta: 'En el local' },
   { valor: 'whatsapp', etiqueta: 'WhatsApp' },
+  { valor: 'telegram', etiqueta: 'Telegram' },
   { valor: 'domicilio', etiqueta: 'Domicilio' },
 ]
 const sinTildes = (texto) => String(texto).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -71,7 +72,7 @@ export default function Caja() {
 
   // Productos y clientes del negocio
   function cargar() {
-    obtenerProductos().then((d) => setProductos(d.productos)).catch((e) => setError(e.message))
+    obtenerProductos().then((d) => setProductos(d.productos.filter((p) => p.activo !== false))) // los retirados no se venden.catch((e) => setError(e.message))
     obtenerClientesCaja().then((d) => setClientes(d.clientes)).catch(() => {})
   }
   useEffect(cargar, [])
