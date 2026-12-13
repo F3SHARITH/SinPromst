@@ -200,7 +200,7 @@ Ejemplo completo: [`ejemplos/analizar-chat.json`](./ejemplos/analizar-chat.json)
 Desde "cada negocio, sus datos", la petición lleva además `tipo`: `"ventas"` (por defecto), `"productos"` o `"clientes"`.
 Las ventas se **suman**; productos y clientes se **actualizan por código**. Todo queda en la carpeta del negocio
 (`vendemas-n/<tabla>/negocio=<id>/`). Una venta debe ser de un producto que exista en el negocio; `cliente_id` vacío = cliente ocasional.
-Canales: `local`, `whatsapp` o `domicilio`.
+Canales: `local`, `whatsapp`, `telegram` o `domicilio`.
 
 **Quién la hace:** Sharith  · **Quién la usa:** Kevin 
 
@@ -271,16 +271,24 @@ Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con
 | `PUT /productos/{id}` | 👑 | `{ precio?, inventario_actual? }` → `{ producto }` |
 | `GET /caja/clientes` | 🔒 | → `{ clientes: [{ cliente_id, nombre, barrio, telefono }] }` |
 | `POST /caja/clientes` | 🔒 | `{ nombre, barrio?, telefono? }` → `201 { cliente }` |
-| `POST /caja/venta` | 🔒 | `{ items: [{ producto_id, cantidad }], cliente_id?, canal: "local" | "whatsapp" | "domicilio" }` → `201 { venta_id, fecha, hora, total, items: [{ ..., quedan }], cliente }`. El precio lo pone el servidor; descuenta el inventario. `409` si no alcanzan las existencias |
+| `POST /caja/venta` | 🔒 | `{ items: [{ producto_id, cantidad }], cliente_id?, canal: "local" | "whatsapp" | "telegram" | "domicilio" }` → `201 { venta_id, fecha, hora, total, items: [{ ..., quedan }], cliente }`. El precio lo pone el servidor; descuenta el inventario. `409` si no alcanzan las existencias |
 | `GET /acciones?recalcular=1` | 👑 | Igual que `GET /acciones`, pero ignora la caché del día. Todas las respuestas traen `desde_cache` |
 | `POST /asistente/responder` | 🔒 | `{ "mensaje": "..." }` (máx. 500) → `{ respuesta, decision: "respondio_solo" \| "paso_a_persona", intencion, borrador, motivo, ms }` |
 | `GET /asistente/estadisticas` | 🔒 | → `{ total, respondidos_solos, porcentaje_solos, ms_promedio, temas: [{ intencion, cantidad }] }` (últimos 7 días) |
+| `GET /asistente/telegram` | 👑 | → `{ conectado, bot }` (nunca devuelve el token) |
+| `PUT /asistente/telegram` | 👑 | `{ token }` de BotFather → valida el bot, guarda la credencial como `SecureString` en SSM y registra el webhook |
+| `DELETE /asistente/telegram` | 👑 | Desregistra el webhook y elimina la credencial de ese negocio |
+| `GET /asistente/pedidos` | 🔒 | Administradores y colaboradores de ese negocio → `{ pedidos: [...] }` con los últimos pedidos y su estado (sin exponer el `chat_id` de Telegram) |
+| `POST /asistente/pedidos/{id}/estado` | 👑 | `{ estado: "confirmado" | "rechazado" }` → actualiza el pedido y avisa al chat de Telegram |
 | `GET /negocio` | 🔒 | → `{ nombre, tipo, sedes, horario, domicilio, pagos, tono, bienvenida, preguntas_frecuentes, es_ejemplo, configurado, es_demo }`. Un negocio nuevo trae campos vacíos y `configurado: false` (el asistente pasa todo a una persona) |
 | `PUT /negocio` | 👑 | El mismo objeto → lo guardado. `400` con `errores` por campo |
 | `GET /clientes` | 🔒 | → `{ perdidos: [{ cliente_id, nombre, telefono, dias_sin_volver, volvia_cada, ultima_visita }], mejores: [{ cliente_id, nombre, telefono, total_gastado, productos_nuevos }] }` |
 | `GET /reportes/ventas` | 👑 | → `{ dias: [{ dia, total, whatsapp }] }` (últimos 30 días hasta hoy; en la demo, hasta su última venta) |
 | `GET /webhook/whatsapp` | 🔓 | Verificación de Meta (`hub.verify_token`) → devuelve `hub.challenge`, o `403` |
 | `POST /webhook/whatsapp` | 🔓 | Mensajes de WhatsApp Business. Exige la firma `x-hub-signature-256` de Meta, si no → `401`. **No probado con una cuenta real de Meta** |
+| `POST /webhook/telegram/{negocio}` | 🔓 | Actualizaciones del bot; valida `X-Telegram-Bot-Api-Secret-Token`, evita procesar dos veces el mismo `update_id`, consulta el inventario fresco del negocio y crea pedidos `pendiente` |
+
+Telegram acepta consultas por nombre de producto y pedidos escritos como `/pedido 2 arroz, 1 leche`. Los pedidos no descuentan existencias ni crean ventas: el administrador los confirma o rechaza en el panel y registra la venta en Caja después de revisar el pedido.
 
 `intencion` del asistente: `saludo`, `precio`, `disponibilidad`, `horario`, `domicilio`, `pagos`, `pregunta_frecuente` (las únicas que puede responder solo), `reclamo`, `pedido`, `otra`.
 
