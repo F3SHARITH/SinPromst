@@ -87,9 +87,11 @@ const lambdaHecha = backend.marcarHecha.resources.lambda;
 for (const fn of [backend.accionesDeHoy, backend.marcarHecha]) {
   fn.addEnvironment("TABLA_HECHAS", tablaHechas.tableName);
 }
+// Nombres que usa el código de Harold (backend/funciones/acciones-de-hoy/athena.mjs)
 for (const fn of [backend.accionesDeHoy, backend.adn]) {
-  fn.addEnvironment("ATHENA_BASE_DATOS", BASE_DATOS);
-  fn.addEnvironment("ATHENA_GRUPO", GRUPO_ATHENA);
+  fn.addEnvironment("ATHENA_DATABASE", BASE_DATOS);
+  fn.addEnvironment("ATHENA_WORKGROUP", GRUPO_ATHENA);   // si falta, usaría "primary" (sin permiso)
+  fn.addEnvironment("ATHENA_MAX_WAIT_MS", "25000");      // 25 s: antes del corte de 30 s de API Gateway
 }
 for (const fn of [backend.accionesDeHoy, backend.analizarChat]) {
   fn.addEnvironment("IA_REGION", region);

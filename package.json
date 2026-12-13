@@ -7,7 +7,8 @@
   "scripts": {
     "sandbox": "ampx sandbox",
     "revisar": "tsc --noEmit -p amplify",
-    "probar": "node scripts/probar-api.mjs"
+    "probar": "node scripts/probar-api.mjs",
+    "consultas": "node scripts/generar-consultas.mjs"
   },
   "devDependencies": {
     "@aws-amplify/backend": "^1.25.1",

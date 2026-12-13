@@ -1,12 +1,12 @@
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
+// Las consultas SQL vienen empaquetadas en consultas.mjs (lo genera "npm run consultas"),
+// porque los archivos .sql no viajan a AWS dentro de la Lambda.
+import { CONSULTAS_SQL } from "../../sql/consultas.mjs";
 import { ejecutarConsulta } from "./athena.mjs";
 import { preguntarIA } from "./bedrock.mjs";
 
 const NEGOCIO = process.env.BUSINESS_NAME || "Tienda Doña Carmen";
 const ZONA_HORARIA = process.env.BUSINESS_TIME_ZONE || "America/Bogota";
-const SQL_DIR = process.env.SQL_DIR || fileURLToPath(new URL("../../sql/", import.meta.url));
+
 const CORS_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*",
@@ -46,7 +46,9 @@ function fechaLocal() {
 }
 
 async function leerConsulta(archivo) {
-  return readFile(path.join(SQL_DIR, archivo), "utf8");
+  const sql = CONSULTAS_SQL[archivo];
+  if (!sql) throw new Error(`No existe la consulta ${archivo}. Corre "npm run consultas".`);
+  return sql;
 }
 
 function contenidoBase(tipo, filas, plata) {
@@ -349,9 +351,14 @@ export function createHandler({ ejecutar = ejecutarConsulta, redactar = redactar
     console.log(JSON.stringify({ nivel: "info", evento: "acciones_inicio" }));
     try {
       const resultados = {};
-      for (const consulta of CONSULTAS) {
-        resultados[consulta.tipo] = await ejecutar(await leerConsulta(consulta.archivo));
-      }
+    // Las 5 consultas se lanzan AL MISMO TIEMPO (Promise.all) en vez de una por una:
+      // así tarda lo que la más lenta y no la suma de todas (API Gateway corta a los 30 s).
+      const listas = await Promise.all(
+        CONSULTAS.map(async (consulta) => ejecutar(await leerConsulta(consulta.archivo))),
+      );
+      CONSULTAS.forEach((consulta, indice) => {
+        resultados[consulta.tipo] = listas[indice];
+      });
       await completarValorClientesPerdidos(resultados.cliente_perdido || [], ejecutar);
 
       const body = await construirRespuesta({ resultados, fecha: fechaLocal(), redactar });
