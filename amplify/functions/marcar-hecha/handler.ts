@@ -27,12 +27,14 @@ export const handler: APIGatewayProxyHandlerV2 = async (evento) => {
     return responderError(400, "El cuerpo debe ser JSON");
   }
 
-  // 3. Guardar en DynamoDB
+  // 3. Guardar en DynamoDB. La clave lleva el DÍA ("2026-12-13#a1"): las acciones cambian cada día,
+  //    así el "a1" de mañana no aparece hecho por error. Se borra sola a los 2 días (TTL "expira").
   const fecha = new Date().toISOString();
+  const dia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
   try {
     await dynamo.send(new PutCommand({
       TableName: process.env.TABLA_HECHAS,
-      Item: { id, hecha: true, fecha, nota },
+      Item: { id: `${dia}#${id}`, hecha: true, fecha, nota, expira: Math.floor(Date.now() / 1000) + 2 * 24 * 60 * 60 },
     }));
   } catch (error) {
     registrar("error", "marcar_hecha_fallo", { id, mensaje: (error as Error).message });

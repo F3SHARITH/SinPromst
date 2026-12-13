@@ -91,7 +91,9 @@ export const handler = async (evento) => {
   // 3. Marcar las hechas (tabla pequeña: un Scan basta)
   try {
     const hechas = await dynamo.send(new ScanCommand({ TableName: process.env.TABLA_HECHAS }));
-    const idsHechos = new Set((hechas.Items ?? []).map((item) => item.id));
+    // Las marcas se guardan como "2026-12-13#a1": solo cuentan las de HOY
+    const prefijo = `${hoyEnColombia()}#`;
+    const idsHechos = new Set((hechas.Items ?? []).map((item) => String(item.id)).filter((id) => id.startsWith(prefijo)).map((id) => id.slice(prefijo.length)));
     for (const accion of cuerpo.acciones) {
       accion.hecha = idsHechos.has(accion.id);
     }

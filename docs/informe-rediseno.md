@@ -1,5 +1,6 @@
 # Informe del rediseño de VendeMás (12 y 13 de diciembre de 2026)
 
+> Después de este informe se hizo una revisión completa: ver `docs/revision-final.md` y `docs/informe-final.html`.
 > Todo quedó en la rama **`sharith`**, en commits locales. **No se subió nada a GitHub**:
 > Sharith revisa y sube (los comandos están al final).
 

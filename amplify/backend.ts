@@ -115,6 +115,7 @@ new athena.CfnWorkGroup(pilaDatos, "GrupoAthena", {
 const tablaHechas = new dynamodb.Table(pilaDatos, "TablaAccionesHechas", {
   partitionKey: { name: "id", type: dynamodb.AttributeType.STRING },
   billingMode: dynamodb.BillingMode.PAY_PER_REQUEST, // se paga solo por uso
+  timeToLiveAttribute: "expira", // cada marca se borra sola a los 2 días
   removalPolicy: RemovalPolicy.DESTROY,
 });
 
