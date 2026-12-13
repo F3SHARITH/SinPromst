@@ -23,7 +23,7 @@ const ORIENTACION_MENSAJE = {
   producto_se_agota: "El mensaje va dirigido al proveedor y debe pedir reposición del producto. Habla de unidades, no inventes pacas ni fechas de entrega.",
   producto_quieto: "El mensaje va dirigido a un cliente para ofrecerle el producto disponible. No inventes promociones ni rebajas.",
   cliente_perdido: "El mensaje va dirigido a un cliente frecuente que dejó de volver. Invítalo a regresar con amabilidad, sin inventar descuentos ni nombres.",
-  venta_cruzada: "El mensaje va dirigido a un cliente que compra pan. Invítalo a considerar queso campesino; no inventes precios ni combos.",
+  venta_cruzada: "El mensaje va dirigido a un cliente que compra con frecuencia el producto base. Invítalo a probar el producto sugerido (usa los nombres recibidos); no inventes precios ni combos.",
   mejores_clientes: "El mensaje invita a los mejores clientes a conocer el producto nuevo. No inventes regalos ni descuentos.",
 };
 
@@ -80,12 +80,16 @@ function contenidoBase(tipo, filas, plata) {
         mensaje: "¡Hola! Hace rato no te vemos por la tienda. Tenemos tus productos de siempre; ¿te guardamos algo?",
       };
       }
-    case "venta_cruzada":
+    case "venta_cruzada": {
+      // Los productos los encuentra la consulta 04 (no están escritos a mano)
+      const base = fila.producto_base || "su producto de siempre";
+      const sugerido = fila.producto_sugerido || "un producto que combina";
       return {
-        titulo: `${filas.length} clientes compran pan sin queso`,
-        detalle: `Estos ${filas.length} clientes compran pan, pero nunca queso campesino. Si cada uno agrega una unidad, la venta estimada es de ${pesos(plata)}.`,
-        mensaje: "¡Hola! Hoy tenemos pan tajado y queso campesino. ¿Te gustaría agregar queso a tu pedido?",
+        titulo: `${filas.length} clientes llevan ${base} sin ${sugerido}`,
+        detalle: `Estos ${filas.length} clientes compran ${base} seguido, pero nunca han llevado ${sugerido}. Si cada uno agrega una unidad, la venta estimada es de ${pesos(plata)}.`,
+        mensaje: `¡Hola! Ya tenemos tu ${base} y también ${sugerido}. ¿Te gustaría agregarlo a tu pedido?`,
       };
+    }
     case "mejores_clientes":
       return {
         titulo: `Invita a tus mejores clientes a probar ${fila.producto_nuevo || "el producto nuevo"}`,
@@ -111,7 +115,7 @@ function contextoParaIA(tipo, filas, plata) {
     };
   }
   if (tipo === "venta_cruzada") {
-    return { cantidad_clientes: filas.length, plata_en_juego: plata };
+    return { cantidad_clientes: filas.length, producto_base: fila.producto_base, producto_sugerido: fila.producto_sugerido, plata_en_juego: plata };
   }
   if (tipo === "mejores_clientes") {
     return { cantidad_clientes: filas.length, producto_nuevo: fila.producto_nuevo, precio_producto_nuevo: num(fila.precio_producto_nuevo), plata_en_juego: plata };
@@ -147,11 +151,17 @@ function limitarTitulo(texto) {
   return caracteres.length <= 60 ? caracteres.join("") : `${caracteres.slice(0, 59).join("").trimEnd()}…`;
 }
 
+// ¿El texto nombra el producto? (todas sus palabras, sin tildes ni mayúsculas)
+function contieneProducto(normalizado, producto) {
+  const palabras = normalizarTexto(producto || "").split(" ").filter(Boolean);
+  return palabras.length > 0 && palabras.every((palabra) => normalizado.includes(palabra));
+}
+
 function tituloRespaldado(tipo, titulo, filas) {
   const normalizado = normalizarTexto(titulo);
   if (/\b(top|stock|ranking|combo|feedback|producto_id)\b/i.test(normalizado)) return false;
   if (tipo === "cliente_perdido") return normalizado.includes(String(filas.length)) && normalizado.includes("clientes") && !/desinteres/.test(normalizado);
-  if (tipo === "venta_cruzada") return normalizado.includes(String(filas.length)) && normalizado.includes("queso");
+  if (tipo === "venta_cruzada") return normalizado.includes(String(filas.length)) && contieneProducto(normalizado, filas[0]?.producto_sugerido);
   if (tipo === "mejores_clientes") {
     return normalizado.includes("mejores")
       && normalizarTexto(filas[0]?.producto_nuevo || "").split(" ").filter(Boolean).every((palabra) => normalizado.includes(palabra));
@@ -200,8 +210,11 @@ function detalleRespaldado(tipo, detalle, filas, plata) {
       cifrasEsperadas.add(String(valor).replace(/\D/g, ""));
     }
   };
-  for (const coincidencia of (filas[0]?.nombre || filas[0]?.producto_nuevo || "").matchAll(/\d+(?:[.,]\d+)?/g)) {
-    permitirCifra(coincidencia[0]);
+  // Los números que hacen parte de un nombre (por ejemplo "Gaseosa 1.5 L") sí se permiten
+  for (const nombre of [filas[0]?.nombre, filas[0]?.producto_nuevo, filas[0]?.producto_base, filas[0]?.producto_sugerido]) {
+    for (const coincidencia of String(nombre || "").matchAll(/\d+(?:[.,]\d+)?/g)) {
+      permitirCifra(coincidencia[0]);
+    }
   }
   if (tipo === "producto_se_agota") {
     for (const campo of ["unidades_promedio_dia_pico", "unidades_promedio_otros_dias", "multiplicador_demanda", "inventario_actual", "unidades_faltantes_estimadas"]) permitirCifra(filas[0]?.[campo]);
@@ -235,8 +248,8 @@ function detalleRespaldado(tipo, detalle, filas, plata) {
     return !/\bcada\b|\bfrecuencia\b|\bpromedio de compra\b|\binteresad|segun la cifra/.test(normalizado)
       && cifras.includes(String(filas.length))
       && cifras.includes(String(Math.round(plata)))
-      && normalizado.includes("queso")
-      && normalizado.includes("pan");
+      && contieneProducto(normalizado, filas[0]?.producto_base)
+      && contieneProducto(normalizado, filas[0]?.producto_sugerido);
   }
   if (tipo === "mejores_clientes") {
     const cifras = (normalizado.match(/\d/g) || []).join("");
@@ -290,7 +303,7 @@ function resumirFilas(consulta, filas) {
 async function completarValorClientesPerdidos(filas, ejecutar) {
   if (!filas.length) return;
   const ids = [...new Set(filas.map((fila) => fila.cliente_id))]
-    .filter((id) => /^C\d{3}$/.test(id || ""));
+    .filter((id) => /^[A-Za-z0-9_-]{1,20}$/.test(id || "")); // ids de cualquier negocio (letras, números, - y _)
   if (!ids.length) return;
 
   // La consulta H1 identifica a los clientes; esta agregación estima una
@@ -345,7 +358,9 @@ export async function construirRespuesta({ resultados, fecha, negocio = NEGOCIO,
   };
 }
 
-export function createHandler({ ejecutar = ejecutarConsulta, redactar = redactarTarjeta } = {}) {
+// ejecutar: la función que corre el SQL. La envoltura de Amplify le pasa una que SOLO ve un negocio.
+// negocio:  el nombre del negocio que aparece en la respuesta.
+export function createHandler({ ejecutar = ejecutarConsulta, redactar = redactarTarjeta, negocio = NEGOCIO } = {}) {
   return async function handler() {
     const inicio = Date.now();
     console.log(JSON.stringify({ nivel: "info", evento: "acciones_inicio" }));
@@ -361,7 +376,7 @@ export function createHandler({ ejecutar = ejecutarConsulta, redactar = redactar
       });
       await completarValorClientesPerdidos(resultados.cliente_perdido || [], ejecutar);
 
-      const body = await construirRespuesta({ resultados, fecha: fechaLocal(), redactar });
+      const body = await construirRespuesta({ resultados, fecha: fechaLocal(), negocio, redactar });
       console.log(JSON.stringify({ nivel: "info", evento: "acciones_generadas", cantidad: body.acciones.length, ms: Date.now() - inicio }));
       return { statusCode: 200, headers: CORS_HEADERS, body: JSON.stringify(body) };
     } catch (error) {

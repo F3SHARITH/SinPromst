@@ -1,12 +1,10 @@
 -- Clientes con al menos tres dias distintos de compra que llevan mas del
 -- doble de su intervalo promedio entre visitas sin volver.
-WITH hoy AS (
-    SELECT MAX(CAST(fecha AS DATE)) AS fecha_hoy
-    FROM ventas
-),
-visitas AS (
+-- "hoy" lo agrega athena-negocio.mjs: la fecha real (o la ultima venta, en la demo).
+WITH visitas AS (
     SELECT DISTINCT cliente_id, CAST(fecha AS DATE) AS fecha_visita
     FROM ventas
+    WHERE cliente_id <> ''   -- las ventas a "cliente ocasional" no tienen cliente
 ),
 intervalos AS (
     SELECT
@@ -29,6 +27,7 @@ frecuencia AS (
 SELECT
     c.cliente_id,
     c.nombre,
+    c.telefono,
     f.ultima_visita,
     CAST(ROUND(f.dias_promedio_entre_visitas) AS INTEGER) AS dias_promedio_entre_visitas,
     date_diff('day', f.ultima_visita, h.fecha_hoy) AS dias_sin_volver,

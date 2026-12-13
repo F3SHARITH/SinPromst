@@ -30,6 +30,12 @@ async function llamarCognito(operacion, cuerpo) {
     // Mensajes claros en español para los errores más comunes
     if (datos.__type?.includes('NotAuthorizedException')) throw new Error('Correo o contraseña incorrectos.')
     if (datos.__type?.includes('UserNotFoundException')) throw new Error('Correo o contraseña incorrectos.')
+    if (datos.__type?.includes('InvalidPasswordException')) {
+      throw new Error('La contraseña debe tener mínimo 8 caracteres, con mayúscula, minúscula, número y símbolo.')
+    }
+    if (datos.__type?.includes('CodeMismatchException') || datos.__type?.includes('ExpiredCodeException')) {
+      throw new Error('El paso de seguridad venció. Vuelve a entrar con tu clave temporal.')
+    }
     throw new Error('No pudimos iniciar sesión. Intenta de nuevo.')
   }
   return datos
@@ -50,8 +56,25 @@ export async function entrarConClave(correo, clave) {
     ClientId: CLIENTE,
     AuthParameters: { USERNAME: correo.trim(), PASSWORD: clave },
   })
+  // Primer ingreso con la clave temporal: Cognito pide crear una contraseña propia
+  if (datos.ChallengeName === 'NEW_PASSWORD_REQUIRED') {
+    return { reto: 'NUEVA_CLAVE', correo: correo.trim(), session: datos.Session }
+  }
   const tokens = datos.AuthenticationResult
   if (!tokens) throw new Error('Tu cuenta necesita un paso extra. Pídele ayuda al administrador.')
+  return abrirSesion({ id_token: tokens.IdToken, refresh_token: tokens.RefreshToken })
+}
+
+// Segundo paso del primer ingreso: la persona escribe SU contraseña (la temporal deja de servir)
+export async function crearClaveNueva(correo, session, nuevaClave) {
+  const datos = await llamarCognito('RespondToAuthChallenge', {
+    ChallengeName: 'NEW_PASSWORD_REQUIRED',
+    ClientId: CLIENTE,
+    Session: session,
+    ChallengeResponses: { USERNAME: correo, NEW_PASSWORD: nuevaClave },
+  })
+  const tokens = datos.AuthenticationResult
+  if (!tokens) throw new Error('No pudimos guardar tu contraseña. Vuelve a entrar con la clave temporal.')
   return abrirSesion({ id_token: tokens.IdToken, refresh_token: tokens.RefreshToken })
 }
 

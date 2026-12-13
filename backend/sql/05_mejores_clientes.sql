@@ -1,10 +1,7 @@
 -- Los 10 clientes que mas han gastado y aun no han comprado un producto
 -- nuevo (primera venta dentro de los ultimos 7 dias de datos).
-WITH hoy AS (
-    SELECT MAX(CAST(fecha AS DATE)) AS fecha_hoy
-    FROM ventas
-),
-primera_venta AS (
+-- "hoy" lo agrega athena-negocio.mjs: la fecha real (o la ultima venta, en la demo).
+WITH primera_venta AS (
     SELECT v.producto_id, MIN(CAST(v.fecha AS DATE)) AS fecha_primera_venta
     FROM ventas v
     GROUP BY v.producto_id
@@ -18,6 +15,7 @@ productos_nuevos AS (
 gasto_clientes AS (
     SELECT cliente_id, SUM(CAST(total AS BIGINT)) AS total_gastado
     FROM ventas
+    WHERE cliente_id <> ''   -- las ventas a "cliente ocasional" no tienen cliente
     GROUP BY cliente_id
 ),
 top_10 AS (
@@ -29,6 +27,7 @@ top_10 AS (
 SELECT
     c.cliente_id,
     c.nombre,
+    c.telefono,
     t.total_gastado,
     pn.producto_id,
     p.nombre AS producto_nuevo,

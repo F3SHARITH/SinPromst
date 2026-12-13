@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------
 // Uso (desde la raíz del proyecto):   npm run limpiar-demo
 // Qué borra:
-//   1. Todas las marcas de "acción hecha" (DynamoDB)
+//   1. Las marcas de "acción hecha" DE LA DEMO (claves "demo#..."). Las de los negocios reales no se tocan.
 //   2. Las solicitudes de prueba (las que usan un correo @vendemas.example)
 // Qué NO toca: las ventas, la caché, los datos del negocio ni el historial
 // del asistente (ese se borra solo a los 7 días).
@@ -25,11 +25,15 @@ async function buscarTabla(parte) {
 
 // 1. Marcas de "hecha"
 const tablaHechas = await buscarTabla("TablaAccionesHechas");
-const hechas = await dynamo.send(new ScanCommand({ TableName: tablaHechas }));
+const hechas = await dynamo.send(new ScanCommand({
+  TableName: tablaHechas,
+  FilterExpression: "begins_with(id, :demo)",
+  ExpressionAttributeValues: { ":demo": "demo#" },
+}));
 for (const item of hechas.Items ?? []) {
   await dynamo.send(new DeleteCommand({ TableName: tablaHechas, Key: { id: item.id } }));
 }
-console.log(`Acciones hechas borradas: ${hechas.Items?.length ?? 0}`);
+console.log(`Acciones hechas de la demo borradas: ${hechas.Items?.length ?? 0}`);
 
 // 2. Solicitudes de prueba
 const tablaSolicitudes = await buscarTabla("TablaSolicitudes");

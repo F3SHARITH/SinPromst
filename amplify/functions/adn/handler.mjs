@@ -5,27 +5,30 @@
 //   h1. ¿Vende más quien responde rápido?   (minutos_primera_respuesta vs compro)
 //   h2. ¿Por qué se pierden las ventas?      (objecion de los chats sin compra)
 //   h3. ¿Ayuda mandar foto del producto?     (envio_foto vs compro)
-// El resultado se guarda 1 día en la caché (DynamoDB). Si Athena falla,
-// se devuelve el último ADN guardado en docs/ejemplos/adn.json (marcado
-// con "desde_respaldo": true) para que la pantalla nunca se rompa.
+// Cada negocio ve SOLO sus chats (tabla chats_n, partición "negocio").
+// El resultado se guarda 1 día en la caché (DynamoDB) con la clave "<negocio>#adn#<fecha>".
+// Un negocio sin chats recibe "sin_datos": true (nunca datos inventados).
+// Solo en la DEMO, si Athena falla, se devuelve el último ADN conocido de
+// docs/ejemplos/adn.json (marcado con "desde_respaldo": true).
 // La respuesta sigue la sección 3 de docs/contrato.md.
 // =====================================================================
 
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
-import { ejecutarConsulta } from "../../../backend/funciones/acciones-de-hoy/athena.mjs";
+import { ejecutarDelNegocio, hoyEnColombia } from "../compartido/athena-negocio.mjs";
+import { negocioDelUsuario, negociosActivos } from "../compartido/negocio";
 import respaldo from "../../../docs/ejemplos/adn.json";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const json = (codigo, cuerpo) => ({ statusCode: codigo, headers: { "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify(cuerpo) });
-const hoy = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
 const porcentaje = (parte, total) => (total ? Math.round((parte / total) * 100) : 0);
 
 const NOMBRE_OBJECION = {
   domicilio: "Domicilio", precio: "Precio", tiempo_de_respuesta: "Tardamos", no_hay_producto: "No había", otra: "Otra",
 };
 
-async function calcularAdn() {
+async function calcularAdn(negocioId) {
+  const ejecutarConsulta = ejecutarDelNegocio(negocioId); // solo los chats de ESTE negocio
   // 1. Las tres consultas al mismo tiempo
   const [velocidad, objeciones, fotos] = await Promise.all([
     ejecutarConsulta(`
@@ -45,6 +48,17 @@ async function calcularAdn() {
   const tasas = [1, 2, 3].map((n) => porcentaje(Number(grupo(n).ventas), Number(grupo(n).chats)));
   const veces = tasas[2] ? Math.round((tasas[0] / tasas[2]) * 10) / 10 : 0;
   const totalChats = velocidad.reduce((suma, f) => suma + Number(f.chats), 0);
+
+  // Sin chats no hay ADN: se dice con honestidad, sin inventar
+  if (!totalChats) {
+    return {
+      chats_analizados: 0,
+      sin_datos: true,
+      calculado_en_vivo: true,
+      resumen: "Aún no hay chats de WhatsApp de tu negocio para analizar.",
+      hallazgos: [],
+    };
+  }
 
   // 3. h2: por qué se perdieron las ventas
   const perdidas = objeciones.reduce((suma, f) => suma + Number(f.chats), 0);
@@ -94,25 +108,43 @@ async function calcularAdn() {
   };
 }
 
+// Calcula (o lee de la caché) el ADN de un negocio
+async function adnDelNegocio(negocioId, forzar) {
+  const clave = `${negocioId}#adn#${hoyEnColombia()}`;
+  if (!forzar) {
+    const guardado = await dynamo.send(new GetCommand({ TableName: process.env.TABLA_CACHE, Key: { clave } }));
+    if (guardado.Item?.datos) return guardado.Item.datos;
+  }
+  const datos = await calcularAdn(negocioId);
+  await dynamo.send(new PutCommand({
+    TableName: process.env.TABLA_CACHE,
+    Item: { clave, datos, expira: Math.floor(Date.now() / 1000) + 2 * 24 * 60 * 60 },
+  }));
+  console.log(JSON.stringify({ nivel: "info", evento: "adn_calculado", negocio: negocioId, chats: datos.chats_analizados }));
+  return datos;
+}
+
 export const handler = async (evento = {}) => {
-  const clave = `adn#${hoy()}`;
-  try {
-    // 1. ¿Ya está calculado hoy? (precalentar = true lo fuerza desde EventBridge)
-    if (!evento.precalentar) {
-      const guardado = await dynamo.send(new GetCommand({ TableName: process.env.TABLA_CACHE, Key: { clave } }));
-      if (guardado.Item?.datos) return json(200, guardado.Item.datos);
+  // 0. EventBridge (cada madrugada): deja listo el ADN de cada negocio activo
+  if (evento.precalentar) {
+    for (const negocioId of await negociosActivos()) {
+      await adnDelNegocio(negocioId, true)
+        .catch((error) => console.error(JSON.stringify({ nivel: "error", evento: "precalentar_fallo", negocio: negocioId, mensaje: error.message })));
     }
-    // 2. Calcular con Athena y guardar 2 días (TTL)
-    const datos = await calcularAdn();
-    await dynamo.send(new PutCommand({
-      TableName: process.env.TABLA_CACHE,
-      Item: { clave, datos, expira: Math.floor(Date.now() / 1000) + 2 * 24 * 60 * 60 },
-    }));
-    console.log(JSON.stringify({ nivel: "info", evento: "adn_calculado", chats: datos.chats_analizados }));
-    return json(200, datos);
+    return { ok: true };
+  }
+
+  // 1. ¿De qué negocio es quien pregunta?
+  const miembro = await negocioDelUsuario(evento);
+  if (!miembro) return json(403, { error: "Tu usuario no pertenece a ningún negocio" });
+
+  try {
+    // 2. El ADN de SU negocio (de la caché del día o calculado en vivo con Athena)
+    return json(200, await adnDelNegocio(miembro.negocioId, false));
   } catch (error) {
-    // 3. Si algo falla, el último ADN conocido (la pantalla no se rompe)
-    console.error(JSON.stringify({ nivel: "error", evento: "adn_fallo", mensaje: error.message }));
-    return json(200, { ...respaldo, desde_respaldo: true });
+    console.error(JSON.stringify({ nivel: "error", evento: "adn_fallo", negocio: miembro.negocioId, mensaje: error.message }));
+    // 3. Solo la demo tiene un respaldo; un negocio real recibe un error claro (nunca datos ajenos)
+    if (miembro.esDemo) return json(200, { ...respaldo, desde_respaldo: true });
+    return json(502, { error: "No pudimos calcular el ADN de tus ventas. Intenta de nuevo." });
   }
 };

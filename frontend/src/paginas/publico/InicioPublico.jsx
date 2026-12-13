@@ -275,7 +275,11 @@ export default function InicioPublico() {
       <footer className="publico__pie">
         <div className="wrap publico__pie-interior">
           <span>VendeMás · Equipo SinPromst · Hackathon AWS desde Cero 2026</span>
-          <a href="https://github.com/F3SHARITH/SinPromst">Repositorio</a>
+          <span style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            <Link to="/terminos">Términos</Link>
+            <Link to="/privacidad">Política de datos</Link>
+            <a href="https://github.com/F3SHARITH/SinPromst">Repositorio</a>
+          </span>
         </div>
       </footer>
     </div>

@@ -5,12 +5,14 @@
 // Son los MISMOS datos que usa el asistente de WhatsApp (GET/PUT /negocio):
 // si cambias el horario aquí, el asistente responde con el horario nuevo.
 // El tono y las preguntas frecuentes se ajustan en Asistente.
+// Abajo, la "zona de peligro": Borrar mis datos (derecho de supresión, Ley 1581),
+// con doble confirmación: hay que escribir el nombre exacto del negocio.
 // =====================================================================
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { IconDeviceFloppy } from '@tabler/icons-react'
-import { guardarNegocio, obtenerNegocio } from '../api'
+import { IconDeviceFloppy, IconTrash } from '@tabler/icons-react'
+import { borrarMisDatos, guardarNegocio, obtenerNegocio } from '../api'
 import { useAviso } from '../diseno/Avisos'
 
 export default function MiNegocio() {
@@ -19,6 +21,8 @@ export default function MiNegocio() {
   const [errores, setErrores] = useState({})
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
+  const [confirmacion, setConfirmacion] = useState('')
+  const [borrando, setBorrando] = useState(false)
 
   useEffect(() => {
     obtenerNegocio().then(setDatos).catch((e) => setError(e.message))
@@ -45,6 +49,22 @@ export default function MiNegocio() {
     }
   }
 
+  async function borrar(evento) {
+    evento.preventDefault()
+    if (!window.confirm('Esto borra para siempre tus productos, clientes, ventas y la configuración del negocio. ¿Seguro?')) return
+    setBorrando(true)
+    try {
+      const respuesta = await borrarMisDatos(confirmacion)
+      avisar(`Listo: se borraron ${respuesta.archivos} archivos y ${respuesta.registros} registros de tu negocio.`)
+      setConfirmacion('')
+      obtenerNegocio().then(setDatos).catch(() => {})
+    } catch (e) {
+      avisar(e.message)
+    } finally {
+      setBorrando(false)
+    }
+  }
+
   const campo = (nombre, etiqueta, entrada) => (
     <div className="campo">
       <label htmlFor={`neg-${nombre}`}>{etiqueta}</label>
@@ -62,7 +82,8 @@ export default function MiNegocio() {
 
       {datos && (
         <form className="tarjeta negocio-formulario entrada" onSubmit={guardar} noValidate>
-          {datos.es_ejemplo && <p className="aviso aviso--info">Son datos de ejemplo. Cámbialos por los de tu negocio y guarda.</p>}
+          {datos.es_ejemplo && <p className="aviso aviso--info">Son datos de ejemplo de la tienda de demo.</p>}
+          {!datos.configurado && <p className="aviso aviso--info">Completa estos datos: mientras no los guardes, el asistente no responde solo (pasa todo a una persona).</p>}
           <div className="negocio-fila">
             {campo('nombre', 'Nombre del negocio', <input id="neg-nombre" value={datos.nombre} onChange={cambiar('nombre')} />)}
             {campo('tipo', 'Tipo', (
@@ -79,11 +100,30 @@ export default function MiNegocio() {
           {campo('domicilio', 'Domicilio', <textarea id="neg-domicilio" rows="2" value={datos.domicilio} onChange={cambiar('domicilio')} />)}
           {campo('pagos', 'Formas de pago', <input id="neg-pagos" value={datos.pagos} onChange={cambiar('pagos')} />)}
           {Number(datos.sedes) > 1 && (
-            <p className="aviso aviso--info">Con varias sedes, las acciones y los reportes se podrán ver por sede. En esta demo los datos son de una sola sede.</p>
+            <p className="aviso aviso--info">Por ahora las acciones y los reportes suman todas las sedes. Verlos por sede es el siguiente paso.</p>
           )}
           <p className="campo__ayuda">El tono y las preguntas frecuentes se ajustan en <Link to="/app/asistente">Asistente → Respuestas automáticas</Link>.</p>
           <button className="boton boton--principal" type="submit" disabled={guardando}>
             <IconDeviceFloppy size={18} stroke={1.75} aria-hidden="true" /> {guardando ? 'Guardando…' : 'Guardar'}
+          </button>
+        </form>
+      )}
+
+      {/* Zona de peligro: Borrar mis datos (no aplica a la demo) */}
+      {datos && !datos.es_demo && (
+        <form className="tarjeta zona-peligro" onSubmit={borrar}>
+          <h2>Borrar mis datos</h2>
+          <p className="campo__ayuda" style={{ margin: '0 0 12px' }}>
+            Borra para siempre los productos, clientes, ventas y la configuración de tu negocio (tu derecho de supresión).
+            Tu cuenta y tu equipo siguen activos, y puedes volver a cargar datos cuando quieras.
+          </p>
+          <div className="campo">
+            <label htmlFor="confirmar-borrado">Para confirmar, escribe el nombre del negocio: <strong>{datos.nombre}</strong></label>
+            <input id="confirmar-borrado" value={confirmacion} onChange={(e) => setConfirmacion(e.target.value)} autoComplete="off" />
+          </div>
+          <button className="boton boton--peligro" type="submit"
+            disabled={borrando || confirmacion.trim().toLowerCase() !== String(datos.nombre).toLowerCase()}>
+            <IconTrash size={18} stroke={1.75} aria-hidden="true" /> {borrando ? 'Borrando…' : 'Borrar todos mis datos'}
           </button>
         </form>
       )}

@@ -1,22 +1,25 @@
 // =====================================================================
 // negocio.mjs · Los datos del negocio que usa el asistente
 // ---------------------------------------------------------------------
-//   - leerNegocio():   horario, domicilio, pagos, tono y preguntas frecuentes
-//                      (de DynamoDB; si nunca se guardaron, unos de ejemplo)
-//   - guardarNegocio(): valida y guarda (solo administrador)
-//   - leerProductos(): nombre, precio y si hay, desde Athena (tabla productos).
-//                      Se guardan 5 minutos en memoria para no consultar Athena
-//                      en cada mensaje (más rápido y más barato).
+// Cada negocio tiene los suyos (clave "<negocio>#negocio" en TablaConfig).
+//   - leerNegocio(id):     horario, domicilio, pagos, tono y preguntas frecuentes.
+//                          La DEMO usa unos de ejemplo; un negocio real que aún no
+//                          los guarda recibe campos vacíos y "configurado": false
+//                          (el asistente no inventa: pasa a una persona).
+//   - guardarNegocio(id):  valida y guarda (solo administrador)
+//   - leerProductos(id):   nombre, precio y si hay, desde Athena (solo ese negocio).
+//                          Se guardan 5 minutos en memoria (más rápido y más barato).
 // =====================================================================
 
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
-import { ejecutarConsulta } from "../../../backend/funciones/acciones-de-hoy/athena.mjs";
+import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { ejecutarDelNegocio } from "../compartido/athena-negocio.mjs";
+import { nombreDelNegocio } from "../compartido/negocio";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-const CLAVE = "negocio";
+const clave = (negocioId) => `${negocioId}#negocio`;
 
-// Configuración de ejemplo: se muestra marcada como "de ejemplo" hasta que el administrador la guarde
+// Configuración de ejemplo: SOLO para el negocio de demo
 export const NEGOCIO_EJEMPLO = {
   nombre: "Tienda Doña Carmen",
   tipo: "tienda",
@@ -31,11 +34,19 @@ export const NEGOCIO_EJEMPLO = {
   ],
 };
 
-export async function leerNegocio() {
-  const guardado = await dynamo.send(new GetCommand({ TableName: process.env.TABLA_CONFIG, Key: { clave: CLAVE } }));
-  if (!guardado.Item) return { ...NEGOCIO_EJEMPLO, es_ejemplo: true };
-  const { clave, ...datos } = guardado.Item;
-  return { ...NEGOCIO_EJEMPLO, ...datos, es_ejemplo: false };
+// Un negocio real recién creado: todo vacío (nada inventado)
+const NEGOCIO_VACIO = {
+  tipo: "tienda", sedes: 1, horario: "", domicilio: "", pagos: "", tono: "cercano", bienvenida: "", preguntas_frecuentes: [],
+};
+
+export async function leerNegocio(negocioId) {
+  const guardado = await dynamo.send(new GetCommand({ TableName: process.env.TABLA_CONFIG, Key: { clave: clave(negocioId) } }));
+  if (guardado.Item) {
+    const { clave: _clave, ...datos } = guardado.Item;
+    return { ...NEGOCIO_VACIO, ...datos, es_ejemplo: false, configurado: true };
+  }
+  if (negocioId === "demo") return { ...NEGOCIO_EJEMPLO, es_ejemplo: true, configurado: true };
+  return { ...NEGOCIO_VACIO, nombre: await nombreDelNegocio(negocioId), es_ejemplo: false, configurado: false };
 }
 
 // Valida lo que manda el formulario. Devuelve { negocio, errores }.
@@ -65,29 +76,37 @@ export function validarNegocio(datos) {
   return { negocio, errores };
 }
 
-export async function guardarNegocio(negocio) {
+export async function guardarNegocio(negocioId, negocio) {
   await dynamo.send(new PutCommand({
     TableName: process.env.TABLA_CONFIG,
-    Item: { clave: CLAVE, ...negocio, actualizadoEn: new Date().toISOString() },
+    Item: { clave: clave(negocioId), ...negocio, actualizadoEn: new Date().toISOString() },
   }));
+  // El nombre también se guarda en TablaNegocios (lo usan las acciones, el menú y el equipo VendeMás)
+  await dynamo.send(new UpdateCommand({
+    TableName: process.env.TABLA_NEGOCIOS,
+    Key: { negocio_id: negocioId },
+    UpdateExpression: "SET nombre = :nombre",
+    ConditionExpression: "attribute_exists(negocio_id)",
+    ExpressionAttributeValues: { ":nombre": negocio.nombre },
+  })).catch(() => {}); // si no existe la fila (no debería pasar), no es grave
 }
 
-// ---------- Productos (Athena) con memoria de 5 minutos ----------
-let productosEnMemoria = null;
-let leidosEn = 0;
+// ---------- Productos (Athena) con memoria de 5 minutos, por negocio ----------
+const memoria = new Map(); // negocioId -> { productos, leidosEn }
 const CINCO_MINUTOS = 5 * 60 * 1000;
 
-export async function leerProductos() {
-  if (productosEnMemoria && Date.now() - leidosEn < CINCO_MINUTOS) return productosEnMemoria;
+export async function leerProductos(negocioId) {
+  const guardado = memoria.get(negocioId);
+  if (guardado && Date.now() - guardado.leidosEn < CINCO_MINUTOS) return guardado.productos;
   // Solo nombre, precio y si hay: el costo y las cantidades exactas no se le dan a la IA
-  const filas = await ejecutarConsulta(
+  const filas = await ejecutarDelNegocio(negocioId)(
     "SELECT nombre, CAST(precio AS BIGINT) AS precio, CAST(inventario_actual AS INTEGER) > 0 AS disponible FROM productos ORDER BY nombre",
   );
-  productosEnMemoria = filas.map((fila) => ({
+  const productos = filas.map((fila) => ({
     nombre: fila.nombre,
     precio: Number(fila.precio),
     disponible: fila.disponible === "true",
   }));
-  leidosEn = Date.now();
-  return productosEnMemoria;
+  memoria.set(negocioId, { productos, leidosEn: Date.now() });
+  return productos;
 }

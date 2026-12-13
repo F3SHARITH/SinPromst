@@ -21,7 +21,7 @@ export const handler: APIGatewayProxyHandlerV2 = async () => {
     // 1. Leer la última caché que dejó GET /acciones
     const guardado = await dynamo.send(new GetCommand({
       TableName: process.env.TABLA_CACHE,
-      Key: { clave: "acciones#ultima" },
+      Key: { clave: "demo#acciones#ultima" }, // SOLO el negocio de demo: nunca datos de un negocio real
     }));
     const datos = guardado.Item?.datos;
     if (!datos) return responderError(404, "Todavía no hay acciones calculadas para la demo");

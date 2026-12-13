@@ -36,10 +36,17 @@ async function pedir(ruta, opciones = {}) {
     window.location.assign('/entrar?sesion=vencida')
     throw new Error('Tu sesión venció. Vuelve a entrar.')
   }
-  if (respuesta.status === 403) throw new Error(datos.error || 'Tu rol no tiene acceso a esta acción.')
-  if (!respuesta.ok) throw new Error(datos.error || 'Algo salió mal, intenta de nuevo.')
+  if (!respuesta.ok) {
+    const mensaje = respuesta.status === 403 ? 'Tu rol no tiene acceso a esta acción.' : 'Algo salió mal, intenta de nuevo.'
+    const error = new Error(datos.error || mensaje)
+    error.errores = datos.errores ?? {} // errores por campo (formularios)
+    error.estado = respuesta.status
+    throw error
+  }
   return datos
 }
+
+const enviarJson = (metodo, datos) => ({ method: metodo, body: JSON.stringify(datos ?? {}) })
 
 // recalcular = true (solo administrador): ignora la caché del día y vuelve a correr Athena + IA
 export async function obtenerAcciones(recalcular = false) {
@@ -138,13 +145,35 @@ export async function obtenerClientes() {
   return pedir('/clientes')
 }
 
-// modo: "validar" (solo revisa) o "confirmar" (guarda las filas válidas)
-export async function subirVentas(modo, filas) {
-  return pedir('/subir-ventas', { method: 'POST', body: JSON.stringify({ modo, filas }) })
+// Cargar datos. modo: "validar" (solo revisa) o "confirmar" (guarda las filas válidas)
+// tipo: "ventas" | "productos" | "clientes"
+export async function cargarDatos(modo, tipo, filas) {
+  return pedir('/subir-ventas', enviarJson('POST', { modo, tipo, filas }))
 }
 
-// ---------- Equipo ----------
+// ---------- Caja y productos ----------
+export const obtenerProductos = () => pedir('/productos')
+export const editarProducto = (id, datos) => pedir(`/productos/${encodeURIComponent(id)}`, enviarJson('PUT', datos))
+export const obtenerClientesCaja = () => pedir('/caja/clientes')
+export const crearClienteCaja = (datos) => pedir('/caja/clientes', enviarJson('POST', datos))
+// datos = { items: [{ producto_id, cantidad }], cliente_id, canal }
+export const registrarVenta = (datos) => pedir('/caja/venta', enviarJson('POST', datos))
+
+// ---------- Mi cuenta ----------
+export const obtenerYo = () => pedir('/yo')
+export const aceptarTerminos = (version) => pedir('/terminos/aceptar', enviarJson('POST', { version }))
+export const obtenerEstadoNegocio = () => pedir('/negocio/estado')
+export const borrarMisDatos = (confirmacion) => pedir('/negocio/datos', enviarJson('DELETE', { confirmacion }))
+
+// ---------- Equipo del negocio (administrador) ----------
 export async function obtenerEquipo() {
   if (!API) return { personas: [] }
   return pedir('/equipo')
 }
+export const invitarColaborador = (datos) => pedir('/equipo', enviarJson('POST', datos))
+export const retirarColaborador = (sub) => pedir(`/equipo/${encodeURIComponent(sub)}/retirar`, enviarJson('POST'))
+
+// ---------- Equipo VendeMás (rol plataforma) ----------
+export const aprobarSolicitud = (id) => pedir(`/solicitudes/${encodeURIComponent(id)}/aprobar`, enviarJson('POST'))
+export const rechazarSolicitud = (id) => pedir(`/solicitudes/${encodeURIComponent(id)}/rechazar`, enviarJson('POST'))
+export const obtenerNegociosPlataforma = () => pedir('/plataforma/negocios')

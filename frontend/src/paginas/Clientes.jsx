@@ -13,7 +13,8 @@ import { formatearPesos } from '../formato'
 import './clientes.css'
 
 const iniciales = (nombre) => nombre.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
-const enlaceWhatsapp = (mensaje) => `https://wa.me/?text=${encodeURIComponent(mensaje)}`
+// Con celular guardado, el chat se abre directo con ese cliente (+57); sin celular, WhatsApp pide elegir el contacto
+const enlaceWhatsapp = (mensaje, telefono) => `https://wa.me/${telefono ? `57${telefono}` : ''}?text=${encodeURIComponent(mensaje)}`
 
 export default function Clientes() {
   const [datos, setDatos] = useState(null)
@@ -46,6 +47,7 @@ export default function Clientes() {
         <section className="tarjeta vacio">
           <IconUsers size={32} stroke={1.5} aria-hidden="true" />
           <h2>{pestana === 'perdidos' ? 'Nadie ha dejado de venir' : 'Aún no hay datos suficientes'}</h2>
+          <p>Esta lista se arma con las ventas que tienen cliente. En la Caja, elige el cliente antes de registrar la venta.</p>
         </section>
       )}
 
@@ -66,7 +68,7 @@ export default function Clientes() {
                     : `Te ha comprado ${formatearPesos(cliente.total_gastado)} · aún no prueba ${cliente.productos_nuevos.join(', ')}`}
                 </span>
               </div>
-              <a className="boton" href={enlaceWhatsapp(mensaje)} target="_blank" rel="noreferrer">
+              <a className="boton" href={enlaceWhatsapp(mensaje, cliente.telefono)} target="_blank" rel="noreferrer">
                 <IconBrandWhatsapp size={18} stroke={1.75} aria-hidden="true" /> Escribir
               </a>
             </li>

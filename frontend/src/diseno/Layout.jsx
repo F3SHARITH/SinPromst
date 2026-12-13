@@ -1,6 +1,9 @@
 // =====================================================================
 // Layout.jsx · El "marco" de la app: menú lateral, barra superior y
 // barra inferior en el celular. Cada pantalla se dibuja en <Outlet />.
+// Al abrir, pide GET /yo (negocio, rol y términos):
+//   - el nombre del negocio de la barra superior sale de ahí (nada escrito a mano)
+//   - si no ha aceptado los términos vigentes, muestra el modal y no deja seguir
 // =====================================================================
 
 import { Suspense, useEffect, useState } from 'react'
@@ -8,32 +11,37 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { IconDots, IconLogout, IconShieldCheck } from '@tabler/icons-react'
 import { useSesion } from '../sesion/SesionContexto'
 import { modulosPara } from './menu'
-import { obtenerNegocio } from '../api'
+import { obtenerYo } from '../api'
+import ModalTerminos from './ModalTerminos'
+
+const NOMBRE_ROL = { plataforma: 'Equipo VendeMás', administrador: 'Administrador', colaborador: 'Colaborador' }
+const TITULO_GRUPO = { administracion: 'Administración', plataforma: 'Equipo VendeMás' }
 
 function EtiquetaRol({ rol }) {
   return (
     <span className={`etiqueta-rol${rol === 'colaborador' ? ' etiqueta-rol--colaborador' : ''}`}>
       <IconShieldCheck size={14} stroke={1.75} aria-hidden="true" />
-      {rol === 'administrador' ? 'Administrador' : 'Colaborador'}
+      {NOMBRE_ROL[rol] ?? rol}
     </span>
   )
 }
 
 export default function Layout() {
-  const { usuario, esAdministrador, salir } = useSesion()
+  const { usuario, perfil, actualizarPerfil, salir } = useSesion()
   const navegar = useNavigate()
   const ubicacion = useLocation()
   const [masAbierto, setMasAbierto] = useState(false)
-  const [nombreNegocio, setNombreNegocio] = useState('')
-  const esDemo = usuario.correo.endsWith('@vendemas.example')
+  const [errorPerfil, setErrorPerfil] = useState('')
 
-  // El nombre del negocio sale de "Mi negocio" (no está escrito a mano)
+  // Quién soy (negocio, demo, términos): una vez por sesión
   useEffect(() => {
-    obtenerNegocio().then((n) => setNombreNegocio(n.nombre)).catch(() => {})
-  }, [])
-  const modulos = modulosPara(esAdministrador)
+    if (!perfil) obtenerYo().then(actualizarPerfil).catch((e) => setErrorPerfil(e.message))
+  }, [perfil, actualizarPerfil])
+
+  const modulos = modulosPara(usuario.rol)
   const enBarra = modulos.filter((modulo) => modulo.enBarra)
   const enMas = modulos.filter((modulo) => !modulo.enBarra)
+  const sinNegocio = perfil && usuario.rol !== 'plataforma' && !perfil.negocio_id
 
   function cerrarSesion() {
     salir()
@@ -44,12 +52,12 @@ export default function Layout() {
     <div className="app">
       <a className="saltar-contenido" href="#contenido">Saltar al contenido</a>
 
-      {/* 1. Menú lateral (computador) */}
+      {/* 1. Menú lateral (computador), con un título cuando cambia el grupo */}
       <aside className="menu-lateral" aria-label="Menú principal">
         <NavLink className="marca" to="/app">Vende<span>Más</span></NavLink>
-        {modulos.map(({ ruta, etiqueta, icono: Icono, exacta, soloAdmin }, indice) => (
+        {modulos.map(({ ruta, etiqueta, icono: Icono, exacta, grupo }, indice) => (
           <div key={ruta}>
-            {soloAdmin && !modulos[indice - 1]?.soloAdmin && <p className="menu-separador">Administración</p>}
+            {TITULO_GRUPO[grupo] && modulos[indice - 1]?.grupo !== grupo && <p className="menu-separador">{TITULO_GRUPO[grupo]}</p>}
             <NavLink className="menu-enlace" to={ruta} end={exacta} viewTransition>
               <Icono size={20} stroke={1.75} aria-hidden="true" />
               {etiqueta}
@@ -68,19 +76,27 @@ export default function Layout() {
         {/* 2. Barra superior */}
         <header className="barra-superior">
           <p className="barra-superior__saludo">
-            Hola, <strong>{usuario.correo.split('@')[0]}</strong>{nombreNegocio ? ` · ${nombreNegocio}` : ''}
+            Hola, <strong>{usuario.correo.split('@')[0]}</strong>{perfil?.negocio_nombre ? ` · ${perfil.negocio_nombre}` : ''}
           </p>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {esDemo && <span className="etiqueta-demo" title="Cuenta de prueba: tus cambios no se guardan para los demás visitantes">Modo demo</span>}
+            {perfil?.es_demo && <span className="etiqueta-demo" title="Cuenta de prueba: tus cambios no se guardan para los demás visitantes">Modo demo</span>}
             <EtiquetaRol rol={usuario.rol} />
           </div>
         </header>
 
         {/* 3. La pantalla actual (la "key" hace que la animación de entrada se repita al cambiar de ruta) */}
         <main id="contenido" className="pagina entrada" key={ubicacion.pathname}>
-          <Suspense fallback={<div className="esqueleto" style={{ height: 160, borderRadius: 16 }} />}>
-            <Outlet />
-          </Suspense>
+          {errorPerfil && <p className="aviso aviso--error" role="alert">{errorPerfil}</p>}
+          {sinNegocio ? (
+            <section className="vacio">
+              <h2>Tu usuario no pertenece a ningún negocio</h2>
+              <p>Pídele al administrador de tu negocio que te invite desde la pantalla Equipo.</p>
+            </section>
+          ) : (
+            <Suspense fallback={<div className="esqueleto" style={{ height: 160, borderRadius: 16 }} />}>
+              <Outlet />
+            </Suspense>
+          )}
         </main>
       </div>
 
@@ -109,6 +125,9 @@ export default function Layout() {
           Más
         </button>
       </nav>
+
+      {/* 5. Términos: hasta aceptarlos no se puede usar la app */}
+      {perfil && !perfil.terminos.aceptada && <ModalTerminos />}
     </div>
   )
 }

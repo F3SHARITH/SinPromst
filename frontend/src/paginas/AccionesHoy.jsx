@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { Link } from 'react-router'
 import { IconLayoutGrid, IconRefresh, IconTable } from '@tabler/icons-react'
 import { marcarAccionHecha, obtenerAcciones } from '../api'
 import TarjetaAccion from '../components/TarjetaAccion'
@@ -160,6 +161,16 @@ export default function AccionesHoy() {
       )}
 
       {!datos && <EsqueletoAcciones />}
+
+      {/* Sin acciones: casi siempre es un negocio nuevo con pocas ventas todavía (nada se inventa) */}
+      {datos && !datos.acciones.length && (
+        <section className="tarjeta vacio entrada">
+          <h2>Aún no hay acciones para hoy</h2>
+          <p>Las acciones salen de los patrones de tus ventas: productos que se agotan, clientes que dejan de venir, productos quietos.
+            Con unas 2 semanas de ventas registradas empiezan a aparecer.</p>
+          <Link className="boton boton--principal" to="/app/caja">Registrar ventas en la Caja</Link>
+        </section>
+      )}
 
       {datos && vista === 'tarjetas' && (
         <div className="lista-acciones escalonado">

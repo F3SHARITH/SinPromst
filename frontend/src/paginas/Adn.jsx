@@ -32,8 +32,20 @@ export default function Adn() {
     <>
       <h1 className="pagina__titulo">El ADN de tus ventas</h1>
       <p className="pagina__bajada">
-        {datos ? <>{datos.resumen} Basado en <strong>{datos.chats_analizados}</strong> chats de WhatsApp.</> : 'Leyendo tus chats…'}
+        {datos && !datos.sin_datos && <>{datos.resumen} Basado en <strong>{datos.chats_analizados}</strong> chats de WhatsApp.</>}
+        {datos?.sin_datos && 'Aquí verás qué hace que tus chats terminen en venta: qué tan rápido respondes, por qué se pierden ventas y si ayuda mandar foto.'}
+        {!datos && 'Leyendo tus chats…'}
       </p>
+
+      {/* Negocio sin chats: se dice con honestidad (nunca datos de otro negocio) */}
+      {datos?.sin_datos && (
+        <section className="tarjeta vacio" style={{ marginBottom: 24 }}>
+          <IconMessageCircle size={36} stroke={1.5} aria-hidden="true" />
+          <h2>Aún no hay chats de tu negocio</h2>
+          <p>El ADN se calcula con los chats de WhatsApp que atiende el asistente cuando conectas tu número de WhatsApp Business.
+            Mientras tanto, pega un chat abajo en "Analiza un chat" y la IA te dice qué mejorar.</p>
+        </section>
+      )}
 
       {datos?.calculado_en_vivo && <p className="etiqueta-vivo">Calculado en vivo con Amazon Athena sobre tus chats</p>}
       {datos?.desde_respaldo && <p className="aviso aviso--info">Mostramos el último análisis guardado: Athena no respondió a tiempo.</p>}

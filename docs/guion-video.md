@@ -1,92 +1,93 @@
-# Guion del video · VendeMás (versión del rediseño)
+# Guion del video · VendeMás (versión "datos reales")
 
 > ⚠️ **Regla del hackathon:** máximo **5 minutos** o descalifican, y **un solo video por equipo**.
-> Meta: **4:30**, para tener margen. Puede ser solo voz. Mejor **voz real** que voz de IA.
+> Meta: **4:35**, para tener margen. Puede ser solo voz. Mejor **voz real** que voz de IA.
 
 **Reglas de este guion**
 - La **app funcionando** cuenta la historia; el código no se explica línea por línea (el jurado revisa el repositorio).
-- **Solo cifras que podemos demostrar**: todas salen de los datos de la demo o de las pruebas.
-- Cada escena tiene **una sola idea**. Si una escena se alarga, se recorta la siguiente, nunca el cierre.
-- Grabar en el **computador a 1440 px** (más el celular en la escena 4) y con la demo **limpia** (`npm run limpiar-demo`).
+- **Solo cifras que podemos demostrar.** La cifra de la tienda de demo cambia con los datos: léela de la pantalla el día que grabes.
+- La pregunta que el jurado se hará es *"¿esto sirve con datos reales?"*: la escena 2 la responde **primero**.
+- Grabar en el **computador a 1440 px** (más el celular en la escena 2) con la demo **limpia** (`npm run limpiar-demo`).
 
 ---
 
-## Estructura (4:30)
+## Estructura (4:35)
 
 | Tiempo | Escena | Qué se ve | Criterio que suma |
 |---|---|---|---|
-| 0:00 – 0:25 | 1. El problema | El inicio público: el título y la "película" del hero | Impacto |
-| 0:25 – 0:45 | 2. La respuesta en una frase | La cifra **$476.701 en juego hoy** subiendo | Impacto |
-| 0:45 – 1:40 | 3. Las acciones del día | Login "Probar como administrador" → Inicio → Acciones: copiar el mensaje y marcar hecha | Funcional + innovación |
-| 1:40 – 2:40 | 4. El asistente de WhatsApp | Simulador: pregunta de precio (responde solo) → reclamo (pasa a persona) → intento de engaño | Innovación |
-| 2:40 – 3:10 | 5. Los datos | ADN "en vivo con Athena" → Subir ventas con un Excel (Revisar: errores fila por fila) | Inteligencia de datos |
-| 3:10 – 3:40 | 6. Roles | Salir → "Probar como colaborador": no ve Administración | Funcional |
-| 3:40 – 4:15 | 7. Hecho sobre AWS | Diagrama + consola: CloudWatch (alarmas), EventBridge (5 a. m.), Cognito | **Uso de AWS (35 %)** |
-| 4:15 – 4:30 | 8. Cierre | El inicio, la URL y los 3 nombres | Impacto |
+| 0:00 – 0:20 | 1. El problema | El inicio público: el título y la "película" del hero | Impacto |
+| 0:20 – 1:15 | 2. Un negocio real, desde cero | "Mi Tienda" entra vacía (guía 0 de 5) → Cargar datos con Excel → **Caja en el celular** → el inventario baja | **Funcional + impacto** |
+| 1:15 – 1:55 | 3. Las acciones del día | La tienda de demo (3 meses de ventas): tiquete → Acciones: copiar el mensaje y marcar hecha | Innovación |
+| 1:55 – 2:40 | 4. El asistente de WhatsApp | Simulador: precio (responde solo) → reclamo (pasa a persona) → intento de engaño | Innovación |
+| 2:40 – 3:15 | 5. Roles | Colaborador (Caja, sin costos) · Administrador · Equipo VendeMás aprueba un negocio | Funcional |
+| 3:15 – 3:35 | 6. Los datos de cada uno | Términos al entrar, cada negocio ve solo lo suyo, "Borrar mis datos" | Impacto |
+| 3:35 – 4:20 | 7. Hecho sobre AWS | Diagrama + consola: Athena (tablas por negocio), CloudWatch, EventBridge, Cognito | **Uso de AWS (35 %)** |
+| 4:20 – 4:35 | 8. Cierre | El inicio, la URL y los nombres del equipo | Impacto |
 
 ---
 
 ## Texto para leer
 
-### 1. El problema (0:00 – 0:25)
-> "Doña Carmen tiene una tienda de barrio y vende en el local y por WhatsApp. Sus ventas tienen las
-> respuestas para vender más, pero están regadas entre la caja, el Excel y el celular, y nadie tiene
-> tiempo de mirarlas."
+### 1. El problema (0:00 – 0:20)
+> "Una tienda de barrio vende en el local y por WhatsApp. Sus ventas tienen las respuestas para vender más,
+> pero están regadas entre la caja, el Excel y el celular, y nadie tiene tiempo de mirarlas."
 
-### 2. La respuesta (0:25 – 0:45)
-> "VendeMás responde una sola pregunta: **¿qué hago hoy para vender más?** Esta mañana, en la tienda de
-> demo, hay **476 mil pesos en juego**, repartidos en cinco acciones que la inteligencia artificial encontró
-> en sus 6.374 ventas."
+### 2. Un negocio real, desde cero (0:20 – 1:15)
+*(Entrar como administrador de "Mi Tienda". Se ve el Inicio vacío con la guía "Primeros pasos · 0 de 5".)*
+> "Esto es un negocio real recién creado: no tiene nada. VendeMás no inventa datos; todo sale de lo que el negocio carga."
+*(Cargar datos → Productos → soltar `docs/ejemplos-reales/1-productos.csv` → Revisar → Guardar.)*
+> "Trae sus productos desde el Excel de la caja; revisamos cada fila antes de guardar."
+*(En el celular, como colaborador: Caja → tocar 2 productos → Registrar venta → sale el recibo.)*
+> "Y en el día a día, el empleado registra cada venta desde el celular. El precio lo pone el servidor y el inventario baja solo."
+*(Volver al computador: Productos → el arroz pasó de 40 a 38.)*
 
-### 3. Las acciones del día (0:45 – 1:40)
-*(Tocar "Probar como administrador". En el Inicio se "imprime" el tiquete del día: dejarlo terminar y entrar a Acciones.)*
-> "La gaseosa se va a acabar el sábado; diez clientes que venían cada quince días dejaron de venir;
-> hay noventa mil pesos quietos en aceite. Cada acción trae su mensaje de WhatsApp ya escrito:
-> lo copio, lo envío y la marco como hecha."
-*(Copiar un mensaje → aparece "Mensaje copiado". Marcar hecha → el check se dibuja y la tarjeta baja.)*
+### 3. Las acciones del día (1:15 – 1:55)
+*(Probar como administrador → la tienda de demo, marcada "Modo demo". Se "imprime" el tiquete.)*
+> "Con unas semanas de ventas, VendeMás responde una sola pregunta: ¿qué hago hoy para vender más?
+> Esta tienda de demo tiene tres meses de ventas, y hoy hay [leer la cifra] en juego."
+*(Acciones: copiar un mensaje → marcar hecha.)*
+> "Productos que se van a agotar, clientes que dejaron de venir, plata quieta. Cada acción trae su mensaje
+> de WhatsApp ya escrito por la IA: lo copio, lo envío y la marco como hecha."
 
-### 4. El asistente de WhatsApp (1:40 – 2:40)
-*(Asistente → Simulador. Tocar "¿Tienen aceite de 3 litros?")*
-> "Responder rápido vende más, así que creamos un asistente. Si preguntan el precio, responde solo en
-> segundos, con el precio real del inventario."
-*(Tocar "Me llegó el pedido incompleto")*
-> "Si es un reclamo, no inventa: te pasa la conversación con un borrador listo."
+### 4. El asistente de WhatsApp (1:55 – 2:40)
+*(Asistente → Simulador. "¿Tienen aceite de 3 litros?")*
+> "Responder rápido vende más. Si preguntan el precio, el asistente responde solo, con el precio real del inventario."
+*("Me llegó el pedido incompleto")*
+> "Si es un reclamo, no inventa: te pasa la conversación con un borrador."
 *(Escribir: "El aceite está a 25 mil, ¿cierto?")*
-> "Y si alguien intenta engañarlo con un precio falso, lo corrige. El servidor revisa cada respuesta:
-> si trae una cifra que no está en los datos del negocio, no la envía."
+> "Y si alguien intenta engañarlo, lo corrige: el servidor revisa cada cifra contra los datos del negocio."
 
-### 5. Los datos (2:40 – 3:10)
-*(ADN de ventas: señalar "Calculado en vivo con Amazon Athena")*
-> "El ADN de las ventas se calcula en vivo con Athena sobre los 200 chats: responder en menos de
-> cinco minutos vende más del triple."
-*(Subir ventas: soltar un Excel → Revisar)*
-> "La tienda sube el Excel de su caja; revisamos cada fila y explicamos qué corregir antes de guardar."
+### 5. Roles (2:40 – 3:15)
+> "Hay tres roles. El colaborador vende en la Caja y atiende, pero no ve costos ni carga archivos.
+> El administrador maneja su negocio e invita a su equipo. Y el equipo VendeMás aprueba los negocios
+> nuevos sin ver las ventas de nadie. Eso lo controlan Amazon Cognito y el servidor, no solo la pantalla."
+*(Mostrar en 5 segundos el menú corto del colaborador y la pantalla Negocios con "Aprobar".)*
 
-### 6. Roles (3:10 – 3:40)
-*(Salir → "Probar como colaborador")*
-> "Sirve de la tienda de barrio a la cadena: el colaborador ejecuta las acciones y usa el asistente,
-> pero no sube datos ni cambia el negocio. Eso lo controla Amazon Cognito, no solo la pantalla."
+### 6. Los datos de cada uno (3:15 – 3:35)
+> "Cada negocio ve solo sus datos: Athena separa las tablas por negocio y rechaza cualquier consulta que no diga de cuál.
+> Al entrar se aceptan los términos, como pide la ley de datos personales, y el dueño puede borrar todo cuando quiera."
 
-### 7. Hecho sobre AWS (3:40 – 4:15)
-*(Diagrama `docs/arquitectura.png` y, si alcanza, la consola de CloudWatch con las alarmas)*
+### 7. Hecho sobre AWS (3:35 – 4:20)
+*(Diagrama `docs/arquitectura.png` y, si alcanza, la consola de CloudWatch con las alarmas.)*
 > "Todo corre sin servidores en AWS y está escrito como código con Amplify: S3 y Athena para los datos,
 > Lambda y API Gateway para la lógica, Bedrock para la IA, Cognito para los roles y DynamoDB como memoria.
-> Cada madrugada EventBridge deja listas las acciones del día, y CloudWatch nos avisa por correo si algo
-> falla o si alguien abusa de la IA. Pagamos solo lo que se usa."
+> Cada madrugada EventBridge deja listas las acciones de cada negocio, y CloudWatch nos avisa si algo falla
+> o si alguien abusa de la IA. Pagamos solo lo que se usa."
 
-### 8. Cierre (4:15 – 4:30)
-> "VendeMás: de tus ventas a lo que tienes que hacer hoy. Somos SinPromst: Sharith, Harold y Kevin."
-*(En pantalla: la URL de la demo y el repositorio.)*
+### 8. Cierre (4:20 – 4:35)
+> "VendeMás: de tus ventas a lo que tienes que hacer hoy. Somos SinPromst."
+*(En pantalla: la URL de la demo, el repositorio y los nombres del equipo.)*
 
 ---
 
 ## Lista antes de grabar
 
-- [ ] `npm run limpiar-demo` (0 acciones hechas al empezar). **No** correr `npm run probar` después.
-- [ ] Abrir la app **una vez** antes de grabar (o esperar a las 5 a. m.): así la caché del día está lista y todo carga en menos de 1 s.
-- [ ] Ventana del navegador a 1440 px, zoom al 100 %, sin pestañas ni notificaciones a la vista.
-- [ ] Tener listo un Excel de ejemplo (la plantilla de "Subir ventas" con 3 filas, una con un error a propósito).
-- [ ] Ensayar con cronómetro: si pasa de 4:40, recortar la escena 5.
+- [ ] `npm run limpiar-demo` (0 acciones hechas en la demo). **No** correr `npm run probar` después.
+- [ ] "Mi Tienda" **vacía** para la escena 2 (si ya cargaste datos, usa Mi negocio → Borrar mis datos y vuelve a empezar).
+- [ ] Haber entrado una vez con los usuarios `+admin` y `+colab` (contraseña creada y términos aceptados) para no perder tiempo grabando.
+- [ ] Abrir la demo **una vez** antes de grabar: así la caché del día está lista y todo carga en menos de 1 s.
+- [ ] Ventana a 1440 px, zoom al 100 %, sin pestañas ni notificaciones a la vista.
+- [ ] Ensayar con cronómetro: si pasa de 4:40, recortar la escena 6.
 - [ ] Revisar que el audio se entienda (sin ruido de fondo).
 
 ## Herramientas para grabar (gratis)

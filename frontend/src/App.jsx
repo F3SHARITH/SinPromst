@@ -1,9 +1,10 @@
 // =====================================================================
 // App.jsx · Las rutas (pantallas) de VendeMás
 // ---------------------------------------------------------------------
-//   /             inicio público animado (con el formulario "Quiero VendeMás")
-//   /entrar       login con cuenta o con las cuentas demo
-//   /app/...      la app, solo con sesión. Algunas pantallas, solo administrador.
+//   /                    inicio público animado (con "Solicitar acceso")
+//   /terminos, /privacidad  textos legales (públicos)
+//   /entrar              login con cuenta o con las cuentas demo
+//   /app/...             la app, solo con sesión. Cada pantalla dice qué ROL la ve (diseno/menu.js).
 // Carga por partes ("code splitting"): el inicio público solo descarga SU
 // código. Cada pantalla de la app se descarga la primera vez que se abre
 // (lazy). Así el inicio carga rápido en celulares lentos.
@@ -13,25 +14,33 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { ProveedorSesion } from './sesion/SesionContexto'
 import { ProveedorAvisos } from './diseno/Avisos'
-import { RequiereSesion, SoloAdmin } from './diseno/Rutas'
+import { InicioSegunRol, RequiereSesion, SoloRol } from './diseno/Rutas'
 import InicioPublico from './paginas/publico/InicioPublico'
 
 // Se descargan solo cuando se necesitan
 const Entrar = lazy(() => import('./paginas/Entrar'))
+const Terminos = lazy(() => import('./paginas/publico/Legal').then((m) => ({ default: m.Terminos })))
+const Privacidad = lazy(() => import('./paginas/publico/Legal').then((m) => ({ default: m.Privacidad })))
 const Layout = lazy(() => import('./diseno/Layout'))
 const Inicio = lazy(() => import('./paginas/Inicio'))
+const Caja = lazy(() => import('./paginas/Caja'))
 const AccionesHoy = lazy(() => import('./paginas/AccionesHoy'))
 const Asistente = lazy(() => import('./paginas/asistente/Asistente'))
 const Adn = lazy(() => import('./paginas/Adn'))
 const Clientes = lazy(() => import('./paginas/Clientes'))
-const SubirVentas = lazy(() => import('./paginas/SubirVentas'))
+const Productos = lazy(() => import('./paginas/Productos'))
+const CargarDatos = lazy(() => import('./paginas/CargarDatos'))
 const MiNegocio = lazy(() => import('./paginas/MiNegocio'))
 const Equipo = lazy(() => import('./paginas/Equipo'))
+const Negocios = lazy(() => import('./paginas/Negocios'))
 
 // Mientras llega el código de una pantalla: una franja suave (sin parpadeos raros)
 function Cargando() {
   return <div className="esqueleto" style={{ height: 4, borderRadius: 0 }} role="status" aria-label="Cargando" />
 }
+
+// Cada pantalla de la app con su "portero" de rol
+const pantalla = (ruta, Componente) => <SoloRol ruta={ruta}><Componente /></SoloRol>
 
 export default function App() {
   return (
@@ -41,17 +50,23 @@ export default function App() {
           <Suspense fallback={<Cargando />}>
             <Routes>
               <Route path="/" element={<InicioPublico />} />
+              <Route path="/terminos" element={<Terminos />} />
+              <Route path="/privacidad" element={<Privacidad />} />
               <Route path="/entrar" element={<Entrar />} />
 
               <Route path="/app" element={<RequiereSesion><Layout /></RequiereSesion>}>
-                <Route index element={<Inicio />} />
-                <Route path="acciones" element={<AccionesHoy />} />
-                <Route path="asistente" element={<Asistente />} />
-                <Route path="adn" element={<Adn />} />
-                <Route path="clientes" element={<Clientes />} />
-                <Route path="subir-ventas" element={<SoloAdmin><SubirVentas /></SoloAdmin>} />
-                <Route path="negocio" element={<SoloAdmin><MiNegocio /></SoloAdmin>} />
-                <Route path="equipo" element={<SoloAdmin><Equipo /></SoloAdmin>} />
+                <Route index element={<InicioSegunRol>{pantalla('/app', Inicio)}</InicioSegunRol>} />
+                <Route path="caja" element={pantalla('/app/caja', Caja)} />
+                <Route path="acciones" element={pantalla('/app/acciones', AccionesHoy)} />
+                <Route path="asistente" element={pantalla('/app/asistente', Asistente)} />
+                <Route path="clientes" element={pantalla('/app/clientes', Clientes)} />
+                <Route path="adn" element={pantalla('/app/adn', Adn)} />
+                <Route path="productos" element={pantalla('/app/productos', Productos)} />
+                <Route path="cargar-datos" element={pantalla('/app/cargar-datos', CargarDatos)} />
+                <Route path="subir-ventas" element={<Navigate to="/app/cargar-datos?tipo=ventas" replace />} />
+                <Route path="negocio" element={pantalla('/app/negocio', MiNegocio)} />
+                <Route path="equipo" element={pantalla('/app/equipo', Equipo)} />
+                <Route path="negocios" element={pantalla('/app/negocios', Negocios)} />
               </Route>
 
               <Route path="*" element={<Navigate to="/" replace />} />

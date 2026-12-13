@@ -3,26 +3,30 @@
 // ---------------------------------------------------------------------
 //   GET /clientes         quién dejó de venir y los mejores clientes
 //                         (consultas 03 y 05 de Harold, las mismas de las acciones)
-//   GET /reportes/ventas  ventas por día de los últimos 30 días de datos
-// Cada respuesta se guarda 1 día en la caché (DynamoDB): Athena corre
-// una vez al día y no en cada visita.
+//   GET /reportes/ventas  ventas por día de los últimos 30 días (solo administrador:
+//                         el colaborador no ve cifras de plata del negocio)
+// Todo se calcula SOLO con los datos del negocio de quien pregunta.
+// Cada respuesta se guarda 1 día en la caché (DynamoDB) con la clave
+// "<negocio>#<reporte>#<fecha>": Athena corre una vez al día y no en cada visita.
+// La Caja borra "ventas30" y "clientes" del día cuando registra una venta.
 // =====================================================================
 
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
-import { ejecutarConsulta } from "../../../backend/funciones/acciones-de-hoy/athena.mjs";
 import { CONSULTAS_SQL } from "../../../backend/sql/consultas.mjs";
+import { ejecutarDelNegocio, hoyEnColombia } from "../compartido/athena-negocio.mjs";
+import { esAdministrador } from "../compartido/roles";
+import { negocioDelUsuario, negociosActivos } from "../compartido/negocio";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const json = (codigo, cuerpo) => ({ statusCode: codigo, headers: { "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify(cuerpo) });
-const hoy = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
 
 // Lee de la caché del día; si no está, calcula con "calcular()" y la guarda
-async function conCache(nombre, calcular) {
-  const clave = `${nombre}#${hoy()}`;
+async function conCache(negocioId, nombre, calcular) {
+  const clave = `${negocioId}#${nombre}#${hoyEnColombia()}`;
   const guardado = await dynamo.send(new GetCommand({ TableName: process.env.TABLA_CACHE, Key: { clave } }));
   if (guardado.Item?.datos) return guardado.Item.datos;
-  const datos = await calcular();
+  const datos = await calcular(ejecutarDelNegocio(negocioId));
   await dynamo.send(new PutCommand({
     TableName: process.env.TABLA_CACHE,
     Item: { clave, datos, expira: Math.floor(Date.now() / 1000) + 2 * 24 * 60 * 60 },
@@ -30,18 +34,18 @@ async function conCache(nombre, calcular) {
   return datos;
 }
 
-async function clientes() {
+async function clientes(ejecutar) {
   // 1. Las dos consultas de Harold al mismo tiempo
   const [perdidos, mejores] = await Promise.all([
-    ejecutarConsulta(CONSULTAS_SQL["03_cliente_perdido.sql"]),
-    ejecutarConsulta(CONSULTAS_SQL["05_mejores_clientes.sql"]),
+    ejecutar(CONSULTAS_SQL["03_cliente_perdido.sql"]),
+    ejecutar(CONSULTAS_SQL["05_mejores_clientes.sql"]),
   ]);
 
   // 2. La consulta 05 repite al cliente si hay varios productos nuevos: se agrupan
   const porCliente = new Map();
   for (const fila of mejores) {
     const actual = porCliente.get(fila.cliente_id) ?? {
-      cliente_id: fila.cliente_id, nombre: fila.nombre, total_gastado: Number(fila.total_gastado), productos_nuevos: [],
+      cliente_id: fila.cliente_id, nombre: fila.nombre, telefono: fila.telefono ?? "", total_gastado: Number(fila.total_gastado), productos_nuevos: [],
     };
     actual.productos_nuevos.push(fila.producto_nuevo);
     porCliente.set(fila.cliente_id, actual);
@@ -51,6 +55,7 @@ async function clientes() {
     perdidos: perdidos.map((f) => ({
       cliente_id: f.cliente_id,
       nombre: f.nombre,
+      telefono: f.telefono ?? "", // solo si el negocio lo cargó (con autorización del cliente)
       dias_sin_volver: Number(f.dias_sin_volver),
       volvia_cada: Number(f.dias_promedio_entre_visitas),
       ultima_visita: f.ultima_visita,
@@ -59,15 +64,15 @@ async function clientes() {
   };
 }
 
-async function ventas30Dias() {
-  // "Hoy" en los datos de demo es la última fecha con ventas (los datos terminan en una fecha fija)
-  const filas = await ejecutarConsulta(`
-    WITH ultima AS (SELECT MAX(CAST(fecha AS DATE)) AS dia FROM ventas)
+async function ventas30Dias(ejecutar) {
+  // "hoy" lo pone athena-negocio.mjs: la fecha real (en la demo, su última venta)
+  const filas = await ejecutar(`
     SELECT CAST(v.fecha AS DATE) AS dia,
            SUM(CAST(v.total AS BIGINT)) AS total,
            SUM(CASE WHEN v.canal = 'whatsapp' THEN CAST(v.total AS BIGINT) ELSE 0 END) AS total_whatsapp
-    FROM ventas v CROSS JOIN ultima u
-    WHERE CAST(v.fecha AS DATE) > u.dia - INTERVAL '30' DAY
+    FROM ventas v CROSS JOIN hoy h
+    WHERE CAST(v.fecha AS DATE) > h.fecha_hoy - INTERVAL '30' DAY
+      AND CAST(v.fecha AS DATE) <= h.fecha_hoy
     GROUP BY CAST(v.fecha AS DATE)
     ORDER BY dia`);
   return {
@@ -77,14 +82,26 @@ async function ventas30Dias() {
 
 export const handler = async (evento) => {
   try {
-    // EventBridge (cada madrugada): deja listos los reportes del día
+    // EventBridge (cada madrugada): deja listos los reportes del día de cada negocio activo
     if (evento?.precalentar) {
-      await Promise.all([conCache("clientes", clientes), conCache("ventas30", ventas30Dias)]);
+      for (const negocioId of await negociosActivos()) {
+        await Promise.all([conCache(negocioId, "clientes", clientes), conCache(negocioId, "ventas30", ventas30Dias)])
+          .catch((error) => console.error(JSON.stringify({ nivel: "error", evento: "precalentar_fallo", negocio: negocioId, mensaje: error.message })));
+      }
       console.log(JSON.stringify({ nivel: "info", evento: "reportes_precalentados" }));
       return { ok: true };
     }
-    if (evento.routeKey === "GET /clientes") return json(200, await conCache("clientes", clientes));
-    if (evento.routeKey === "GET /reportes/ventas") return json(200, await conCache("ventas30", ventas30Dias));
+
+    // 1. ¿De qué negocio es quien pregunta?
+    const miembro = await negocioDelUsuario(evento);
+    if (!miembro) return json(403, { error: "Tu usuario no pertenece a ningún negocio" });
+
+    // 2. Cada ruta, con los datos de SU negocio
+    if (evento.routeKey === "GET /clientes") return json(200, await conCache(miembro.negocioId, "clientes", clientes));
+    if (evento.routeKey === "GET /reportes/ventas") {
+      if (!esAdministrador(evento)) return json(403, { error: "Tu rol no tiene acceso a esta acción" });
+      return json(200, await conCache(miembro.negocioId, "ventas30", ventas30Dias));
+    }
     return json(404, { error: "Ruta no encontrada" });
   } catch (error) {
     console.error(JSON.stringify({ nivel: "error", evento: "reportes_fallo", ruta: evento.routeKey, mensaje: error.message }));

@@ -52,20 +52,20 @@
 
   <rect x="290" y="290" width="210" height="78" rx="12" class="caja"/>
   <text x="306" y="320" class="t">Amazon Cognito</text>
-  <text x="306" y="340" class="s">login y 2 roles:</text>
-  <text x="306" y="356" class="s">administrador · colaborador</text>
+  <text x="306" y="340" class="s">login y 3 roles:</text>
+  <text x="306" y="356" class="s">plataforma · admin · colaborador</text>
 
   <rect x="290" y="430" width="210" height="118" rx="12" class="caja"/>
   <text x="306" y="460" class="t">API Gateway</text>
-  <text x="306" y="480" class="s">HTTP API · 18 rutas</text>
+  <text x="306" y="480" class="s">HTTP API · 32 rutas</text>
   <text x="306" y="496" class="s">autorizador de Cognito</text>
   <text x="306" y="512" class="s">(sin token = 401)</text>
   <text x="306" y="528" class="s">límite por ruta (IA: 2/s)</text>
 
   <!-- Lambdas -->
   <rect x="560" y="150" width="380" height="440" rx="14" fill="#ffffff" stroke="#cfd6d0" stroke-width="1.2"/>
-  <text x="578" y="180" class="t">AWS Lambda · 11 funciones</text>
-  <text x="578" y="198" class="xs">cada una con permisos mínimos (IAM)</text>
+  <text x="578" y="180" class="t">AWS Lambda · 13 funciones</text>
+  <text x="578" y="198" class="xs">permisos mínimos · cada negocio ve solo lo suyo</text>
   <g class="s">
     <rect x="578" y="214" width="344" height="46" rx="8" fill="#f5f7f4"/>
     <text x="592" y="234" font-weight="600" fill="#1f2a24">acciones-de-hoy</text>
@@ -77,22 +77,22 @@
     <text x="592" y="342" font-weight="600" fill="#1f2a24">adn · reportes · analizar-chat</text>
     <text x="592" y="359">ADN en vivo, clientes, ventas de 30 días, chats</text>
     <rect x="578" y="376" width="344" height="46" rx="8" fill="#f5f7f4"/>
-    <text x="592" y="396" font-weight="600" fill="#1f2a24">subir-ventas · marcar-hecha</text>
-    <text x="592" y="413">Excel/CSV fila por fila · acciones hechas</text>
+    <text x="592" y="396" font-weight="600" fill="#1f2a24">caja · subir-ventas · marcar-hecha</text>
+    <text x="592" y="413">Caja (inventario baja) · Excel/CSV fila por fila</text>
     <rect x="578" y="430" width="344" height="46" rx="8" fill="#f5f7f4"/>
-    <text x="592" y="450" font-weight="600" fill="#1f2a24">demo-entrar · demo-resumen</text>
-    <text x="592" y="467">"Probar como…" sin claves en el navegador</text>
+    <text x="592" y="450" font-weight="600" fill="#1f2a24">cuenta · demo-entrar · demo-resumen</text>
+    <text x="592" y="467">términos · guía de primer uso · "Probar como…"</text>
     <rect x="578" y="484" width="344" height="46" rx="8" fill="#f5f7f4"/>
     <text x="592" y="504" font-weight="600" fill="#1f2a24">equipo · solicitudes</text>
-    <text x="592" y="521">quién tiene acceso · "Quiero VendeMás"</text>
+    <text x="592" y="521">invitar colaboradores · aprobar negocios</text>
     <text x="578" y="566" class="xs">Modo demo: las cuentas públicas no cambian los datos de todos</text>
   </g>
 
   <!-- Datos e IA -->
   <rect x="1000" y="150" width="250" height="78" rx="12" class="datos"/>
   <text x="1016" y="180" class="t">Amazon Athena + Glue</text>
-  <text x="1016" y="200" class="s">SQL sobre S3 · tope 100 MB</text>
-  <text x="1016" y="216" class="s">por consulta (grupo vendemas)</text>
+  <text x="1016" y="200" class="s">SQL sobre S3 · tablas por negocio</text>
+  <text x="1016" y="216" class="s">tope 100 MB por consulta</text>
 
   <rect x="1300" y="150" width="240" height="78" rx="12" class="datos"/>
   <text x="1316" y="180" class="t">Amazon S3</text>
@@ -107,9 +107,9 @@
 
   <rect x="1000" y="406" width="250" height="94" rx="12" class="datos"/>
   <text x="1016" y="436" class="t">Amazon DynamoDB</text>
-  <text x="1016" y="456" class="s">6 tablas · pago por uso</text>
+  <text x="1016" y="456" class="s">7 tablas · pago por uso</text>
   <text x="1016" y="472" class="s">caché del día, negocio, historial,</text>
-  <text x="1016" y="488" class="s">hechas, solicitudes (con TTL)</text>
+  <text x="1016" y="488" class="s">miembros, negocios (TTL)</text>
 
   <rect x="1300" y="406" width="240" height="94" rx="12" class="caja"/>
   <text x="1316" y="436" class="t">SSM Parameter Store</text>
@@ -126,7 +126,7 @@
   <rect x="1000" y="640" width="250" height="94" rx="12" class="caja"/>
   <text x="1016" y="670" class="t">Amazon CloudWatch</text>
   <text x="1016" y="690" class="s">logs JSON sin datos personales</text>
-  <text x="1016" y="706" class="s">14 alarmas: errores, 5xx</text>
+  <text x="1016" y="706" class="s">16 alarmas: errores, 5xx</text>
   <text x="1016" y="722" class="s">y uso alto de la IA</text>
 
   <rect x="1300" y="640" width="240" height="94" rx="12" class="caja"/>
@@ -162,5 +162,5 @@
   <rect x="40" y="790" width="1530" height="86" rx="14" fill="#0f1f17"/>
   <text x="62" y="820" font-size="16" font-weight="600" fill="#ffffff">Seguridad y costos</text>
   <text x="62" y="846" font-size="13" fill="#b9cbbf">Permisos mínimos por Lambda · Cognito con roles (401/403) · la IA nunca escribe SQL ni inventa precios · Bedrock limitado a 2 modelos · S3 privado y cifrado</text>
-  <text x="62" y="866" font-size="13" fill="#b9cbbf">Pago por uso · caché diaria (Athena + IA corren 1 vez al día) · tope de 100 MB por consulta · presupuesto de USD 5 con alertas · más de 50 pruebas automáticas</text>
+  <text x="62" y="866" font-size="13" fill="#b9cbbf">Pago por uso · caché diaria (Athena + IA corren 1 vez al día) · tope de 100 MB por consulta · presupuesto de USD 5 con alertas · 110 pruebas automáticas</text>
 </svg>

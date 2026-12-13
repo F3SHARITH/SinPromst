@@ -1,9 +1,5 @@
 -- Productos con inventario que no se venden hace al menos 21 dias.
--- "Hoy" es la ultima fecha presente en ventas, porque los datos son de prueba.
-WITH hoy AS (
-    SELECT MAX(CAST(fecha AS DATE)) AS fecha_hoy
-    FROM ventas
-)
+-- "hoy" lo agrega athena-negocio.mjs: la fecha real (o la ultima venta, en la demo).
 SELECT
     p.producto_id,
     p.nombre,

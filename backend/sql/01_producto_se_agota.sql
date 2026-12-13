@@ -11,8 +11,10 @@ WITH ventas_fecha AS (
     GROUP BY producto_id, CAST(fecha AS DATE), dia_semana
 ),
 rango AS (
-    SELECT MIN(fecha) AS desde, MAX(fecha) AS hasta
-    FROM ventas_fecha
+    -- Desde la primera venta hasta HOY ("hoy" lo agrega athena-negocio.mjs)
+    SELECT MIN(v.fecha) AS desde, MAX(h.fecha_hoy) AS hasta
+    FROM ventas_fecha v
+    CROSS JOIN hoy h
 ),
 calendario AS (
     SELECT dia

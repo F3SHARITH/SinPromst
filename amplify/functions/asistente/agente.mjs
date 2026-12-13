@@ -1,8 +1,8 @@
 // =====================================================================
 // agente.mjs · El "cerebro" del asistente de WhatsApp
 // ---------------------------------------------------------------------
-// responderMensaje(mensaje) hace 4 pasos:
-//   1. reúne los datos reales: productos (Athena) y negocio (DynamoDB)
+// responderMensaje(mensaje, negocioId) hace 4 pasos:
+//   1. reúne los datos reales DE ESE NEGOCIO: productos (Athena) y negocio (DynamoDB)
 //   2. le pide a la IA (Bedrock) que clasifique y responda en JSON
 //   3. REVISA la respuesta con reglas fijas (no confiamos ciegamente en la IA):
 //      - solo responde sola en preguntas básicas
@@ -79,9 +79,14 @@ function construirInstrucciones(negocio, productos) {
   ].join("\n");
 }
 
-export async function responderMensaje(mensaje, preguntar = preguntarIA) {
-  // 1. Datos reales del negocio
-  const [negocio, productos] = await Promise.all([leerNegocio(), leerProductos()]);
+export async function responderMensaje(mensaje, negocioId, preguntar = preguntarIA) {
+  // 1. Datos reales de ESTE negocio
+  const [negocio, productos] = await Promise.all([leerNegocio(negocioId), leerProductos(negocioId)]);
+
+  // 1b. Si el negocio todavía no configuró sus datos, el asistente NO inventa: pasa a una persona
+  if (!negocio.configurado) {
+    return pasarAPersona("otra", "Este negocio aún no configura sus datos en Mi negocio");
+  }
 
   // 2. Preguntarle a la IA
   let propuesta;

@@ -5,14 +5,16 @@
 // 2. Tres números: plata en juego (contador), anillo de acciones hechas
 //    y cuánto responde solo el asistente
 // 3. Las próximas acciones pendientes (atajo a "Acciones")
-// 4. Gráfica de ventas de los últimos 30 días (SVG propio, sin librerías)
-// Las tres consultas se piden al mismo tiempo.
+// 4. Gráfica de ventas de los últimos 30 días (SVG propio, sin librerías; solo administrador)
+// 0. Negocio nuevo: arriba aparece la GUÍA DE PRIMER USO (GET /negocio/estado)
+//    con los pasos que faltan: datos del negocio, productos, clientes, ventas y equipo.
+// Las consultas se piden al mismo tiempo.
 // =====================================================================
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { IconArrowRight, IconBolt, IconBrandWhatsapp, IconUpload, IconUsers } from '@tabler/icons-react'
-import { obtenerAcciones, obtenerEstadisticasAsistente, obtenerNegocio, obtenerVentas30Dias } from '../api'
+import { IconArrowRight, IconBolt, IconBrandWhatsapp, IconCash, IconCheck, IconFileSpreadsheet, IconUsers } from '@tabler/icons-react'
+import { obtenerAcciones, obtenerEstadisticasAsistente, obtenerEstadoNegocio, obtenerVentas30Dias } from '../api'
 import { useSesion } from '../sesion/SesionContexto'
 import { useAparecer, useContador } from '../hooks/animaciones'
 import { formatearPesos } from '../formato'
@@ -98,20 +100,57 @@ function Tiquete({ acciones, total, negocio }) {
   )
 }
 
+// 0. Guía de primer uso: los 5 pasos y cuántos días de ventas faltan para que salgan las acciones
+function GuiaPrimerUso({ estado, esAdministrador }) {
+  const porcentaje = Math.round((estado.completos / estado.pasos.length) * 100)
+  const faltanDias = Math.max(0, estado.dias_necesarios - estado.dias_con_ventas)
+  // El colaborador solo puede hacer el paso de las ventas (Caja)
+  const pasos = esAdministrador ? estado.pasos : estado.pasos.filter((p) => p.id === 'ventas')
+  return (
+    <section className="tarjeta guia entrada" aria-label="Primeros pasos">
+      <div>
+        <h2 className="tablero-subtitulo" style={{ margin: 0 }}>Primeros pasos · {estado.completos} de {estado.pasos.length}</h2>
+        <p className="campo__ayuda" style={{ margin: '4px 0 0' }}>
+          {faltanDias > 0
+            ? `Tus acciones del día salen con ${estado.dias_necesarios} días de ventas. Llevas ${estado.dias_con_ventas}: te faltan ${faltanDias}. Mientras tanto ya puedes vender en la Caja y usar el asistente.`
+            : 'Ya tienes suficientes ventas: tus acciones se calculan con tus datos.'}
+        </p>
+      </div>
+      <div className="guia__barra" role="progressbar" aria-valuenow={porcentaje} aria-valuemin="0" aria-valuemax="100" aria-label="Avance de los primeros pasos">
+        <span style={{ width: `${porcentaje}%` }} />
+      </div>
+      <ol className="guia__pasos">
+        {pasos.map((paso, i) => (
+          <li key={paso.id} className={paso.hecho ? 'hecho' : ''}>
+            <Link to={paso.ruta}>
+              <span className="guia__numero" aria-hidden="true">{paso.hecho ? <IconCheck size={16} stroke={2.5} /> : i + 1}</span>
+              <span className="guia__texto">{paso.titulo}</span>
+              <span className="guia__detalle">{paso.hecho ? (paso.cantidad != null ? `${paso.cantidad.toLocaleString('es-CO')} listos` : 'Listo') : 'Hacer ahora →'}</span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 export default function Inicio() {
-  const { usuario, esAdministrador } = useSesion()
+  const { usuario, perfil, esAdministrador } = useSesion()
   const [acciones, setAcciones] = useState(null)
   const [asistente, setAsistente] = useState(null)
   const [ventas, setVentas] = useState(null)
   const [error, setError] = useState('')
-  const [negocio, setNegocio] = useState('')
+  const [estado, setEstado] = useState(null)
+  const negocio = perfil?.negocio_nombre ?? ''
 
   useEffect(() => {
     obtenerAcciones().then(setAcciones).catch((e) => setError(e.message))
     obtenerEstadisticasAsistente().then(setAsistente).catch(() => setAsistente({}))
-    obtenerVentas30Dias().then(setVentas).catch(() => setVentas({ dias: [] }))
-    obtenerNegocio().then((n) => setNegocio(n.nombre)).catch(() => {})
-  }, [])
+    // Las ventas en plata del negocio solo las ve el administrador
+    if (esAdministrador) obtenerVentas30Dias().then(setVentas).catch(() => setVentas({ dias: [] }))
+    obtenerEstadoNegocio().then(setEstado).catch(() => {})
+  }, [esAdministrador])
+  const mostrarGuia = estado && !perfil?.es_demo && (estado.completos < estado.pasos.length || !estado.listo_para_acciones)
 
   const plata = useContador(acciones?.total_plata_en_juego ?? 0, Boolean(acciones))
   const lista = acciones?.acciones ?? []
@@ -123,6 +162,9 @@ export default function Inicio() {
       <h1 className="pagina__titulo">{saludo()}, {usuario.correo.split('@')[0]}</h1>
       <p className="pagina__bajada">Esto es lo que puedes hacer hoy para vender más.</p>
       {error && <p className="aviso aviso--error" role="alert">{error}</p>}
+
+      {/* 0. Negocio nuevo: qué falta para empezar */}
+      {mostrarGuia && <GuiaPrimerUso estado={estado} esAdministrador={esAdministrador} />}
 
       {/* 2. Los tres números del día */}
       <div className="tablero-numeros escalonado">
@@ -158,18 +200,28 @@ export default function Inicio() {
           )}
         </section>
 
-        {/* 4. Ventas de los últimos 30 días */}
-        <section className="tarjeta">
-          <h2 className="tablero-subtitulo">Tus ventas, últimos 30 días</h2>
-          {ventas ? <GraficaVentas dias={ventas.dias} /> : <div className="esqueleto" style={{ height: 160 }} />}
-        </section>
+        {/* 4. Ventas de los últimos 30 días (administrador) · el colaborador ve el atajo a la Caja */}
+        {esAdministrador ? (
+          <section className="tarjeta">
+            <h2 className="tablero-subtitulo">Tus ventas, últimos 30 días</h2>
+            {ventas ? <GraficaVentas dias={ventas.dias} /> : <div className="esqueleto" style={{ height: 160 }} />}
+          </section>
+        ) : (
+          <section className="tarjeta vacio">
+            <IconCash size={36} stroke={1.5} aria-hidden="true" />
+            <h2>¿Llegó un cliente?</h2>
+            <p>Registra la venta en la Caja: el inventario se descuenta solo y las acciones de mañana la tienen en cuenta.</p>
+            <Link className="boton boton--principal" to="/app/caja">Abrir la Caja</Link>
+          </section>
+        )}
       </div>
 
       {/* Accesos rápidos */}
       <div className="accesos">
+        <Link className="boton" to="/app/caja"><IconCash size={18} stroke={1.75} aria-hidden="true" /> Caja</Link>
         <Link className="boton" to="/app/clientes"><IconUsers size={18} stroke={1.75} aria-hidden="true" /> Ver clientes</Link>
-        <Link className="boton" to="/app/adn"><IconBolt size={18} stroke={1.75} aria-hidden="true" /> ADN de ventas</Link>
-        {esAdministrador && <Link className="boton" to="/app/subir-ventas"><IconUpload size={18} stroke={1.75} aria-hidden="true" /> Subir ventas</Link>}
+        {esAdministrador && <Link className="boton" to="/app/adn"><IconBolt size={18} stroke={1.75} aria-hidden="true" /> ADN de ventas</Link>}
+        {esAdministrador && <Link className="boton" to="/app/cargar-datos"><IconFileSpreadsheet size={18} stroke={1.75} aria-hidden="true" /> Cargar datos</Link>}
       </div>
     </>
   )

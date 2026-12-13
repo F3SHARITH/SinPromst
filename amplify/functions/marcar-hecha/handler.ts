@@ -6,7 +6,8 @@
 // Lambda se apague, el dato queda guardado.
 // =====================================================================
 
-import type { APIGatewayProxyHandlerV2 } from "aws-lambda";
+import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from "aws-lambda";
+import { negocioDelUsuario } from "../compartido/negocio";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { responder, responderError, registrar, leerCuerpoJson } from "../compartido/respuestas";
@@ -14,7 +15,7 @@ import { responder, responderError, registrar, leerCuerpoJson } from "../compart
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const ID_VALIDO = /^a[0-9]{1,2}$/; // los id del contrato: "a1", "a2", …
 
-export const handler: APIGatewayProxyHandlerV2 = async (evento) => {
+export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> => {
   // 1. Leer y validar el id que viene en la ruta
   const id = evento.pathParameters?.id ?? "";
   if (!ID_VALIDO.test(id)) return responderError(404, "Esa acción no existe");
@@ -27,14 +28,19 @@ export const handler: APIGatewayProxyHandlerV2 = async (evento) => {
     return responderError(400, "El cuerpo debe ser JSON");
   }
 
-  // 3. Guardar en DynamoDB. La clave lleva el DÍA ("2026-12-13#a1"): las acciones cambian cada día,
-  //    así el "a1" de mañana no aparece hecho por error. Se borra sola a los 2 días (TTL "expira").
+  // 3. ¿De qué negocio es? Cada negocio marca SUS acciones
+  const miembro = await negocioDelUsuario(evento);
+  if (!miembro) return responderError(403, "Tu usuario no pertenece a ningún negocio");
+
+  // 4. Guardar en DynamoDB. La clave lleva el NEGOCIO y el DÍA ("n-ab12cd34#2026-12-13#a1"):
+  //    las acciones cambian cada día, así el "a1" de mañana no aparece hecho por error,
+  //    y la marca de un negocio nunca aparece en otro. Se borra sola a los 2 días (TTL "expira").
   const fecha = new Date().toISOString();
   const dia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
   try {
     await dynamo.send(new PutCommand({
       TableName: process.env.TABLA_HECHAS,
-      Item: { id: `${dia}#${id}`, hecha: true, fecha, nota, expira: Math.floor(Date.now() / 1000) + 2 * 24 * 60 * 60 },
+      Item: { id: `${miembro.negocioId}#${dia}#${id}`, hecha: true, fecha, nota, expira: Math.floor(Date.now() / 1000) + 2 * 24 * 60 * 60 },
     }));
   } catch (error) {
     registrar("error", "marcar_hecha_fallo", { id, mensaje: (error as Error).message });

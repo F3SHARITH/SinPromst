@@ -10,7 +10,11 @@
     "probar": "node scripts/probar-api.mjs",
     "consultas": "node scripts/generar-consultas.mjs",
     "usuarios-demo": "node scripts/crear-usuarios-demo.mjs",
-    "limpiar-demo": "node scripts/limpiar-demo.mjs"
+    "limpiar-demo": "node scripts/limpiar-demo.mjs",
+    "migrar-demo": "node scripts/migrar-demo.mjs",
+    "unitarias": "node --test amplify/functions/compartido/athena-negocio.test.mjs amplify/functions/compartido/archivos-negocio.test.mjs",
+    "negocio-prueba": "node scripts/crear-negocio-prueba.mjs",
+    "probar-real": "node scripts/probar-negocio-real.mjs"
   },
   "devDependencies": {
     "@aws-amplify/backend": "^1.25.1",

@@ -7,14 +7,17 @@
 //   PUT  /negocio               (administrador) guardarlos
 //   GET  /webhook/whatsapp      (pública)      verificación de Meta (WhatsApp Business)
 //   POST /webhook/whatsapp      (pública)      mensajes reales de WhatsApp
+// Todo es POR NEGOCIO: cada uno tiene su configuración, sus productos y su historial.
 // El webhook queda LISTO pero NO está probado con una cuenta real de Meta:
 // sin las variables WHATSAPP_* solo registra lo que llega en CloudWatch.
+// El número de WhatsApp conectado atiende al negocio WHATSAPP_NEGOCIO (por defecto, la demo).
 // =====================================================================
 
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
-import { esAdministrador, esCuentaDemo } from "../compartido/roles";
+import { esAdministrador } from "../compartido/roles";
+import { negocioDelUsuario } from "../compartido/negocio";
 import { responderMensaje } from "./agente.mjs";
 import { guardarNegocio, leerNegocio, validarNegocio } from "./negocio.mjs";
 
@@ -38,14 +41,14 @@ function cuerpoJson(evento) {
 }
 
 // Responde y guarda en el historial SOLO datos sin privacidad (nunca el texto del cliente)
-async function atender(mensaje, canal) {
+async function atender(mensaje, canal, negocioId) {
   const inicio = Date.now();
-  const resultado = await responderMensaje(mensaje);
+  const resultado = await responderMensaje(mensaje, negocioId);
   const ms = Date.now() - inicio;
   await dynamo.send(new PutCommand({
     TableName: process.env.TABLA_HISTORIAL,
     Item: {
-      id: randomUUID(), fecha: new Date().toISOString(), canal, ms,
+      id: randomUUID(), negocio: negocioId, fecha: new Date().toISOString(), canal, ms,
       intencion: resultado.intencion, decision: resultado.decision,
       expira: Math.floor(Date.now() / 1000) + SIETE_DIAS, // se borra sola a los 7 días
     },
@@ -56,7 +59,7 @@ async function atender(mensaje, canal) {
 
 // ---------- Rutas ----------
 
-async function responder(evento) {
+async function responder(evento, miembro) {
   let mensaje;
   try {
     mensaje = String(cuerpoJson(evento).mensaje ?? "").trim();
@@ -65,11 +68,16 @@ async function responder(evento) {
   }
   if (!mensaje) return json(400, { error: "Escribe un mensaje" });
   if (mensaje.length > 500) return json(400, { error: "El mensaje es muy largo (máx. 500 caracteres)" });
-  return json(200, await atender(mensaje, "simulador"));
+  return json(200, await atender(mensaje, "simulador", miembro.negocioId));
 }
 
-async function estadisticas() {
-  const resultado = await dynamo.send(new ScanCommand({ TableName: process.env.TABLA_HISTORIAL, Limit: 1000 }));
+async function estadisticas(miembro) {
+  // Solo el historial de ESTE negocio
+  const resultado = await dynamo.send(new ScanCommand({
+    TableName: process.env.TABLA_HISTORIAL,
+    FilterExpression: "negocio = :negocio",
+    ExpressionAttributeValues: { ":negocio": miembro.negocioId },
+  }));
   const items = resultado.Items ?? [];
   const solos = items.filter((i) => i.decision === "respondio_solo");
   const temas = {};
@@ -83,7 +91,7 @@ async function estadisticas() {
   });
 }
 
-async function guardarConfig(evento) {
+async function guardarConfig(evento, miembro) {
   if (!esAdministrador(evento)) return json(403, { error: "Tu rol no tiene acceso a esta acción" });
   let datos;
   try {
@@ -94,12 +102,12 @@ async function guardarConfig(evento) {
   const { negocio, errores } = validarNegocio(datos);
   if (Object.keys(errores).length) return json(400, { error: "Revisa los campos marcados", errores });
   // Modo demo: se valida igual, pero NO se guarda (si no, cualquier visitante cambiaría lo que ven los demás)
-  if (esCuentaDemo(evento)) {
+  if (miembro.esDemo) {
     return json(200, { ...negocio, es_ejemplo: false, modo_demo: true, aviso: "Modo demo: tus cambios se ven en esta pantalla, pero no se guardan para los demás visitantes." });
   }
-  await guardarNegocio(negocio);
+  await guardarNegocio(miembro.negocioId, negocio);
   registrar("info", "negocio_guardado", { preguntas: negocio.preguntas_frecuentes.length });
-  return json(200, { ...negocio, es_ejemplo: false });
+  return json(200, { ...negocio, es_ejemplo: false, configurado: true });
 }
 
 // Meta llama aquí una vez para comprobar que el webhook es nuestro
@@ -129,7 +137,7 @@ async function recibirWebhook(evento) {
   const datos = cuerpoJson(evento);
   const mensajes = datos.entry?.[0]?.changes?.[0]?.value?.messages ?? [];
   for (const m of mensajes.filter((x) => x.type === "text").slice(0, 5)) {
-    const resultado = await atender(m.text.body, "whatsapp");
+    const resultado = await atender(m.text.body, "whatsapp", process.env.WHATSAPP_NEGOCIO || "demo");
     if (resultado.decision === "respondio_solo") {
       // Responder por la API de WhatsApp (Graph API de Meta)
       await fetch(`https://graph.facebook.com/v21.0/${process.env.WHATSAPP_PHONE_ID}/messages`, {
@@ -145,13 +153,18 @@ async function recibirWebhook(evento) {
 
 export const handler = async (evento) => {
   try {
+    // 1. Las rutas de WhatsApp no tienen login (Meta las protege con su firma)
+    if (evento.routeKey === "GET /webhook/whatsapp") return verificarWebhook(evento);
+    if (evento.routeKey === "POST /webhook/whatsapp") return await recibirWebhook(evento);
+
+    // 2. Las demás: ¿de qué negocio es quien pregunta?
+    const miembro = await negocioDelUsuario(evento);
+    if (!miembro) return json(403, { error: "Tu usuario no pertenece a ningún negocio" });
     switch (evento.routeKey) {
-      case "POST /asistente/responder": return await responder(evento);
-      case "GET /asistente/estadisticas": return await estadisticas();
-      case "GET /negocio": return json(200, await leerNegocio());
-      case "PUT /negocio": return await guardarConfig(evento);
-      case "GET /webhook/whatsapp": return verificarWebhook(evento);
-      case "POST /webhook/whatsapp": return await recibirWebhook(evento);
+      case "POST /asistente/responder": return await responder(evento, miembro);
+      case "GET /asistente/estadisticas": return await estadisticas(miembro);
+      case "GET /negocio": return json(200, { ...await leerNegocio(miembro.negocioId), es_demo: miembro.esDemo });
+      case "PUT /negocio": return await guardarConfig(evento, miembro);
       default: return json(404, { error: "Ruta no encontrada" });
     }
   } catch (error) {

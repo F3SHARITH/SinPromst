@@ -194,9 +194,13 @@ Ejemplo completo: [`ejemplos/analizar-chat.json`](./ejemplos/analizar-chat.json)
 
 ---
 
-## 5. `POST /subir-ventas` · Subir ventas desde Excel o CSV
+## 5. `POST /subir-ventas` · Cargar datos desde Excel o CSV (ventas, productos y clientes)
 
-**Para qué:** la tienda sube sus ventas de la caja o de Excel. La app lee el archivo y manda las filas en JSON.
+**Para qué:** el negocio carga sus datos desde Excel o CSV. La app lee el archivo y manda las filas en JSON.
+Desde "cada negocio, sus datos", la petición lleva además `tipo`: `"ventas"` (por defecto), `"productos"` o `"clientes"`.
+Las ventas se **suman**; productos y clientes se **actualizan por código**. Todo queda en la carpeta del negocio
+(`vendemas-n/<tabla>/negocio=<id>/`). Una venta debe ser de un producto que exista en el negocio; `cliente_id` vacío = cliente ocasional.
+Canales: `local`, `whatsapp` o `domicilio`.
 
 **Quién la hace:** Sharith  · **Quién la usa:** Kevin 
 
@@ -243,22 +247,38 @@ Las filas válidas se guardan como un CSV nuevo `vendemas/ventas/subida-*.csv` e
 
 ## 6. Rutas del rediseño (login, asistente, reportes)
 
-Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con sesión · 👑 = solo administrador.
+Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con sesión (administrador o colaborador) · 👑 = solo administrador del negocio · 🏢 = solo equipo VendeMás (grupo `plataforma`).
+
+**Cada negocio, sus datos:** toda ruta 🔒 o 👑 averigua el negocio en el servidor (tabla `TablaMiembros`, por el `sub` del token) y solo lee o escribe los datos de ESE negocio. Un usuario sin negocio recibe `403 { "error": "Tu usuario no pertenece a ningún negocio" }`. Las cuentas demo son del negocio `demo` y sus cambios no se guardan (`modo_demo: true`).
 
 | Ruta | Acceso | Qué recibe → qué responde |
 |---|---|---|
 | `POST /demo/entrar` | 🔓 | `{ "rol": "administrador" \| "colaborador" }` → `{ id_token, refresh_token, expira_en }`. La contraseña demo vive en SSM, nunca en el navegador |
 | `GET /demo/resumen` | 🔓 | → `{ negocio, total_plata_en_juego, calculado_en, acciones: [{ id, tipo, titulo, plata_en_juego }] }`. Solo lee la caché (sin mensajes) |
-| `POST /solicitudes` | 🔓 | `{ nombre, negocio, tipo, correo, sedes, mensaje? }` → `201 { recibida: true }`. `400` con `errores` por campo |
-| `GET /solicitudes` | 👑 | → `{ solicitudes: [...] }` |
-| `GET /equipo` | 👑 | → `{ personas: [{ correo, rol, activo }] }` (de Cognito) |
+| `POST /solicitudes` | 🔓 | `{ nombre, negocio, tipo, correo, sedes, mensaje?, acepta_terminos: true }` → `201 { recibida: true }`. `400` con `errores` por campo (también si no acepta los términos) |
+| `GET /solicitudes` | 🏢 | → `{ solicitudes: [{ id, negocio, nombre, correo, tipo, sedes, estado, recibidaEn }] }` |
+| `POST /solicitudes/{id}/aprobar` | 🏢 | → `201 { aprobada, negocio_id }`. Crea el negocio vacío y a su administrador (Cognito le envía la clave temporal). `409` si el correo ya existe |
+| `POST /solicitudes/{id}/rechazar` | 🏢 | → `{ rechazada: true }` |
+| `GET /plataforma/negocios` | 🏢 | → `{ negocios: [{ negocio_id, nombre, tipo, sedes, estado, creadoEn }] }` |
+| `GET /equipo` | 👑 | → `{ personas: [{ sub, correo, nombre, rol, estado }], yo }` (solo las de su negocio) |
+| `POST /equipo` | 👑 | `{ nombre, correo }` → `201 { invitado }`. Crea un colaborador de su negocio; le llega la clave temporal |
+| `POST /equipo/{sub}/retirar` | 👑 | → `{ retirado }`. Lo deshabilita en Cognito. Solo colaboradores de su negocio; no a sí mismo |
+| `GET /yo` | 🔒 🏢 | → `{ rol, negocio_id, negocio_nombre, es_demo, terminos: { version_vigente, aceptada } }` |
+| `POST /terminos/aceptar` | 🔒 🏢 | `{ version }` → guarda versión y fecha (Ley 1581). `400` si no es la vigente |
+| `GET /negocio/estado` | 🔒 | → `{ pasos: [{ id, titulo, hecho, cantidad?, ruta }], completos, dias_con_ventas, dias_necesarios, listo_para_acciones }` (guía de primer uso) |
+| `DELETE /negocio/datos` | 👑 | `{ confirmacion: "<nombre exacto del negocio>" }` → `{ borrado, archivos, registros }`. Borra productos, clientes, ventas, chats, configuración y cachés del negocio. `403` en la demo |
+| `GET /productos` | 🔒 | → `{ productos: [{ producto_id, nombre, categoria, precio, inventario_actual, costo? }] }` (`costo` solo para el administrador) |
+| `PUT /productos/{id}` | 👑 | `{ precio?, inventario_actual? }` → `{ producto }` |
+| `GET /caja/clientes` | 🔒 | → `{ clientes: [{ cliente_id, nombre, barrio, telefono }] }` |
+| `POST /caja/clientes` | 🔒 | `{ nombre, barrio?, telefono? }` → `201 { cliente }` |
+| `POST /caja/venta` | 🔒 | `{ items: [{ producto_id, cantidad }], cliente_id?, canal: "local" | "whatsapp" | "domicilio" }` → `201 { venta_id, fecha, hora, total, items: [{ ..., quedan }], cliente }`. El precio lo pone el servidor; descuenta el inventario. `409` si no alcanzan las existencias |
 | `GET /acciones?recalcular=1` | 👑 | Igual que `GET /acciones`, pero ignora la caché del día. Todas las respuestas traen `desde_cache` |
 | `POST /asistente/responder` | 🔒 | `{ "mensaje": "..." }` (máx. 500) → `{ respuesta, decision: "respondio_solo" \| "paso_a_persona", intencion, borrador, motivo, ms }` |
 | `GET /asistente/estadisticas` | 🔒 | → `{ total, respondidos_solos, porcentaje_solos, ms_promedio, temas: [{ intencion, cantidad }] }` (últimos 7 días) |
-| `GET /negocio` | 🔒 | → `{ nombre, tipo, sedes, horario, domicilio, pagos, tono, bienvenida, preguntas_frecuentes, es_ejemplo }` |
+| `GET /negocio` | 🔒 | → `{ nombre, tipo, sedes, horario, domicilio, pagos, tono, bienvenida, preguntas_frecuentes, es_ejemplo, configurado, es_demo }`. Un negocio nuevo trae campos vacíos y `configurado: false` (el asistente pasa todo a una persona) |
 | `PUT /negocio` | 👑 | El mismo objeto → lo guardado. `400` con `errores` por campo |
-| `GET /clientes` | 🔒 | → `{ perdidos: [{ cliente_id, nombre, dias_sin_volver, volvia_cada, ultima_visita }], mejores: [{ cliente_id, nombre, total_gastado, productos_nuevos }] }` |
-| `GET /reportes/ventas` | 🔒 | → `{ dias: [{ dia, total, whatsapp }] }` (últimos 30 días de datos) |
+| `GET /clientes` | 🔒 | → `{ perdidos: [{ cliente_id, nombre, telefono, dias_sin_volver, volvia_cada, ultima_visita }], mejores: [{ cliente_id, nombre, telefono, total_gastado, productos_nuevos }] }` |
+| `GET /reportes/ventas` | 👑 | → `{ dias: [{ dia, total, whatsapp }] }` (últimos 30 días hasta hoy; en la demo, hasta su última venta) |
 | `GET /webhook/whatsapp` | 🔓 | Verificación de Meta (`hub.verify_token`) → devuelve `hub.challenge`, o `403` |
 | `POST /webhook/whatsapp` | 🔓 | Mensajes de WhatsApp Business. Exige la firma `x-hub-signature-256` de Meta, si no → `401`. **No probado con una cuenta real de Meta** |
 
@@ -274,7 +294,10 @@ Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con
 | `POST /acciones/{id}/hecha` | Botón "Marcar como hecha" | Sharith | Kevin |
 | `GET /adn` | El ADN de tus ventas | Harold | Kevin |
 | `POST /analizar-chat` | Analiza un chat | Harold | Kevin |
-| `POST /subir-ventas` | Subir ventas | Sharith | Rediseño |
+| `POST /subir-ventas` | Cargar datos (ventas, productos y clientes) | Sharith | Rediseño |
+| `/productos`, `/caja/*` | Caja y Productos | Datos reales | Datos reales |
+| `/yo`, `/terminos/aceptar`, `/negocio/estado`, `/negocio/datos` | Términos, guía de primer uso, Borrar mis datos | Datos reales | Datos reales |
+| `/solicitudes/*`, `/plataforma/negocios` | Negocios (equipo VendeMás) | Datos reales | Datos reales |
 | `/demo/*`, `/solicitudes`, `/equipo` | Inicio público, login y Equipo | Rediseño | Rediseño |
 | `/asistente/*`, `/negocio`, `/webhook/whatsapp` | Asistente de WhatsApp y Mi negocio | Rediseño | Rediseño |
 | `/clientes`, `/reportes/ventas` | Clientes e Inicio de la app | Rediseño (consultas de Harold) | Rediseño |

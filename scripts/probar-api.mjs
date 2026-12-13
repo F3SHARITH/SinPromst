@@ -1,5 +1,6 @@
 // =====================================================================
-// probar-api.mjs · Prueba las 4 rutas de la API contra docs/contrato.md
+// probar-api.mjs · Prueba la API contra docs/contrato.md (con las cuentas de la DEMO)
+// Las pruebas con un negocio REAL (aislamiento entre negocios) están en probar-negocio-real.mjs
 // ---------------------------------------------------------------------
 // Uso (desde la raíz del proyecto, después de desplegar):
 //   node scripts/probar-api.mjs
@@ -123,8 +124,12 @@ revisar("GET /demo/resumen (pública) responde 200 con el total", resumen.codigo
 revisar("El resumen público NO trae los mensajes de WhatsApp", !resumen.cuerpo?.acciones?.some((a) => "mensaje" in a));
 const solicitudMala = await pedir("POST", "/solicitudes", { nombre: "A", correo: "no-es-correo" });
 revisar("POST /solicitudes con datos malos responde 400 con errores por campo", solicitudMala.codigo === 400 && Boolean(solicitudMala.cuerpo?.errores?.correo), `(llegó ${solicitudMala.codigo})`);
-const solicitudBuena = await pedir("POST", "/solicitudes", {
+const solicitudSinTerminos = await pedir("POST", "/solicitudes", {
   nombre: "Prueba automática", negocio: "Negocio de prueba", tipo: "tienda", correo: "prueba@vendemas.example", sedes: 1,
+});
+revisar("POST /solicitudes SIN aceptar los términos responde 400", solicitudSinTerminos.codigo === 400 && Boolean(solicitudSinTerminos.cuerpo?.errores?.acepta_terminos), `(llegó ${solicitudSinTerminos.codigo})`);
+const solicitudBuena = await pedir("POST", "/solicitudes", {
+  nombre: "Prueba automática", negocio: "Negocio de prueba", tipo: "tienda", correo: "prueba@vendemas.example", sedes: 1, acepta_terminos: true,
 });
 revisar("POST /solicitudes válida responde 201", solicitudBuena.codigo === 201, `(llegó ${solicitudBuena.codigo})`);
 
@@ -136,7 +141,9 @@ const recalcularColab = await pedir("GET", "/acciones?recalcular=1");
 revisar("El colaborador no puede recalcular las acciones (403)", recalcularColab.codigo === 403, `(llegó ${recalcularColab.codigo})`);
 tokenActual = tokenGuardado;
 const listaAdmin = await pedir("GET", "/solicitudes");
-revisar("El administrador ve las solicitudes (200)", listaAdmin.codigo === 200 && Array.isArray(listaAdmin.cuerpo?.solicitudes), `(llegó ${listaAdmin.codigo})`);
+revisar("El administrador de un negocio NO ve las solicitudes de otros negocios (403)", listaAdmin.codigo === 403, `(llegó ${listaAdmin.codigo})`);
+const negociosAdmin = await pedir("GET", "/plataforma/negocios");
+revisar("El administrador de un negocio NO ve la lista de negocios (403)", negociosAdmin.codigo === 403, `(llegó ${negociosAdmin.codigo})`);
 
 // 9. Asistente de WhatsApp (usa la IA real: cada mensaje tarda unos segundos)
 const casos = [
@@ -223,6 +230,54 @@ await pedir("GET", "/acciones?recalcular=1");
 const recalcular2 = await pedir("GET", "/acciones?recalcular=1");
 revisar("Recalcular · dos veces seguidas: la segunda sale de la caché (no gasta)", recalcular2.codigo === 200 && recalcular2.cuerpo?.desde_cache === true, `(desde_cache=${recalcular2.cuerpo?.desde_cache})`);
 
-// 14. Resumen
+// 14. Datos reales: cuenta, términos, guía, Caja y roles (con las cuentas demo)
+const yo = await pedir("GET", "/yo");
+revisar("Cuenta · GET /yo dice rol administrador, negocio demo y modo demo", yo.codigo === 200 && yo.cuerpo?.rol === "administrador" && yo.cuerpo?.negocio_id === "demo" && yo.cuerpo?.es_demo === true, `(llegó ${yo.codigo}: ${JSON.stringify(yo.cuerpo)})`);
+const terminosMalos = await pedir("POST", "/terminos/aceptar", { version: "1999-01-01" });
+revisar("Términos · aceptar una versión que no es la vigente responde 400", terminosMalos.codigo === 400, `(llegó ${terminosMalos.codigo})`);
+const terminosBuenos = await pedir("POST", "/terminos/aceptar", { version: yo.cuerpo?.terminos?.version_vigente });
+revisar("Términos · aceptar la versión vigente responde 200", terminosBuenos.codigo === 200 && terminosBuenos.cuerpo?.aceptada === true, `(llegó ${terminosBuenos.codigo})`);
+const estado = await pedir("GET", "/negocio/estado");
+revisar("Guía · GET /negocio/estado trae los 5 pasos", estado.codigo === 200 && estado.cuerpo?.pasos?.length === 5, `(llegó ${estado.codigo})`);
+const borrarDemo = await pedir("DELETE", "/negocio/datos", { confirmacion: "Tienda Doña Carmen (demo)" });
+revisar("Borrar mis datos · en la demo está prohibido (403)", borrarDemo.codigo === 403, `(llegó ${borrarDemo.codigo})`);
+const productosAdmin = await pedir("GET", "/productos");
+revisar("Caja · GET /productos trae los 30 productos de la demo con costo (administrador)", productosAdmin.codigo === 200 && productosAdmin.cuerpo?.productos?.length === 30 && "costo" in productosAdmin.cuerpo.productos[0], `(llegó ${productosAdmin.codigo}, ${productosAdmin.cuerpo?.productos?.length})`);
+const productoConStock = productosAdmin.cuerpo?.productos?.find((p) => p.inventario_actual > 2);
+const ventaDemo = await pedir("POST", "/caja/venta", { items: [{ producto_id: productoConStock?.producto_id, cantidad: 1 }], canal: "local" });
+revisar("Caja · registrar venta en la demo calcula el recibo con el precio del servidor (modo_demo, no guarda)", ventaDemo.codigo === 201 && ventaDemo.cuerpo?.modo_demo === true && ventaDemo.cuerpo?.total === productoConStock?.precio, `(llegó ${ventaDemo.codigo}: ${JSON.stringify(ventaDemo.cuerpo).slice(0, 160)})`);
+const ventaSinStock = await pedir("POST", "/caja/venta", { items: [{ producto_id: productoConStock?.producto_id, cantidad: productoConStock?.inventario_actual + 1 }] });
+revisar("Caja · vender más de lo que hay responde 409", ventaSinStock.codigo === 409, `(llegó ${ventaSinStock.codigo})`);
+const ventaVacia = await pedir("POST", "/caja/venta", { items: [] });
+revisar("Caja · una venta sin productos responde 400", ventaVacia.codigo === 400, `(llegó ${ventaVacia.codigo})`);
+const clientesCaja = await pedir("GET", "/caja/clientes");
+revisar("Caja · GET /caja/clientes trae los 150 clientes de la demo", clientesCaja.codigo === 200 && clientesCaja.cuerpo?.clientes?.length === 150, `(llegó ${clientesCaja.codigo})`);
+const clienteMalo = await pedir("POST", "/caja/clientes", { nombre: "A", telefono: "123" });
+revisar("Caja · cliente nuevo con datos malos responde 400 con errores", clienteMalo.codigo === 400 && Boolean(clienteMalo.cuerpo?.errores?.telefono), `(llegó ${clienteMalo.codigo})`);
+const cargaProductos = await pedir("POST", "/subir-ventas", { modo: "validar", tipo: "productos", filas: [
+  { producto_id: "X1", nombre: "Producto bueno", categoria: "Prueba", costo: "100", precio: "200", inventario_actual: "5" },
+  { producto_id: "X2", nombre: "Costo mayor", costo: "300", precio: "200", inventario_actual: "1" },
+] });
+revisar("Cargar datos · productos: 1 válido y 1 con costo mayor al precio", cargaProductos.codigo === 200 && cargaProductos.cuerpo?.validas === 1 && cargaProductos.cuerpo?.total_errores === 1, `(llegó ${cargaProductos.codigo}: ${JSON.stringify(cargaProductos.cuerpo).slice(0, 160)})`);
+const ventaProductoInexistente = await pedir("POST", "/subir-ventas", { modo: "validar", tipo: "ventas", filas: [
+  { venta_id: "Z1", fecha: "2026-12-12", producto_id: "NO-EXISTE", cantidad: "1", precio_unitario: "100" },
+] });
+revisar("Cargar datos · una venta de un producto que no existe en el negocio se rechaza", ventaProductoInexistente.cuerpo?.total_errores === 1 && /no está en tus productos/.test(ventaProductoInexistente.cuerpo?.errores?.[0]?.error ?? ""), `(${JSON.stringify(ventaProductoInexistente.cuerpo).slice(0, 160)})`);
+const invitarDemo = await pedir("POST", "/equipo", { nombre: "Persona prueba", correo: "persona@vendemas.example" });
+revisar("Equipo · invitar en la demo no crea a nadie (modo_demo)", invitarDemo.codigo === 200 && invitarDemo.cuerpo?.modo_demo === true, `(llegó ${invitarDemo.codigo})`);
+tokenActual = tokenColaborador;
+const productosColab = await pedir("GET", "/productos");
+revisar("Colaborador · ve los productos para vender, pero SIN el costo", productosColab.codigo === 200 && productosColab.cuerpo?.productos?.length > 0 && !("costo" in productosColab.cuerpo.productos[0]), `(llegó ${productosColab.codigo})`);
+const ventaColab = await pedir("POST", "/caja/venta", { items: [{ producto_id: productoConStock?.producto_id, cantidad: 1 }], canal: "whatsapp" });
+revisar("Colaborador · puede registrar ventas en la Caja (201)", ventaColab.codigo === 201, `(llegó ${ventaColab.codigo})`);
+const editarColab = await pedir("PUT", `/productos/${productoConStock?.producto_id}`, { precio: 1 });
+revisar("Colaborador · NO puede cambiar precios (403)", editarColab.codigo === 403, `(llegó ${editarColab.codigo})`);
+const ventasColab = await pedir("GET", "/reportes/ventas");
+revisar("Colaborador · NO ve el reporte de ventas en plata (403)", ventasColab.codigo === 403, `(llegó ${ventasColab.codigo})`);
+const borrarColab = await pedir("DELETE", "/negocio/datos", { confirmacion: "x" });
+revisar("Colaborador · NO puede borrar los datos del negocio (403)", borrarColab.codigo === 403, `(llegó ${borrarColab.codigo})`);
+tokenActual = tokenGuardado;
+
+// 15. Resumen
 console.log(`\nResultado: ${pasaron} pasaron, ${fallaron} fallaron.`);
 process.exit(fallaron === 0 ? 0 : 1);
