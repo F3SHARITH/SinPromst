@@ -12,7 +12,7 @@
 // y lo dice ("dato de ejemplo").
 // =====================================================================
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
   IconArrowRight, IconBolt, IconBrandWhatsapp, IconBuildingSkyscraper, IconBuildingStore, IconFileSpreadsheet,
@@ -70,9 +70,22 @@ const SERVICIOS_APOYO = [
   ['Amplify', 'publica la app'],
 ]
 
+const PANTALLA_COMPACTA = '(max-width: 520px)'
+
+function observarPantallaCompacta(actualizar) {
+  const consulta = window.matchMedia(PANTALLA_COMPACTA)
+  consulta.addEventListener('change', actualizar)
+  return () => consulta.removeEventListener('change', actualizar)
+}
+
+function leerPantallaCompacta() {
+  return typeof window !== 'undefined' && window.matchMedia(PANTALLA_COMPACTA).matches
+}
+
 export default function InicioPublico() {
   const { usuario, entrarDemo } = useSesion()
   const navegar = useNavigate()
+  const compacta = useSyncExternalStore(observarPantallaCompacta, leerPantallaCompacta, leerPantallaCompacta)
   const [resumen, setResumen] = useState(null)
   const [esEjemplo, setEsEjemplo] = useState(false)
   const [abriendo, setAbriendo] = useState('')
@@ -89,6 +102,12 @@ export default function InicioPublico() {
   }, [])
 
   const total = useContador(resumen?.total_plata_en_juego ?? 0, Boolean(resumen))
+  const datoDemo = (
+    <p className="hero__dato" aria-live="polite">
+      <strong>{pesos(total)}</strong> en juego hoy en la tienda de demo
+      {esEjemplo && <span className="hero__ejemplo"> · dato de ejemplo</span>}
+    </p>
+  )
 
   async function probar(rol) {
     if (usuario) return navegar('/app', { viewTransition: true })
@@ -127,20 +146,20 @@ export default function InicioPublico() {
           <div className="wrap hero__grilla">
             <div className="hero__texto">
               <h1 className="hero__titulo">
-                Tu copiloto de ventas: qué hacer <em>hoy</em> para vender más, de la tienda de barrio a la cadena.
+                {compacta
+                  ? <>Qué hacer <em>hoy</em> para vender más</>
+                  : <>Tu copiloto de ventas: qué hacer <em>hoy</em> para vender más, de la tienda de barrio a la cadena.</>}
               </h1>
               <p className="hero__bajada">
-                VendeMás lee tus ventas, encuentra dónde estás perdiendo plata y te da las 5 acciones del día,
-                cada una con su mensaje de WhatsApp ya escrito.
+                {compacta
+                  ? 'Descubre qué reponer y a qué clientes volver a escribir, con mensajes listos para WhatsApp.'
+                  : 'VendeMás lee tus ventas, encuentra dónde estás perdiendo plata y te da las 5 acciones del día, cada una con su mensaje de WhatsApp ya escrito.'}
               </p>
-              <p className="hero__dato" aria-live="polite">
-                <strong>{pesos(total)}</strong> en juego hoy en la tienda de demo
-                {esEjemplo && <span className="hero__ejemplo"> · dato de ejemplo</span>}
-              </p>
+              {!compacta && datoDemo}
               <div className="hero__botones">
                 <button className="boton boton--principal boton--grande" type="button" disabled={Boolean(abriendo)} onClick={() => probar('administrador')}>
                   <IconShieldCheck size={18} stroke={1.75} aria-hidden="true" />
-                  {abriendo === 'administrador' ? 'Abriendo…' : 'Probar como administrador'}
+                  {abriendo === 'administrador' ? 'Abriendo…' : compacta ? 'Probar la demo' : 'Probar como administrador'}
                 </button>
                 <button className="boton boton--grande" type="button" disabled={Boolean(abriendo)} onClick={() => probar('colaborador')}>
                   <IconUserCheck size={18} stroke={1.75} aria-hidden="true" />
@@ -148,6 +167,7 @@ export default function InicioPublico() {
                 </button>
               </div>
               {errorDemo && <p className="aviso aviso--error" role="alert">{errorDemo}</p>}
+              {compacta && datoDemo}
               <a className="hero__enlace" href="#solicitar">Quiero VendeMás para mi negocio <IconArrowRight size={16} stroke={1.75} aria-hidden="true" /></a>
             </div>
             {resumen ? <EscenaProducto acciones={resumen.acciones} /> : <div className="escena escena--cargando esqueleto" />}

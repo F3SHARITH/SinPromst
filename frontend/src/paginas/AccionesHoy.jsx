@@ -106,23 +106,31 @@ export default function AccionesHoy() {
     )
   }
 
-  // Orden: primero las pendientes por prioridad, al final las hechas
-  const acciones = datos ? [...datos.acciones].sort((a, b) => (a.hecha - b.hecha) || (a.prioridad - b.prioridad)) : []
-  const visibles = filtro === 'todas' ? acciones : acciones.filter((a) => a.tipo === filtro)
-  const hechas = acciones.filter((a) => a.hecha).length
+  const acciones = datos ? [...datos.acciones].sort((a, b) => a.prioridad - b.prioridad) : []
+  const tipos = ['todas', ...new Set(acciones.map((accion) => accion.tipo))]
+  const filtroActivo = tipos.includes(filtro) ? filtro : 'todas'
+  const pendientes = acciones.filter((accion) => !accion.hecha)
+  const completadas = acciones.filter((accion) => accion.hecha)
+  const urgente = pendientes[0]?.id
+  const guardando = marcandoId !== null || recalculando
+  const grupos = [
+    { id: 'acciones-pendientes', titulo: 'Pendientes', acciones: pendientes },
+    { id: 'acciones-completadas', titulo: 'Completadas', acciones: completadas },
+  ].map((grupo) => ({
+    ...grupo,
+    acciones: grupo.acciones.filter((accion) => filtroActivo === 'todas' || accion.tipo === filtroActivo),
+  }))
 
   return (
     <>
       {/* 2. Encabezado con la plata y el avance */}
       <div className="acciones-cabeza">
-        <div>
-          <h1 className="pagina__titulo">Acciones de hoy</h1>
-          <p className="pagina__bajada">{datos ? datos.resumen : 'Buscando dónde está la plata hoy…'}</p>
-        </div>
+        <h1 className="pagina__titulo">Acciones de hoy</h1>
+        <p className="pagina__bajada">{datos ? datos.resumen : 'Buscando dónde está la plata hoy…'}</p>
         {esAdministrador && (
-          <button className="boton" type="button" onClick={recalcular} disabled={recalculando || !datos}>
+          <button className="boton" type="button" onClick={recalcular} disabled={guardando || !datos}>
             <IconRefresh className={recalculando ? 'girando' : ''} size={18} stroke={1.75} aria-hidden="true" />
-            {recalculando ? 'Recalculando… (unos 10 s)' : 'Recalcular'}
+            {recalculando ? 'Recalculando…' : 'Recalcular'}
           </button>
         )}
       </div>
@@ -130,25 +138,31 @@ export default function AccionesHoy() {
       <div className="acciones-resumen">
         <div className="tarjeta acciones-resumen__plata">
           <span>Plata en juego hoy</span>
-          <strong>{formatearPesos(total)}</strong>
+          <strong>{datos ? formatearPesos(total) : '—'}</strong>
         </div>
         <div className="tarjeta acciones-resumen__avance">
-          <span>Acciones hechas</span>
-          <strong>{hechas} de {acciones.length || 5}</strong>
-          <div className="barra-avance" aria-hidden="true">
-            <div style={{ transform: `scaleX(${acciones.length ? hechas / acciones.length : 0})` }} />
-          </div>
+          <span>Avance de hoy</span>
+          {datos ? (
+            <div className="acciones-resumen__conteo">
+              <span><strong>{pendientes.length}</strong> {pendientes.length === 1 ? 'pendiente' : 'pendientes'}</span>
+              <span><strong>{completadas.length}</strong> {completadas.length === 1 ? 'hecha' : 'hechas'}</span>
+            </div>
+          ) : <strong>—</strong>}
+          {acciones.length > 0 && (
+            <div className="barra-avance" aria-hidden="true">
+              <div style={{ transform: `scaleX(${completadas.length / acciones.length})` }} />
+            </div>
+          )}
         </div>
       </div>
 
       {/* 3. Controles: filtro por tipo y vista (la tabla solo en el computador) */}
-      {datos && (
+      {acciones.length > 0 && (
         <div className="acciones-controles">
           <div className="chips" role="group" aria-label="Filtrar por tipo">
-            {/* Orden fijo por prioridad, para que los filtros no "salten" al marcar una acción */}
-            {['todas', ...new Set([...datos.acciones].sort((a, b) => a.prioridad - b.prioridad).map((a) => a.tipo))].map((tipo) => (
-              <button key={tipo} type="button" className={`chip${filtro === tipo ? ' chip--activo' : ''}`}
-                aria-pressed={filtro === tipo} onClick={() => conTransicion(() => setFiltro(tipo))}>
+            {tipos.map((tipo) => (
+              <button key={tipo} type="button" className={`chip${filtroActivo === tipo ? ' chip--activo' : ''}`}
+                aria-pressed={filtroActivo === tipo} onClick={() => conTransicion(() => setFiltro(tipo))}>
                 {tipo === 'todas' ? 'Todas' : NOMBRE_TIPO[tipo] ?? tipo}
               </button>
             ))}
@@ -172,22 +186,30 @@ export default function AccionesHoy() {
         </section>
       )}
 
-      {datos && vista === 'tarjetas' && (
-        <div className="lista-acciones escalonado">
-          {visibles.map((accion) => (
-            <TarjetaAccion key={accion.id} accion={accion} marcando={marcandoId === accion.id} onMarcar={marcarHecha} />
+      {acciones.length > 0 && (
+        <div className={`acciones-tarjetas${vista === 'tabla' ? ' acciones-tarjetas--ocultas' : ''}`}>
+          {grupos.filter((grupo) => grupo.acciones.length).map(({ id, titulo, acciones: visibles }) => (
+            <section key={id} aria-labelledby={id}>
+              <h2 className="acciones-grupo__titulo" id={id}>{titulo}</h2>
+              <div className="lista-acciones escalonado">
+                {visibles.map((accion) => (
+                  <TarjetaAccion key={accion.id} accion={accion} destacada={accion.id === urgente}
+                    marcando={marcandoId === accion.id} guardando={guardando} onMarcar={marcarHecha} />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}
 
-      {datos && vista === 'tabla' && (
-        <div className="tarjeta tabla-contenedor">
+      {acciones.length > 0 && vista === 'tabla' && (
+        <div className="tarjeta tabla-contenedor acciones-tabla">
           <table className="tabla">
             <thead>
               <tr><th>Acción</th><th>Tipo</th><th className="numero">En juego</th><th>Estado</th></tr>
             </thead>
             <tbody>
-              {visibles.map((accion) => {
+              {grupos.flatMap((grupo) => grupo.acciones).map((accion) => {
                 const { icono: Icono, tono } = ESTILO_POR_TIPO[accion.tipo] ?? ESTILO_POR_TIPO.producto_quieto
                 return (
                   <tr key={accion.id}>
@@ -197,7 +219,9 @@ export default function AccionesHoy() {
                     <td>
                       {accion.hecha
                         ? <span className="etiqueta-rol etiqueta-rol--colaborador">Hecha</span>
-                        : <button className="boton boton--fantasma" type="button" disabled={marcandoId === accion.id} onClick={() => marcarHecha(accion.id)}>Marcar hecha</button>}
+                        : <button className="boton boton--fantasma" type="button" disabled={guardando} onClick={() => marcarHecha(accion.id)}>
+                          {marcandoId === accion.id ? 'Guardando…' : 'Marcar hecha'}
+                        </button>}
                     </td>
                   </tr>
                 )

@@ -16,6 +16,20 @@ import './adn.css'
 // Ícono para cada hallazgo (el JSON trae emojis; en la interfaz usamos íconos)
 const ICONO_HALLAZGO = { h1: IconBolt, h2: IconTruckDelivery, h3: IconCamera }
 
+function conclusion({ id, detalle, grafica }) {
+  const [primero, segundo, tercero] = grafica.valores
+
+  if (id === 'h1' && Number.isFinite(primero) && Number.isFinite(tercero)) {
+    return <><strong>{primero} %</strong> de los chats terminan en venta al responder en menos de 5 minutos, frente al <strong>{tercero} %</strong> después de 30 minutos.</>
+  }
+
+  if (id === 'h3' && Number.isFinite(primero) && Number.isFinite(segundo)) {
+    return <>Cierran en venta el <strong>{primero} %</strong> de los chats con foto y el <strong>{segundo} %</strong> de los chats sin foto.</>
+  }
+
+  return detalle
+}
+
 export default function Adn() {
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState('')
@@ -64,8 +78,8 @@ export default function Adn() {
             return (
               <article className="hallazgo" key={hallazgo.id}>
                 <span className="hallazgo__icono"><Icono size={22} stroke={1.75} aria-hidden="true" /></span>
-                <h3>{hallazgo.titulo}</h3>
-                <p>{hallazgo.detalle}</p>
+                <h2>{hallazgo.titulo}</h2>
+                <p className="hallazgo__conclusion">{conclusion(hallazgo)}</p>
                 <GraficaBarras grafica={hallazgo.grafica} />
               </article>
             )

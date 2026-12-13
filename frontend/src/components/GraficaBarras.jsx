@@ -8,6 +8,8 @@ import { useAparecer } from '../hooks/animaciones'
 
 export default function GraficaBarras({ grafica }) {
   const [ref, visible] = useAparecer()
+  if (!grafica.etiquetas.length) return null
+
   const maximo = Math.max(...grafica.valores)
 
   return (
@@ -21,9 +23,9 @@ export default function GraficaBarras({ grafica }) {
             <li className="grafica__fila" key={etiqueta}>
               <div className="grafica__etiqueta">
                 <span>{etiqueta}</span>
-                <strong>{valor}{grafica.unidad}</strong>
+                <strong>{valor}&nbsp;{grafica.unidad}</strong>
               </div>
-              <div className="grafica__fondo" role="img" aria-label={`${etiqueta}: ${valor}${grafica.unidad}`}>
+              <div className="grafica__fondo" aria-hidden="true">
                 <div
                   className={`grafica__barra${valor === maximo ? ' grafica__barra--mayor' : ''}`}
                   style={{ transform: `scaleX(${visible ? ancho / 100 : 0})`, transitionDelay: `${indice * 90}ms` }}
@@ -33,6 +35,11 @@ export default function GraficaBarras({ grafica }) {
           )
         })}
       </ul>
+      <div className="grafica__escala" aria-hidden="true">
+        <span>0&nbsp;{grafica.unidad}</span>
+        <span>50&nbsp;{grafica.unidad}</span>
+        <span>100&nbsp;{grafica.unidad}</span>
+      </div>
     </figure>
   )
 }
