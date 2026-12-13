@@ -297,6 +297,7 @@ h1, h2, h3 {
 
 /* Tonos de íconos y check animado (los usan el inicio público, Acciones y el Inicio de la app) */
 .tono-naranja { background: var(--naranja-100); color: var(--naranja-700); }
+.tono-rojo { color: var(--rojo-600); font-weight: 600; }
 .tono-verde { background: var(--verde-100); color: var(--verde-700); }
 .tono-gris { background: #f1efe8; color: #5f5e5a; }
 .check-dibujado { stroke-dasharray: 24; stroke-dashoffset: 24; animation: dibujar 450ms var(--curva-salida) forwards; }

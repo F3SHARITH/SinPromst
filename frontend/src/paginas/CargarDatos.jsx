@@ -25,12 +25,38 @@ const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).for
 const TIPOS = {
   productos: {
     titulo: 'Productos',
-    explicacion: 'Tu lista de productos con su costo, precio de venta y cuántas unidades tienes. Si un código ya existe, se actualiza.',
-    columnas: ['producto_id', 'nombre', 'categoria', 'costo', 'precio', 'inventario_actual'],
+    explicacion: 'Tu lista de productos y servicios: costo, precio, existencias y los datos para controlar tu inventario (mínimo, proveedor, vencimiento…). Si un código ya existe, se actualiza. La hoja "Instrucciones" del Excel explica cada columna.',
+    columnas: [
+      'producto_id', 'nombre', 'tipo', 'categoria', 'subcategoria', 'marca', 'presentacion', 'unidad_medida',
+      'codigo_barras', 'costo', 'precio', 'iva_porcentaje', 'inventario_actual', 'stock_minimo',
+      'proveedor', 'fecha_vencimiento', 'ubicacion', 'duracion_minutos', 'descripcion',
+    ],
     obligatorias: ['producto_id', 'nombre', 'costo', 'precio', 'inventario_actual'],
     ejemplo: [
-      { producto_id: 'P001', nombre: 'Arroz 500 g', categoria: 'Despensa', costo: 2100, precio: 2800, inventario_actual: 40 },
-      { producto_id: 'P002', nombre: 'Gaseosa 1.5 L', categoria: 'Bebidas', costo: 3000, precio: 4500, inventario_actual: 24 },
+      { producto_id: 'P001', nombre: 'Arroz 500 g', tipo: 'producto', categoria: 'Despensa', subcategoria: 'Granos', marca: 'Marca de ejemplo', presentacion: 'Bolsa 500 g', unidad_medida: 'unidad', codigo_barras: '7700000000017', costo: 2100, precio: 2800, iva_porcentaje: 0, inventario_actual: 40, stock_minimo: 10, proveedor: 'Distribuidora de ejemplo', fecha_vencimiento: '2027-06-30', ubicacion: 'Estante 2', duracion_minutos: '', descripcion: '' },
+      { producto_id: 'P002', nombre: 'Gaseosa 1.5 L', tipo: 'producto', categoria: 'Bebidas', subcategoria: 'Gaseosas', marca: 'Marca de ejemplo', presentacion: 'Botella 1.5 L', unidad_medida: 'unidad', codigo_barras: '7700000000024', costo: 3000, precio: 4500, iva_porcentaje: 19, inventario_actual: 24, stock_minimo: 6, proveedor: 'Distribuidora de ejemplo', fecha_vencimiento: '', ubicacion: 'Nevera', duracion_minutos: '', descripcion: '' },
+      { producto_id: 'S001', nombre: 'Domicilio en el barrio', tipo: 'servicio', categoria: 'Servicios', subcategoria: '', marca: '', presentacion: '', unidad_medida: 'sesion', codigo_barras: '', costo: 0, precio: 2000, iva_porcentaje: 0, inventario_actual: '', stock_minimo: '', proveedor: '', fecha_vencimiento: '', ubicacion: '', duracion_minutos: 20, descripcion: 'Entrega a menos de 10 cuadras' },
+    ],
+    // Hoja "Instrucciones" de la plantilla de Excel: qué es cada columna y qué valores acepta
+    ayuda: [
+      ['producto_id', 'Sí', 'Tu código interno, único. Letras, números, - o _ (máx. 20).', 'P001'],
+      ['nombre', 'Sí', 'Como lo buscas en la caja. Incluye la presentación si ayuda.', 'Arroz 500 g'],
+      ['tipo', 'No', '"producto" (se cuenta en inventario) o "servicio" (no tiene existencias). Vacío = producto.', 'producto'],
+      ['categoria / subcategoria', 'No', 'Para agrupar en reportes.', 'Despensa / Granos'],
+      ['marca', 'No', 'La marca del producto.', ''],
+      ['presentacion', 'No', 'Empaque y tamaño.', 'Bolsa 500 g'],
+      ['unidad_medida', 'No', 'unidad, kg, g, lb, l, ml, paquete, caja, docena, metro, hora o sesion.', 'unidad'],
+      ['codigo_barras', 'No', 'El código EAN del empaque: 8 a 14 números.', '7700000000017'],
+      ['costo', 'Sí', 'Lo que te cuesta a ti, en pesos y sin puntos.', '2100'],
+      ['precio', 'Sí', 'Precio de venta al público, en pesos y sin puntos. No puede ser menor que el costo.', '2800'],
+      ['iva_porcentaje', 'No', 'Tarifa de IVA: 0, 5 o 19.', '19'],
+      ['inventario_actual', 'Sí (productos)', 'Cuántas unidades tienes hoy. En un servicio déjalo vacío.', '40'],
+      ['stock_minimo', 'No', 'Desde cuántas unidades te avisamos que se está acabando. Vacío = 5.', '10'],
+      ['proveedor', 'No', 'A quién se lo compras (solo lo ve el dueño).', ''],
+      ['fecha_vencimiento', 'No', 'AAAA-MM-DD, para productos que se vencen.', '2027-06-30'],
+      ['ubicacion', 'No', 'Dónde está en el local o la bodega.', 'Estante 2'],
+      ['duracion_minutos', 'No', 'Solo servicios: cuánto dura.', '20'],
+      ['descripcion', 'No', 'Detalles para el equipo y el asistente (máx. 200 letras).', ''],
     ],
   },
   clientes: {
@@ -46,11 +72,11 @@ const TIPOS = {
   ventas: {
     titulo: 'Ventas',
     explicacion: 'Lo que sacas de tu caja. Cada fila es un producto vendido. Deja cliente_id vacío si fue un cliente ocasional. Las ventas se SUMAN a las que ya tienes.',
-    columnas: ['venta_id', 'fecha', 'dia_semana', 'cliente_id', 'producto_id', 'cantidad', 'precio_unitario', 'total', 'canal'],
+    columnas: ['venta_id', 'fecha', 'dia_semana', 'cliente_id', 'producto_id', 'cantidad', 'precio_unitario', 'total', 'canal', 'medio_pago'],
     obligatorias: ['venta_id', 'fecha', 'producto_id', 'cantidad', 'precio_unitario'],
     ejemplo: [
-      { venta_id: 'V0001', fecha: hoy, dia_semana: '', cliente_id: 'C001', producto_id: 'P001', cantidad: 2, precio_unitario: 2800, total: 5600, canal: 'local' },
-      { venta_id: 'V0002', fecha: hoy, dia_semana: '', cliente_id: '', producto_id: 'P002', cantidad: 1, precio_unitario: 4500, total: 4500, canal: 'whatsapp' },
+      { venta_id: 'V0001', fecha: hoy, dia_semana: '', cliente_id: 'C001', producto_id: 'P001', cantidad: 2, precio_unitario: 2800, total: 5600, canal: 'local', medio_pago: 'efectivo' },
+      { venta_id: 'V0002', fecha: hoy, dia_semana: '', cliente_id: '', producto_id: 'P002', cantidad: 1, precio_unitario: 4500, total: 4500, canal: 'whatsapp', medio_pago: 'nequi' },
     ],
   },
 }
@@ -118,7 +144,13 @@ async function plantillaExcel(tipo) {
   const XLSX = await import('xlsx')
   const hoja = XLSX.utils.json_to_sheet(TIPOS[tipo].ejemplo, { header: TIPOS[tipo].columnas })
   const libro = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(libro, hoja, TIPOS[tipo].titulo)
+  XLSX.utils.book_append_sheet(libro, hoja, TIPOS[tipo].titulo) // la PRIMERA hoja es la que se lee al subir
+  // Segunda hoja (solo de ayuda): qué es cada columna. Al subir el archivo se ignora.
+  if (TIPOS[tipo].ayuda) {
+    const instrucciones = XLSX.utils.aoa_to_sheet([['Columna', '¿Obligatoria?', 'Qué escribir', 'Ejemplo'], ...TIPOS[tipo].ayuda])
+    instrucciones['!cols'] = [{ wch: 24 }, { wch: 14 }, { wch: 80 }, { wch: 18 }]
+    XLSX.utils.book_append_sheet(libro, instrucciones, 'Instrucciones')
+  }
   XLSX.writeFile(libro, `plantilla-${tipo}-vendemas.xlsx`)
 }
 
@@ -241,6 +273,11 @@ export default function CargarDatos() {
                 <IconDownload size={18} stroke={1.75} aria-hidden="true" /> Plantilla CSV
               </button>
             </div>
+            <p className="campo__ayuda" style={{ margin: '10px 0 0' }}>
+              ¿Cuál uso? Si llenas los datos a mano, usa la de <strong>Excel</strong>. El <strong>CSV</strong> es el mismo
+              contenido en texto simple: úsalo si tu programa de caja o de contabilidad exporta las ventas en CSV
+              (súbelo tal cual, con estas mismas columnas).
+            </p>
           </section>
 
           {/* 2. Zona para soltar el archivo */}

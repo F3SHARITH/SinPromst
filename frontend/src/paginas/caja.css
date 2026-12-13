@@ -173,3 +173,56 @@
   padding-top: 8px;
   border-top: 1px solid var(--borde);
 }
+
+/* ===== Turno de caja (CajaTurno.jsx) ===== */
+.turno-abrir { display: grid; justify-items: center; gap: 10px; text-align: center; max-width: 520px; margin: 0 auto; padding: 32px 24px; }
+.turno-abrir svg { color: var(--verde-600); }
+.turno-abrir h2 { margin: 0; font-size: var(--texto-xl); }
+.turno-abrir p { margin: 0; color: var(--tinta-suave); max-width: 42ch; }
+.turno-abrir__form { display: grid; gap: 12px; width: 100%; max-width: 300px; margin-top: 8px; text-align: left; }
+
+.turno-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}
+.turno-barra__datos { display: grid; gap: 8px; min-width: 0; }
+.turno-barra__estado { display: inline-flex; align-items: center; gap: 8px; font-size: var(--texto-sm); font-weight: 600; color: var(--verde-700); }
+.punto-verde { width: 8px; height: 8px; border-radius: 50%; background: var(--verde-600); box-shadow: 0 0 0 3px var(--verde-100); }
+.turno-barra dl { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; }
+.turno-barra dl div { display: grid; gap: 2px; }
+.turno-barra dt { font-size: var(--texto-xs); color: var(--tinta-tenue); }
+.turno-barra dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 500; }
+.turno-barra__esperado dd { font-family: var(--fuente-titulo); font-size: var(--texto-lg); color: var(--verde-700); }
+.turno-barra__botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.turno-barra__botones .boton { min-height: 44px; }
+
+.turno-historial { margin-top: 16px; padding: 0; }
+.turno-historial summary { padding: 14px 16px; min-height: 44px; box-sizing: border-box; cursor: pointer; font-weight: 600; }
+
+@media (max-width: 860px) {
+  .turno-barra__botones { width: 100%; }
+  .turno-barra__botones .boton { flex: 1 1 0; justify-content: center; }
+}
+
+/* ===== Conectar mi caja (ConectarCaja.jsx) ===== */
+.conectar { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.conectar__opcion { display: grid; gap: 12px; }
+.conectar__opcion > svg { color: var(--verde-600); }
+.conectar__opcion h2 { margin: 0; font-size: var(--texto-lg); }
+.conectar__opcion p, .conectar__opcion ol { margin: 0; color: var(--tinta-suave); }
+.conectar__opcion ol { padding-left: 20px; display: grid; gap: 4px; }
+.conectar__opcion > .boton { justify-self: start; }
+.conectar__estado { font-size: var(--texto-sm); font-weight: 600; color: var(--tinta-tenue) !important; }
+.conectar__estado.activa { color: var(--verde-700) !important; }
+.conectar__llave { display: grid; gap: 8px; padding: 12px; border: 1px dashed var(--verde-600); border-radius: var(--radio-boton); background: var(--verde-100); }
+.conectar__llave strong { display: inline-flex; align-items: center; gap: 6px; font-size: var(--texto-sm); }
+.conectar__llave code, .conectar__url { display: block; overflow-wrap: anywhere; font-size: var(--texto-xs); }
+.conectar__llave .boton { justify-self: start; }
+.conectar__tecnico summary { cursor: pointer; font-size: var(--texto-sm); font-weight: 500; min-height: 44px; display: flex; align-items: center; }
+.conectar__tecnico { display: grid; gap: 8px; }
+.conectar__tecnico pre { margin: 0; padding: 12px; overflow-x: auto; font-size: 12px; background: var(--fondo, #f4f6f4); border-radius: var(--radio-boton); }

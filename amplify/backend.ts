@@ -366,6 +366,12 @@ const permisoIA = new iam.PolicyStatement({
 });
 lambdaAcciones.addToRolePolicy(permisoIA);
 lambdaChat.addToRolePolicy(permisoIA);
+// Leer el texto de las CAPTURAS de chat con Amazon Textract (OCR). Las imágenes van en la
+// misma petición (bytes), así que no se necesita S3 ni ningún otro permiso.
+lambdaChat.addToRolePolicy(new iam.PolicyStatement({
+  actions: ["textract:DetectDocumentText"],
+  resources: ["*"], // Textract no tiene recursos con ARN para esta acción
+}));
 lambdaAsistente.addToRolePolicy(permisoIA);
 
 // 2.4b Asistente: leer/guardar los datos del negocio y escribir/leer su historial
