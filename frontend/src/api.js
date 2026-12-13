@@ -121,6 +121,22 @@ export async function guardarNegocio(datos) {
 
 export const URL_WEBHOOK = API ? `${API}/webhook/whatsapp` : ''
 
+// ---------- Reportes, clientes y subir ventas ----------
+export async function obtenerVentas30Dias() {
+  if (!API) return { dias: [] }
+  return pedir('/reportes/ventas')
+}
+
+export async function obtenerClientes() {
+  if (!API) return { perdidos: [], mejores: [] }
+  return pedir('/clientes')
+}
+
+// modo: "validar" (solo revisa) o "confirmar" (guarda las filas válidas)
+export async function subirVentas(modo, filas) {
+  return pedir('/subir-ventas', { method: 'POST', body: JSON.stringify({ modo, filas }) })
+}
+
 // ---------- Equipo ----------
 export async function obtenerEquipo() {
   if (!API) return { personas: [] }

@@ -1,0 +1,19 @@
+/* clientes.css · Lista de clientes con avatar y botón de WhatsApp */
+
+.clientes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cliente { display: flex; align-items: center; gap: 14px; padding: 14px 16px; transition: transform var(--dur-media) var(--curva-salida), box-shadow var(--dur-media); }
+.cliente:hover { transform: translateY(-2px); box-shadow: var(--sombra-suave); }
+.cliente__avatar {
+  flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--verde-100); color: var(--verde-700); font-weight: 500; font-size: var(--texto-sm);
+}
+.cliente__avatar--oro { background: var(--naranja-100); color: var(--naranja-700); }
+.cliente__datos { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cliente__datos strong { font-weight: 500; }
+.cliente__datos span { font-size: var(--texto-sm); color: var(--tinta-suave); }
+.cliente .boton { flex-shrink: 0; color: var(--verde-700); }
+
+@media (max-width: 520px) {
+  .cliente { flex-wrap: wrap; }
+  .cliente .boton { width: 100%; }
+}

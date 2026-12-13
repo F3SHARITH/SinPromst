@@ -16,7 +16,10 @@ import InicioPublico from './paginas/publico/InicioPublico'
 import AccionesHoy from './paginas/AccionesHoy'
 import Adn from './paginas/Adn'
 import Equipo from './paginas/Equipo'
-import Proximamente from './paginas/Proximamente'
+import Inicio from './paginas/Inicio'
+import SubirVentas from './paginas/SubirVentas'
+import Clientes from './paginas/Clientes'
+import MiNegocio from './paginas/MiNegocio'
 import Asistente from './paginas/asistente/Asistente'
 
 export default function App() {
@@ -29,13 +32,13 @@ export default function App() {
           <Route path="/entrar" element={<Entrar />} />
 
           <Route path="/app" element={<RequiereSesion><Layout /></RequiereSesion>}>
-            <Route index element={<Proximamente titulo="Inicio" descripcion="Tu resumen del día con la plata en juego y el avance de tus acciones." />} />
+            <Route index element={<Inicio />} />
             <Route path="acciones" element={<AccionesHoy />} />
             <Route path="asistente" element={<Asistente />} />
             <Route path="adn" element={<Adn />} />
-            <Route path="clientes" element={<Proximamente titulo="Clientes" descripcion="Quién dejó de venir y quiénes son tus mejores clientes." />} />
-            <Route path="subir-ventas" element={<SoloAdmin><Proximamente titulo="Subir ventas" descripcion="Carga el Excel o CSV de tu caja y revisa cada fila antes de guardar." /></SoloAdmin>} />
-            <Route path="negocio" element={<SoloAdmin><Proximamente titulo="Mi negocio" descripcion="Nombre, sedes, horario, domicilios y formas de pago." /></SoloAdmin>} />
+            <Route path="clientes" element={<Clientes />} />
+            <Route path="subir-ventas" element={<SoloAdmin><SubirVentas /></SoloAdmin>} />
+            <Route path="negocio" element={<SoloAdmin><MiNegocio /></SoloAdmin>} />
             <Route path="equipo" element={<SoloAdmin><Equipo /></SoloAdmin>} />
           </Route>
 

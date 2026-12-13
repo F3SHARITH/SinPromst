@@ -1,0 +1,49 @@
+/* inicio.css · Tablero del día: números, anillo, urgentes, gráfica y accesos */
+
+.tablero-numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.numero-grande { display: grid; gap: 6px; align-content: start; }
+.numero-grande span { display: flex; align-items: center; gap: 6px; font-size: var(--texto-sm); color: var(--tinta-suave); }
+.numero-grande strong { font-family: var(--fuente-titulo); font-weight: 500; font-size: var(--texto-2xl); color: var(--verde-700); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.numero-grande a { display: inline-flex; align-items: center; gap: 4px; color: var(--verde-700); font-size: var(--texto-sm); font-weight: 500; text-decoration: none; }
+.numero-grande a:hover svg { transform: translateX(3px); }
+.numero-grande a svg { transition: transform var(--dur-rapida) var(--curva-salida); }
+
+.numero-anillo { display: flex; align-items: center; gap: 16px; }
+.numero-anillo span { font-size: var(--texto-sm); color: var(--tinta-suave); }
+.numero-anillo p { margin: 2px 0 0; font-weight: 500; }
+.anillo__avance { transition: stroke-dashoffset 1.2s var(--curva-salida); animation: llenar-anillo 1.2s var(--curva-salida); }
+@keyframes llenar-anillo { from { stroke-dashoffset: 213.6; } }
+.anillo__texto { font-family: var(--fuente-titulo); font-size: 17px; fill: var(--tinta); }
+
+.tablero-grilla { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; margin-bottom: 16px; }
+.tablero-subtitulo { font-size: var(--texto-lg); margin-bottom: 14px; }
+
+.urgentes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.urgente {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; border-radius: var(--radio-boton);
+  color: var(--tinta); text-decoration: none; transition: background-color var(--dur-rapida);
+}
+.urgente:hover { background: var(--fondo); }
+.urgente .mini-icono { margin-right: 0; flex-shrink: 0; }
+.urgente__titulo { flex: 1; min-width: 0; font-size: var(--texto-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.urgente strong { font-weight: 500; color: var(--verde-700); font-variant-numeric: tabular-nums; }
+
+.grafica-ventas { margin: 0; }
+.grafica-ventas figcaption { font-size: var(--texto-sm); color: var(--tinta-suave); margin-bottom: 12px; }
+.grafica-ventas figcaption strong { color: var(--tinta); font-weight: 500; }
+.grafica-ventas__svg { width: 100%; height: 160px; display: block; }
+.grafica-ventas__barra { fill: #a9d4bc; transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); transition: transform 700ms var(--curva-salida), fill var(--dur-rapida); }
+.grafica-ventas__barra.visible { transform: scaleY(1); }
+.grafica-ventas__barra.ultima { fill: var(--verde-600); }
+.grafica-ventas__barra:hover { fill: var(--naranja-600); }
+.grafica-ventas__ejes { display: flex; justify-content: space-between; margin-top: 6px; font-size: var(--texto-xs); color: var(--tinta-tenue); }
+
+.accesos { display: flex; gap: 10px; flex-wrap: wrap; }
+
+@media (max-width: 960px) {
+  .tablero-numeros, .tablero-grilla { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anillo__avance { animation: none; transition: none; }
+  .grafica-ventas__barra { transition: none; transform: none; }
+}

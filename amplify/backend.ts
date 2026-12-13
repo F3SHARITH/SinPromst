@@ -36,11 +36,13 @@ import { equipo } from "./functions/equipo/resource";
 import { demoResumen } from "./functions/demo-resumen/resource";
 import { solicitudes } from "./functions/solicitudes/resource";
 import { asistente } from "./functions/asistente/resource";
+import { subirVentas } from "./functions/subir-ventas/resource";
+import { reportes } from "./functions/reportes/resource";
 import { auth } from "./auth/resource";
 
 // Todo lo que se despliega debe estar aquí: lo que falte, no se crea.
 const backend = defineBackend({
-  auth, accionesDeHoy, adn, analizarChat, marcarHecha, demoEntrar, equipo, demoResumen, solicitudes, asistente,
+  auth, accionesDeHoy, adn, analizarChat, marcarHecha, demoEntrar, equipo, demoResumen, solicitudes, asistente, subirVentas, reportes,
 });
 
 const BASE_DATOS = "vendemas";
@@ -157,16 +159,18 @@ const lambdaEquipo = backend.equipo.resources.lambda;
 const lambdaResumen = backend.demoResumen.resources.lambda;
 const lambdaSolicitudes = backend.solicitudes.resources.lambda;
 const lambdaAsistente = backend.asistente.resources.lambda;
+const lambdaSubir = backend.subirVentas.resources.lambda;
+const lambdaReportes = backend.reportes.resources.lambda;
 
 // 2.1 Variables de entorno: así el código no escribe nombres "a mano"
 for (const fn of [backend.accionesDeHoy, backend.marcarHecha]) {
   fn.addEnvironment("TABLA_HECHAS", tablaHechas.tableName);
 }
-for (const fn of [backend.accionesDeHoy, backend.demoResumen]) {
+for (const fn of [backend.accionesDeHoy, backend.demoResumen, backend.reportes]) {
   fn.addEnvironment("TABLA_CACHE", tablaCache.tableName);
 }
 // Nombres que usa el código de Harold (backend/funciones/acciones-de-hoy/athena.mjs)
-for (const fn of [backend.accionesDeHoy, backend.adn, backend.asistente]) {
+for (const fn of [backend.accionesDeHoy, backend.adn, backend.asistente, backend.reportes]) {
   fn.addEnvironment("ATHENA_DATABASE", BASE_DATOS);
   fn.addEnvironment("ATHENA_WORKGROUP", GRUPO_ATHENA);   // si falta, usaría "primary" (sin permiso)
   fn.addEnvironment("ATHENA_MAX_WAIT_MS", "25000");      // 25 s: antes del corte de 30 s de API Gateway
@@ -189,6 +193,12 @@ tablaHechas.grantWriteData(lambdaHecha);
 // Caché: acciones-de-hoy lee y escribe; el inicio público (demo-resumen) SOLO lee
 tablaCache.grantReadWriteData(lambdaAcciones);
 tablaCache.grantReadData(lambdaResumen);
+tablaCache.grantReadWriteData(lambdaReportes);
+
+// 2.2b Subir ventas: SOLO puede ESCRIBIR archivos nuevos "subida-*" en la carpeta de la tabla ventas.
+//      No puede leer, borrar ni tocar los datos originales.
+bucket.grantPut(lambdaSubir, "vendemas/ventas/subida-*");
+backend.subirVentas.addEnvironment("BUCKET_DATOS", BUCKET_DATOS);
 // Solicitudes: la misma Lambda guarda (POST pública) y lista (GET de administrador)
 tablaSolicitudes.grantReadWriteData(lambdaSolicitudes);
 backend.solicitudes.addEnvironment("TABLA_SOLICITUDES", tablaSolicitudes.tableName);
@@ -206,7 +216,7 @@ const permisoCatalogo = new iam.PolicyStatement({
     `arn:aws:glue:${region}:${cuenta}:table/${BASE_DATOS}/*`,
   ],
 });
-for (const fn of [lambdaAcciones, lambdaAdn, lambdaAsistente]) {
+for (const fn of [lambdaAcciones, lambdaAdn, lambdaAsistente, lambdaReportes]) {
   fn.addToRolePolicy(permisoAthena);
   fn.addToRolePolicy(permisoCatalogo);
   bucket.grantRead(fn, "vendemas/*");             // leer los datos de las 4 tablas
@@ -291,6 +301,9 @@ ruta("/asistente/responder", apigwv2.HttpMethod.POST, "RutaAsistenteResponder", 
 ruta("/asistente/estadisticas", apigwv2.HttpMethod.GET, "RutaAsistenteEstadisticas", lambdaAsistente);
 ruta("/negocio", apigwv2.HttpMethod.GET, "RutaNegocioLeer", lambdaAsistente);
 ruta("/negocio", apigwv2.HttpMethod.PUT, "RutaNegocioGuardar", lambdaAsistente); // la Lambda exige administrador
+ruta("/clientes", apigwv2.HttpMethod.GET, "RutaClientes", lambdaReportes);
+ruta("/reportes/ventas", apigwv2.HttpMethod.GET, "RutaReporteVentas", lambdaReportes);
+ruta("/subir-ventas", apigwv2.HttpMethod.POST, "RutaSubirVentas", lambdaSubir); // la Lambda exige administrador
 // Rutas públicas
 ruta("/demo/entrar", apigwv2.HttpMethod.POST, "RutaDemoEntrar", lambdaDemo, true);
 ruta("/demo/resumen", apigwv2.HttpMethod.GET, "RutaDemoResumen", lambdaResumen, true);
@@ -319,6 +332,7 @@ const funciones = {
   "acciones-de-hoy": lambdaAcciones, adn: lambdaAdn, "analizar-chat": lambdaChat,
   "marcar-hecha": lambdaHecha, "demo-entrar": lambdaDemo, equipo: lambdaEquipo,
   "demo-resumen": lambdaResumen, solicitudes: lambdaSolicitudes, asistente: lambdaAsistente,
+  "subir-ventas": lambdaSubir, reportes: lambdaReportes,
 };
 for (const [nombre, fn] of Object.entries(funciones)) {
   const alarma = new cloudwatch.Alarm(pilaAlarmas, `Alarma-${nombre}`, {

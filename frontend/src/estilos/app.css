@@ -288,6 +288,11 @@ h1, h2, h3 {
 }
 .vacio h2 { color: var(--tinta); font-size: var(--texto-lg); }
 
+/* Formulario de Mi negocio */
+.negocio-formulario { display: grid; gap: 16px; max-width: 760px; }
+.negocio-fila { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 0.7fr); gap: 12px; }
+@media (max-width: 640px) { .negocio-fila { grid-template-columns: minmax(0, 1fr); } }
+
 /* ---------- 5. Animaciones ---------- */
 @keyframes subir {
   from { opacity: 0; transform: translateY(12px); }

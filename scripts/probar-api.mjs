@@ -178,6 +178,32 @@ const webhookPost = await pedir("POST", "/webhook/whatsapp", { entry: [] });
 revisar("Webhook · mensaje sin firma de Meta responde 401", webhookPost.codigo === 401, `(llegó ${webhookPost.codigo})`);
 tokenActual = tokenGuardado;
 
-// 12. Resumen
+// 12. Reportes, clientes y subir ventas
+const clientes = await pedir("GET", "/clientes");
+revisar("GET /clientes trae perdidos y mejores", clientes.codigo === 200 && Array.isArray(clientes.cuerpo?.perdidos) && Array.isArray(clientes.cuerpo?.mejores), `(llegó ${clientes.codigo})`);
+const ventas30 = await pedir("GET", "/reportes/ventas");
+revisar("GET /reportes/ventas trae los días con ventas", ventas30.codigo === 200 && ventas30.cuerpo?.dias?.length > 0, `(llegó ${ventas30.codigo})`);
+const filasPrueba = [
+  { venta_id: "T1", fecha: "2026-12-12", dia_semana: "sábado", cliente_id: "C012", producto_id: "P001", cantidad: "2", precio_unitario: "4500", total: "9000", canal: "local" },
+  { venta_id: "T2", fecha: "2026-12-12", dia_semana: "lunes", cliente_id: "C012", producto_id: "P001", cantidad: "1", precio_unitario: "4500", total: "4500", canal: "local" },
+  { venta_id: "T3", fecha: "2026-13-40", cliente_id: "C012", producto_id: "P001", cantidad: "1", precio_unitario: "4500", canal: "local" },
+  { venta_id: "T4", fecha: "2026-12-11", cliente_id: "C012", producto_id: "P002", cantidad: "1", precio_unitario: "32000", total: "1000", canal: "tienda" },
+];
+const validacion = await pedir("POST", "/subir-ventas", { modo: "validar", filas: filasPrueba });
+revisar("Subir ventas · validar: 1 válida y 3 con error, sin guardar", validacion.codigo === 200 && validacion.cuerpo?.validas === 1 && validacion.cuerpo?.total_errores === 3 && !("guardadas" in validacion.cuerpo),
+  `(llegó ${validacion.codigo}: ${JSON.stringify(validacion.cuerpo).slice(0, 200)})`);
+revisar("Subir ventas · el error del día de la semana se explica", validacion.cuerpo?.errores?.some((e) => e.fila === 2 && /sábado/.test(e.error)));
+const sinFilas = await pedir("POST", "/subir-ventas", { modo: "validar", filas: [] });
+revisar("Subir ventas · sin filas responde 400", sinFilas.codigo === 400, `(llegó ${sinFilas.codigo})`);
+const modoMalo = await pedir("POST", "/subir-ventas", { modo: "borrar", filas: filasPrueba });
+revisar("Subir ventas · modo inválido responde 400", modoMalo.codigo === 400, `(llegó ${modoMalo.codigo})`);
+const demasiadas = await pedir("POST", "/subir-ventas", { modo: "validar", filas: Array(501).fill(filasPrueba[0]) });
+revisar("Subir ventas · la cuenta demo tiene tope de 500 filas", demasiadas.codigo === 400, `(llegó ${demasiadas.codigo})`);
+tokenActual = tokenColaborador;
+const subirColab = await pedir("POST", "/subir-ventas", { modo: "validar", filas: filasPrueba });
+revisar("El colaborador recibe 403 en POST /subir-ventas", subirColab.codigo === 403, `(llegó ${subirColab.codigo})`);
+tokenActual = tokenGuardado;
+
+// 13. Resumen
 console.log(`\nResultado: ${pasaron} pasaron, ${fallaron} fallaron.`);
 process.exit(fallaron === 0 ? 0 : 1);
