@@ -16,10 +16,17 @@ const ID_NEGOCIO_VALIDO = /^(demo|n-[a-z0-9]{8})$/;
 const s3 = new S3Client({});
 
 export const COLUMNAS = {
-  ventas: ["venta_id", "fecha", "dia_semana", "cliente_id", "producto_id", "cantidad", "precio_unitario", "total", "canal"],
+  // "medio_pago" va al final: los archivos viejos no lo traen (cuenta como vacío)
+  ventas: ["venta_id", "fecha", "dia_semana", "cliente_id", "producto_id", "cantidad", "precio_unitario", "total", "canal", "medio_pago"],
   // "activo": "no" = producto retirado (no se vende, pero sus ventas viejas conservan el nombre).
   // Vacío o "si" = activo. Los archivos viejos no traen esta columna: cuentan como activos.
-  productos: ["producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual", "activo"],
+  // Desde la plantilla avanzada (v2) van más columnas AL FINAL (los archivos viejos siguen sirviendo).
+  // Un SERVICIO (tipo = "servicio") no maneja existencias: inventario_actual queda vacío.
+  productos: [
+    "producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual", "activo",
+    "tipo", "codigo_barras", "subcategoria", "marca", "presentacion", "unidad_medida", "iva_porcentaje",
+    "stock_minimo", "proveedor", "fecha_vencimiento", "ubicacion", "duracion_minutos", "descripcion",
+  ],
   clientes: ["cliente_id", "nombre", "barrio", "fecha_registro", "telefono"],
 } as const;
 
@@ -28,6 +35,9 @@ export type Fila = Record<string, string>;
 
 // ¿El producto se puede vender? (solo "no" lo retira)
 export const estaActivo = (producto: Fila) => producto.activo !== "no";
+
+// ¿Es un servicio? (no tiene existencias que contar ni descontar)
+export const esServicio = (producto: Fila) => producto.tipo === "servicio";
 
 // Carpeta de una tabla para un negocio (valida el id: nunca se escribe fuera de su carpeta)
 export function carpeta(tabla: Tabla, negocioId: string): string {
