@@ -15,6 +15,7 @@ import { responder, responderError, registrar, leerCuerpoJson } from "../compart
 import { esAdministrador } from "../compartido/roles";
 import { Miembro, negocioDelUsuario } from "../compartido/negocio";
 import { CORREO_VALIDO, UsuarioYaExiste, crearMiembro, retirarMiembro } from "../compartido/usuarios";
+import { dominioRecibeCorreos } from "../compartido/correo";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const MAXIMO_COLABORADORES = 20;
@@ -46,6 +47,10 @@ async function invitar(evento: APIGatewayProxyEventV2WithJWTAuthorizer, miembro:
   if (!CORREO_VALIDO.test(correo)) errores.correo = "Escribe un correo válido";
   if (nombre.length < 2) errores.nombre = "Escribe el nombre de la persona";
   if (Object.keys(errores).length) return responder(400, { error: "Revisa los campos marcados", errores });
+  // La clave temporal llega por correo: si el dominio no recibe correos, la persona nunca podría entrar
+  if (await dominioRecibeCorreos(correo) === "no_recibe") {
+    return responder(400, { error: "Revisa los campos marcados", errores: { correo: `El dominio "${correo.split("@")[1]}" no recibe correos. ¿Lo escribiste bien?` } });
+  }
   if (miembro.esDemo) return responder(200, { modo_demo: true, aviso: "Modo demo: en un negocio real, a esta persona le llegaría un correo con su clave temporal." });
 
   const activos = (await personasDelNegocio(miembro.negocioId)).filter((p) => p.rol === "colaborador" && p.estado === "activo");

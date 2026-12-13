@@ -108,7 +108,7 @@ CloudWatch (logs + 16 alarmas: errores de las 13 Lambdas, 5xx y uso alto de la I
 | **AWS Systems Manager (SSM)** | Guarda cifradas las claves de las cuentas demo | Nunca hay contraseñas en el código ni en el navegador |
 | **Amazon EventBridge** | Cada madrugada prepara las acciones, el ADN y los reportes del día | El primer visitante no espera los ~10 s de Athena + IA |
 | **Amazon CloudWatch** | Logs ordenados y alarmas de errores | Enterarnos de un fallo antes que el usuario |
-| **Amazon SNS** | Envía el correo cuando suena una alarma | Integración directa con CloudWatch |
+| **Amazon SNS** | Envía el correo cuando suena una alarma y cuando llega una solicitud de un negocio nuevo | Integración directa con CloudWatch y Lambda, sin servidor de correo propio |
 
 ## 4. Seguridad y costos
 

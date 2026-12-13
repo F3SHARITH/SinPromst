@@ -134,6 +134,20 @@ try {
   const sinStock = await pedir(colab, "POST", "/caja/venta", { items: [{ producto_id: "R03", cantidad: 4 }] });
   revisar("Real · no deja vender más pan del que hay (quedan 3 → 409)", sinStock.codigo === 409, `(llegó ${sinStock.codigo})`);
 
+  // Retirar un producto: sale de la Caja, no se vende, y se puede reactivar
+  const retirado = await pedir(admin, "PUT", "/productos/R03", { activo: false });
+  revisar("Real · el administrador retira el pan (activo = false)", retirado.codigo === 200 && retirado.cuerpo?.producto?.activo === false, `(llegó ${retirado.codigo}: ${JSON.stringify(retirado.cuerpo).slice(0, 160)})`);
+  const listaColab = await pedir(colab, "GET", "/productos");
+  revisar("Real · el colaborador ya NO ve el pan retirado en la Caja", listaColab.cuerpo?.productos?.length === 2 && !listaColab.cuerpo.productos.some((p) => p.producto_id === "R03"), `(${listaColab.cuerpo?.productos?.map((p) => p.producto_id)})`);
+  const ventaRetirado = await pedir(colab, "POST", "/caja/venta", { items: [{ producto_id: "R03", cantidad: 1 }] });
+  revisar("Real · no se puede vender un producto retirado (400)", ventaRetirado.codigo === 400 && /retirado/.test(ventaRetirado.cuerpo?.error ?? ""), `(llegó ${ventaRetirado.codigo}: ${JSON.stringify(ventaRetirado.cuerpo)})`);
+  const listaAdmin = await pedir(admin, "GET", "/productos");
+  revisar("Real · el administrador sigue viendo el pan (como retirado)", listaAdmin.cuerpo?.productos?.find((p) => p.producto_id === "R03")?.activo === false);
+  const reactivado = await pedir(admin, "PUT", "/productos/R03", { activo: true });
+  revisar("Real · reactivar el pan lo devuelve a la Caja", reactivado.codigo === 200 && reactivado.cuerpo?.producto?.activo === true, `(llegó ${reactivado.codigo})`);
+  const activoMalo = await pedir(admin, "PUT", "/productos/R03", { activo: "quizas" });
+  revisar("Real · 'activo' que no es true/false responde 400", activoMalo.codigo === 400, `(llegó ${activoMalo.codigo})`);
+
   // Ventas históricas por Excel (las de días anteriores)
   const historicas = [1, 2, 3, 4, 5].map((n) => ({ venta_id: `H${n}`, fecha: haceDias(n), cliente_id: n % 2 ? "K1" : "K2", producto_id: "R02", cantidad: "1", precio_unitario: "4200", canal: "whatsapp" }));
   const cargaV = await pedir(admin, "POST", "/subir-ventas", { modo: "confirmar", tipo: "ventas", filas: historicas });

@@ -3,13 +3,15 @@
 // ---------------------------------------------------------------------
 // 1. Lista con búsqueda; las existencias bajas (5 o menos) se resaltan
 // 2. "Editar": cambiar precio o existencias de un producto (PUT /productos/{id})
-// 3. Para cargar muchos de una vez: Cargar datos → Productos
+// 3. "Retirar": el producto sale de la Caja y no se puede vender, pero NO se borra:
+//    sus ventas viejas siguen mostrando su nombre. Se puede "Reactivar" cuando quieras.
+// 4. Para cargar muchos de una vez: Cargar datos → Productos
 // Cada venta de la Caja descuenta las existencias sola.
 // =====================================================================
 
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { IconFileSpreadsheet, IconPackage, IconPencil, IconSearch } from '@tabler/icons-react'
+import { IconArchive, IconArrowBackUp, IconFileSpreadsheet, IconPackage, IconPencil, IconSearch } from '@tabler/icons-react'
 import { editarProducto, obtenerProductos } from '../api'
 import { useAviso } from '../diseno/Avisos'
 import { formatearPesos } from '../formato'
@@ -29,12 +31,27 @@ export default function Productos() {
     obtenerProductos().then((d) => setProductos(d.productos)).catch((e) => setError(e.message))
   }, [])
 
+  // Activos (se venden) y retirados (guardados aparte, se pueden reactivar)
+  const activos = useMemo(() => (productos ?? []).filter((p) => p.activo !== false), [productos])
+  const retirados = useMemo(() => (productos ?? []).filter((p) => p.activo === false), [productos])
   const visibles = useMemo(() => {
     const texto = sinTildes(buscar.trim())
-    return (productos ?? []).filter((p) => !texto || sinTildes(`${p.nombre} ${p.producto_id} ${p.categoria}`).includes(texto))
-  }, [productos, buscar])
-  const pocos = (productos ?? []).filter((p) => p.inventario_actual <= 5).length
-  const valorInventario = (productos ?? []).reduce((suma, p) => suma + (p.costo ?? 0) * p.inventario_actual, 0)
+    return activos.filter((p) => !texto || sinTildes(`${p.nombre} ${p.producto_id} ${p.categoria}`).includes(texto))
+  }, [activos, buscar])
+  const pocos = activos.filter((p) => p.inventario_actual <= 5).length
+  const valorInventario = activos.reduce((suma, p) => suma + (p.costo ?? 0) * p.inventario_actual, 0)
+
+  // Retirar o reactivar un producto (PUT /productos/{id} con activo: false / true)
+  async function cambiarActivo(producto, activo) {
+    if (!activo && !window.confirm(`¿Retirar "${producto.nombre}"? Ya no aparecerá en la Caja. Sus ventas pasadas no se borran y puedes reactivarlo después.`)) return
+    try {
+      const { producto: cambiado, aviso } = await editarProducto(producto.producto_id, { activo })
+      setProductos((lista) => lista.map((p) => (p.producto_id === cambiado.producto_id ? cambiado : p)))
+      avisar(aviso ?? (activo ? `${cambiado.nombre} volvió a la Caja` : `${cambiado.nombre} retirado`))
+    } catch (e) {
+      avisar(e.message)
+    }
+  }
 
   async function guardar(evento) {
     evento.preventDefault()
@@ -70,7 +87,7 @@ export default function Productos() {
         <div>
           <h1 className="pagina__titulo">Productos</h1>
           <p className="pagina__bajada">
-            {productos ? `${productos.length} productos · ${formatearPesos(valorInventario)} en inventario (a costo)` : 'Tu inventario'}
+            {productos ? `${activos.length} productos · ${formatearPesos(valorInventario)} en inventario (a costo)` : 'Tu inventario'}
             {pocos > 0 && <> · <strong style={{ color: 'var(--naranja-texto)' }}>{pocos} con 5 o menos</strong></>}
           </p>
         </div>
@@ -91,7 +108,7 @@ export default function Productos() {
         <section className="tarjeta tabla-contenedor entrada">
           <table className="tabla">
             <thead>
-              <tr><th>Código</th><th>Producto</th><th>Categoría</th><th>Costo</th><th>Precio</th><th>Existencias</th><th><span className="sr-only">Editar</span></th></tr>
+              <tr><th>Código</th><th>Producto</th><th>Categoría</th><th>Costo</th><th>Precio</th><th>Existencias</th><th><span className="sr-only">Editar o retirar</span></th></tr>
             </thead>
             <tbody>
               {visibles.map((p) => (editando?.producto_id === p.producto_id ? (
@@ -123,18 +140,41 @@ export default function Productos() {
                   <td>{formatearPesos(p.costo ?? 0)}</td>
                   <td>{formatearPesos(p.precio)}</td>
                   <td><span className={p.inventario_actual <= 5 ? 'tono-naranja' : ''} style={{ fontWeight: p.inventario_actual <= 5 ? 600 : 400 }}>{p.inventario_actual}</span></td>
-                  <td>
-                    <button className="boton-icono" type="button" aria-label={`Editar ${p.nombre}`}
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <button className="boton-icono" type="button" aria-label={`Editar ${p.nombre}`} title="Editar"
                       onClick={() => setEditando({ producto_id: p.producto_id, precio: p.precio, inventario_actual: p.inventario_actual })}>
                       <IconPencil size={16} stroke={1.75} />
+                    </button>{' '}
+                    <button className="boton-icono" type="button" aria-label={`Retirar ${p.nombre}`} title="Retirar"
+                      onClick={() => cambiarActivo(p, false)}>
+                      <IconArchive size={16} stroke={1.75} />
                     </button>
                   </td>
                 </tr>
               )))}
             </tbody>
           </table>
-          {!visibles.length && <p className="campo__ayuda" style={{ padding: 16 }}>Ningún producto coincide con "{buscar}".</p>}
+          {!visibles.length && <p className="campo__ayuda" style={{ padding: 16 }}>
+            {buscar ? `Ningún producto coincide con "${buscar}".` : 'Todos tus productos están retirados.'}
+          </p>}
         </section>
+      )}
+
+      {/* Los retirados quedan guardados aparte: no se venden, pero se pueden reactivar */}
+      {retirados.length > 0 && (
+        <details className="tarjeta productos-retirados">
+          <summary>Productos retirados ({retirados.length})</summary>
+          <ul>
+            {retirados.map((p) => (
+              <li key={p.producto_id}>
+                <span><strong>{p.nombre}</strong> <span className="campo__ayuda">· {p.producto_id} · {formatearPesos(p.precio)}</span></span>
+                <button className="boton" type="button" onClick={() => cambiarActivo(p, true)}>
+                  <IconArrowBackUp size={16} stroke={1.75} aria-hidden="true" /> Reactivar
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </>
   )

@@ -100,7 +100,8 @@ export async function leerProductos(negocioId) {
   if (guardado && Date.now() - guardado.leidosEn < CINCO_MINUTOS) return guardado.productos;
   // Solo nombre, precio y si hay: el costo y las cantidades exactas no se le dan a la IA
   const filas = await ejecutarDelNegocio(negocioId)(
-    "SELECT nombre, CAST(precio AS BIGINT) AS precio, CAST(inventario_actual AS INTEGER) > 0 AS disponible FROM productos ORDER BY nombre",
+    // Los productos retirados (activo = 'no') no se ofrecen por WhatsApp
+    "SELECT nombre, CAST(precio AS BIGINT) AS precio, CAST(inventario_actual AS INTEGER) > 0 AS disponible FROM productos WHERE coalesce(activo, '') <> 'no' ORDER BY nombre",
   );
   const productos = filas.map((fila) => ({
     nombre: fila.nombre,

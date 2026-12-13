@@ -6,6 +6,8 @@
 //   - entrarConClave: el formulario de login (correo + contraseña)
 //   - entrarComoDemo:  los botones "Probar como…" (los atiende nuestra Lambda)
 //   - renovar:         pide un token nuevo cuando el actual vence (cada hora)
+//   - pedirCodigoClave / cambiarClaveConCodigo: "¿Olvidaste tu contraseña?"
+//     (Cognito manda un código al correo y con él se crea una clave nueva)
 // =====================================================================
 
 import { borrarSesion, datosDelToken, guardarSesion, leerSesion } from './almacen'
@@ -15,8 +17,10 @@ const CLIENTE = import.meta.env.VITE_COGNITO_CLIENT_ID
 const API = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '')
 const URL_COGNITO = `https://cognito-idp.${REGION}.amazonaws.com/`
 
-// Llama a una operación de Cognito (así funciona su API pública)
-async function llamarCognito(operacion, cuerpo) {
+// Llama a una operación de Cognito (así funciona su API pública).
+// "mensajes" permite cambiar el texto de un error según la pantalla
+// (por ejemplo, un código vencido no significa lo mismo en el login que al recuperar la clave).
+async function llamarCognito(operacion, cuerpo, mensajes = {}) {
   const respuesta = await fetch(URL_COGNITO, {
     method: 'POST',
     headers: {
@@ -27,6 +31,12 @@ async function llamarCognito(operacion, cuerpo) {
   })
   const datos = await respuesta.json()
   if (!respuesta.ok) {
+    for (const [tipo, texto] of Object.entries(mensajes)) {
+      if (datos.__type?.includes(tipo)) throw new Error(texto)
+    }
+    if (datos.__type?.includes('LimitExceededException') || datos.__type?.includes('TooManyRequestsException')) {
+      throw new Error('Hiciste muchos intentos seguidos. Espera unos minutos y vuelve a probar.')
+    }
     // Mensajes claros en español para los errores más comunes
     if (datos.__type?.includes('NotAuthorizedException')) throw new Error('Correo o contraseña incorrectos.')
     if (datos.__type?.includes('UserNotFoundException')) throw new Error('Correo o contraseña incorrectos.')
@@ -76,6 +86,30 @@ export async function crearClaveNueva(correo, session, nuevaClave) {
   const tokens = datos.AuthenticationResult
   if (!tokens) throw new Error('No pudimos guardar tu contraseña. Vuelve a entrar con la clave temporal.')
   return abrirSesion({ id_token: tokens.IdToken, refresh_token: tokens.RefreshToken })
+}
+
+// ¿Olvidaste tu contraseña? Paso 1: Cognito manda un código de 6 dígitos al correo.
+// Si el correo no está registrado, Cognito responde igual (no revela quién tiene cuenta).
+export async function pedirCodigoClave(correo) {
+  if (!CLIENTE) throw new Error('Falta configurar VITE_COGNITO_CLIENT_ID.')
+  await llamarCognito('ForgotPassword', { ClientId: CLIENTE, Username: correo.trim() }, {
+    // Quien aún no ha entrado nunca tiene la clave temporal: esa es la que sirve
+    NotAuthorizedException: 'Aún no has entrado por primera vez: usa la clave temporal que te llegó al correo.',
+    InvalidParameterException: 'Esta cuenta no tiene un correo verificado. Pídele ayuda al administrador.',
+  })
+}
+
+// ¿Olvidaste tu contraseña? Paso 2: con el código del correo se guarda la clave nueva
+export async function cambiarClaveConCodigo(correo, codigo, nuevaClave) {
+  await llamarCognito('ConfirmForgotPassword', {
+    ClientId: CLIENTE,
+    Username: correo.trim(),
+    ConfirmationCode: codigo.trim(),
+    Password: nuevaClave,
+  }, {
+    CodeMismatchException: 'El código no coincide. Revisa el último correo que te llegó.',
+    ExpiredCodeException: 'El código venció. Pide uno nuevo.',
+  })
 }
 
 export async function entrarComoDemo(rol) {

@@ -27,7 +27,7 @@ const LIMITE_FILAS = 5000;
 const LIMITE_DEMO = 500; // la cuenta demo pública sube menos, para cuidar los datos de la demo
 const TIPOS = ["ventas", "productos", "clientes"] as const;
 type Tipo = typeof TIPOS[number];
-const CANALES = ["local", "whatsapp", "domicilio"];
+const CANALES = ["local", "whatsapp", "telegram", "domicilio"];
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,20}$/;
 
 type Revision = { limpia?: Fila; error?: string };
@@ -69,7 +69,7 @@ function revisarVenta(fila: Entrada, productos: Set<string>, clientes: Set<strin
   if (total !== cantidad * precio) return { error: `El total debe ser cantidad × precio (${cantidad * precio})` };
 
   const canal = texto("canal").toLowerCase() || "local";
-  if (!CANALES.includes(canal)) return { error: "El canal debe ser local, whatsapp o domicilio" };
+  if (!CANALES.includes(canal)) return { error: "El canal debe ser local, whatsapp, telegram o domicilio" };
 
   return {
     limpia: {

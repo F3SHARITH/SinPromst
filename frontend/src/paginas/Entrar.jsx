@@ -6,12 +6,19 @@
 // 3. El formulario valida antes de enviar y muestra errores claros.
 // 4. PRIMER INGRESO: si la persona entra con la clave temporal que le llegó
 //    al correo, Cognito pide crear su propia contraseña (paso "Crea tu contraseña").
+// 5. ¿OLVIDASTE TU CONTRASEÑA?: Cognito manda un código al correo y con él
+//    la persona crea una clave nueva (pasos "correo" y "código").
+// Siempre hay un botón visible para volver al inicio público.
 // =====================================================================
 
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
-import { IconArrowRight, IconBolt, IconCash, IconFileSpreadsheet, IconShieldCheck, IconUserCheck } from '@tabler/icons-react'
+import {
+  IconArrowLeft, IconArrowRight, IconBolt, IconCash, IconEye, IconEyeOff,
+  IconFileSpreadsheet, IconShieldCheck, IconUserCheck,
+} from '@tabler/icons-react'
 import { useSesion } from '../sesion/SesionContexto'
+import { cambiarClaveConCodigo, pedirCodigoClave } from '../sesion/cognito'
 import './entrar.css'
 
 // Las reglas de contraseña de Cognito, para avisar ANTES de enviar
@@ -23,6 +30,30 @@ function revisarClaveNueva(clave) {
   return ''
 }
 
+const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i
+const DOMINIO_DEMO = '@vendemas.example' // las cuentas demo no tienen correo real
+
+// Campo de contraseña con botón de ojo para mostrar u ocultar lo que se escribe
+function CampoClave({ id, etiqueta, valor, alCambiar, error, autoComplete, ayuda }) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <div className="campo">
+      <label htmlFor={id}>{etiqueta}</label>
+      <div className="campo-clave">
+        <input id={id} type={visible ? 'text' : 'password'} autoComplete={autoComplete}
+          value={valor} onChange={(e) => alCambiar(e.target.value)}
+          aria-invalid={Boolean(error)} aria-describedby={ayuda ? `${id}-ayuda` : undefined} />
+        <button type="button" className="campo-clave__ojo" onClick={() => setVisible(!visible)}
+          aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={visible}>
+          {visible ? <IconEyeOff size={18} stroke={1.75} /> : <IconEye size={18} stroke={1.75} />}
+        </button>
+      </div>
+      {ayuda && <span id={`${id}-ayuda`} className="campo__ayuda">{ayuda}</span>}
+      {error && <span className="campo__error">{error}</span>}
+    </div>
+  )
+}
+
 export default function Entrar() {
   const { usuario, entrar, entrarDemo, crearClave } = useSesion()
   const navegar = useNavigate()
@@ -30,10 +61,13 @@ export default function Entrar() {
   const [correo, setCorreo] = useState('')
   const [clave, setClave] = useState('')
   const [reto, setReto] = useState(null) // { correo, session } en el primer ingreso
+  const [recuperar, setRecuperar] = useState('') // "" | "correo" | "codigo"  (¿olvidaste tu contraseña?)
+  const [codigo, setCodigo] = useState('')
   const [nueva, setNueva] = useState('')
   const [repetida, setRepetida] = useState('')
   const [errores, setErrores] = useState({})
-  const [ocupado, setOcupado] = useState('') // "formulario" | "administrador" | "colaborador" | "clave"
+  const [aviso, setAviso] = useState('')
+  const [ocupado, setOcupado] = useState('') // "formulario" | "administrador" | "colaborador" | "clave" | "recuperar"
 
   // 1. Con sesión abierta no tiene sentido ver el login
   if (usuario) return <Navigate to={ubicacion.state?.desde ?? '/app'} replace />
@@ -56,7 +90,7 @@ export default function Entrar() {
   function enviar(evento) {
     evento.preventDefault()
     const nuevos = {}
-    if (!/^\S+@\S+\.\S+$/.test(correo.trim())) nuevos.correo = 'Escribe un correo válido.'
+    if (!CORREO_VALIDO.test(correo.trim())) nuevos.correo = 'Escribe un correo válido.'
     if (clave.length < 6) nuevos.clave = 'Escribe tu contraseña (o la clave temporal que te llegó al correo).'
     if (Object.keys(nuevos).length) return setErrores(nuevos)
     intentar('formulario', () => entrar(correo, clave))
@@ -70,11 +104,59 @@ export default function Entrar() {
     intentar('clave', () => crearClave(reto.correo, reto.session, nueva))
   }
 
+  // 5a. ¿Olvidaste tu contraseña? Pedir el código al correo
+  async function enviarCorreoRecuperar(evento) {
+    evento.preventDefault()
+    const limpio = correo.trim().toLowerCase()
+    if (!CORREO_VALIDO.test(limpio)) return setErrores({ correo: 'Escribe un correo válido.' })
+    if (limpio.endsWith(DOMINIO_DEMO)) {
+      return setErrores({ correo: 'Las cuentas demo no usan contraseña: entra con los botones "Probar como…".' })
+    }
+    setOcupado('recuperar')
+    setErrores({})
+    try {
+      await pedirCodigoClave(limpio)
+      setCodigo('')
+      setNueva('')
+      setRepetida('')
+      setAviso(`Si ${limpio} tiene una cuenta, te llegó un código de 6 dígitos. Revisa también la carpeta de spam.`)
+      setRecuperar('codigo')
+    } catch (error) {
+      setErrores({ general: error.message })
+    } finally {
+      setOcupado('')
+    }
+  }
+
+  // 5b. Con el código, guardar la clave nueva y entrar de una vez
+  async function enviarCodigo(evento) {
+    evento.preventDefault()
+    const nuevos = {}
+    if (!/^\d{6}$/.test(codigo.trim())) nuevos.codigo = 'El código tiene 6 números.'
+    const problema = revisarClaveNueva(nueva)
+    if (problema) nuevos.nueva = problema
+    else if (nueva !== repetida) nuevos.repetida = 'Las dos contraseñas no coinciden.'
+    if (Object.keys(nuevos).length) return setErrores(nuevos)
+    intentar('recuperar', async () => {
+      await cambiarClaveConCodigo(correo, codigo, nueva)
+      return entrar(correo, nueva)
+    })
+  }
+
+  function volverAlLogin() {
+    setRecuperar('')
+    setErrores({})
+    setAviso('')
+  }
+
+  // Cambiar un campo borra los errores viejos
+  const alCambiar = (fijar) => (valor) => { fijar(valor); setErrores({}) }
+
   return (
     <div className="entrar">
       {/* Lado de marca: qué hace VendeMás (sin cifras inventadas) */}
       <section className="entrar__marca" aria-hidden="true">
-        <Link className="entrar__logo" to="/">Vende<span>Más</span></Link>
+        <Link className="entrar__logo" to="/" tabIndex={-1}>Vende<span>Más</span></Link>
         <div className="entrar__mensaje">
           <p className="entrar__cifra">5 acciones</p>
           <p>para vender más hoy, calculadas con las ventas de tu propio negocio.</p>
@@ -88,30 +170,75 @@ export default function Entrar() {
 
       {/* Lado del formulario */}
       <main className="entrar__panel">
+        {/* Botón visible para regresar a la página pública (antes solo estaba el logo) */}
+        <Link className="boton entrar__volver" to="/">
+          <IconArrowLeft size={18} stroke={1.75} aria-hidden="true" /> Volver al inicio
+        </Link>
+
         {reto ? (
           /* 4. Primer ingreso: crear la contraseña propia */
           <div className="entrar__caja entrada">
             <h1>Crea tu contraseña</h1>
             <p className="entrar__bajada">Es tu primer ingreso. La clave temporal del correo deja de servir cuando crees la tuya.</p>
             <form className="entrar__formulario" onSubmit={enviarClaveNueva} noValidate>
-              <div className="campo">
-                <label htmlFor="nueva">Contraseña nueva</label>
-                <input id="nueva" type="password" autoComplete="new-password" value={nueva}
-                  onChange={(e) => { setNueva(e.target.value); setErrores({}) }} aria-invalid={Boolean(errores.nueva)}
-                  aria-describedby="reglas-clave" />
-                <span id="reglas-clave" className="campo__ayuda">Mínimo 8 caracteres, con mayúscula, minúscula, número y símbolo.</span>
-                {errores.nueva && <span className="campo__error">{errores.nueva}</span>}
-              </div>
-              <div className="campo">
-                <label htmlFor="repetida">Repite la contraseña</label>
-                <input id="repetida" type="password" autoComplete="new-password" value={repetida}
-                  onChange={(e) => { setRepetida(e.target.value); setErrores({}) }} aria-invalid={Boolean(errores.repetida)} />
-                {errores.repetida && <span className="campo__error">{errores.repetida}</span>}
-              </div>
+              <CampoClave id="nueva" etiqueta="Contraseña nueva" valor={nueva} alCambiar={alCambiar(setNueva)}
+                error={errores.nueva} autoComplete="new-password"
+                ayuda="Mínimo 8 caracteres, con mayúscula, minúscula, número y símbolo." />
+              <CampoClave id="repetida" etiqueta="Repite la contraseña" valor={repetida} alCambiar={alCambiar(setRepetida)}
+                error={errores.repetida} autoComplete="new-password" />
               {errores.general && <p className="aviso aviso--error" role="alert">{errores.general}</p>}
               <button className="boton boton--principal" type="submit" disabled={Boolean(ocupado)}>
                 {ocupado === 'clave' ? 'Guardando…' : 'Guardar y entrar'}
                 <IconArrowRight size={18} stroke={1.75} aria-hidden="true" />
+              </button>
+            </form>
+          </div>
+        ) : recuperar === 'correo' ? (
+          /* 5a. ¿Olvidaste tu contraseña? Paso 1: el correo */
+          <div className="entrar__caja entrada">
+            <h1>Recupera tu contraseña</h1>
+            <p className="entrar__bajada">Escribe el correo con el que entras. Te mandaremos un código para crear una contraseña nueva.</p>
+            <form className="entrar__formulario" onSubmit={enviarCorreoRecuperar} noValidate>
+              <div className="campo">
+                <label htmlFor="correo-recuperar">Correo</label>
+                <input id="correo-recuperar" type="email" autoComplete="email" placeholder="tu@correo.com"
+                  value={correo} onChange={(e) => alCambiar(setCorreo)(e.target.value)}
+                  aria-invalid={Boolean(errores.correo)} />
+                {errores.correo && <span className="campo__error">{errores.correo}</span>}
+              </div>
+              {errores.general && <p className="aviso aviso--error" role="alert">{errores.general}</p>}
+              <button className="boton boton--principal" type="submit" disabled={Boolean(ocupado)}>
+                {ocupado === 'recuperar' ? 'Enviando…' : 'Enviar código'}
+                <IconArrowRight size={18} stroke={1.75} aria-hidden="true" />
+              </button>
+              <button className="entrar__olvido" type="button" onClick={volverAlLogin}>Ya la recordé, volver a entrar</button>
+            </form>
+          </div>
+        ) : recuperar === 'codigo' ? (
+          /* 5b. ¿Olvidaste tu contraseña? Paso 2: código + clave nueva */
+          <div className="entrar__caja entrada">
+            <h1>Crea una contraseña nueva</h1>
+            {aviso && <p className="aviso aviso--info" role="status">{aviso}</p>}
+            <form className="entrar__formulario" onSubmit={enviarCodigo} noValidate>
+              <div className="campo">
+                <label htmlFor="codigo">Código del correo</label>
+                <input id="codigo" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456"
+                  value={codigo} onChange={(e) => alCambiar(setCodigo)(e.target.value.replace(/\D/g, ''))}
+                  aria-invalid={Boolean(errores.codigo)} />
+                {errores.codigo && <span className="campo__error">{errores.codigo}</span>}
+              </div>
+              <CampoClave id="nueva-recuperar" etiqueta="Contraseña nueva" valor={nueva} alCambiar={alCambiar(setNueva)}
+                error={errores.nueva} autoComplete="new-password"
+                ayuda="Mínimo 8 caracteres, con mayúscula, minúscula, número y símbolo." />
+              <CampoClave id="repetida-recuperar" etiqueta="Repite la contraseña" valor={repetida} alCambiar={alCambiar(setRepetida)}
+                error={errores.repetida} autoComplete="new-password" />
+              {errores.general && <p className="aviso aviso--error" role="alert">{errores.general}</p>}
+              <button className="boton boton--principal" type="submit" disabled={Boolean(ocupado)}>
+                {ocupado === 'recuperar' ? 'Guardando…' : 'Guardar y entrar'}
+                <IconArrowRight size={18} stroke={1.75} aria-hidden="true" />
+              </button>
+              <button className="entrar__olvido" type="button" onClick={() => { setRecuperar('correo'); setErrores({}) }}>
+                No me llegó: pedir otro código
               </button>
             </form>
           </div>
@@ -142,17 +269,15 @@ export default function Entrar() {
               <div className="campo">
                 <label htmlFor="correo">Correo</label>
                 <input id="correo" type="email" autoComplete="email" placeholder="tu@correo.com"
-                  value={correo} onChange={(e) => { setCorreo(e.target.value); setErrores({}) }}
+                  value={correo} onChange={(e) => alCambiar(setCorreo)(e.target.value)}
                   aria-invalid={Boolean(errores.correo)} />
                 {errores.correo && <span className="campo__error">{errores.correo}</span>}
               </div>
-              <div className="campo">
-                <label htmlFor="clave">Contraseña</label>
-                <input id="clave" type="password" autoComplete="current-password"
-                  value={clave} onChange={(e) => { setClave(e.target.value); setErrores({}) }}
-                  aria-invalid={Boolean(errores.clave)} />
-                {errores.clave && <span className="campo__error">{errores.clave}</span>}
-              </div>
+              <CampoClave id="clave" etiqueta="Contraseña" valor={clave} alCambiar={alCambiar(setClave)}
+                error={errores.clave} autoComplete="current-password" />
+              <button className="entrar__olvido" type="button" onClick={() => { setRecuperar('correo'); setErrores({}) }}>
+                ¿Olvidaste tu contraseña?
+              </button>
               {errores.general && <p className="aviso aviso--error" role="alert">{errores.general}</p>}
               <button className="boton boton--principal" type="submit" disabled={Boolean(ocupado)}>
                 {ocupado === 'formulario' ? 'Entrando…' : 'Entrar'}

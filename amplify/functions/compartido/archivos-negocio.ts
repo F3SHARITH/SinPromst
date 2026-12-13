@@ -17,12 +17,17 @@ const s3 = new S3Client({});
 
 export const COLUMNAS = {
   ventas: ["venta_id", "fecha", "dia_semana", "cliente_id", "producto_id", "cantidad", "precio_unitario", "total", "canal"],
-  productos: ["producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual"],
+  // "activo": "no" = producto retirado (no se vende, pero sus ventas viejas conservan el nombre).
+  // Vacío o "si" = activo. Los archivos viejos no traen esta columna: cuentan como activos.
+  productos: ["producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual", "activo"],
   clientes: ["cliente_id", "nombre", "barrio", "fecha_registro", "telefono"],
 } as const;
 
 export type Tabla = keyof typeof COLUMNAS | "chats";
 export type Fila = Record<string, string>;
+
+// ¿El producto se puede vender? (solo "no" lo retira)
+export const estaActivo = (producto: Fila) => producto.activo !== "no";
 
 // Carpeta de una tabla para un negocio (valida el id: nunca se escribe fuera de su carpeta)
 export function carpeta(tabla: Tabla, negocioId: string): string {

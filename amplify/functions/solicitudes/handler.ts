@@ -14,18 +14,25 @@
 //   - "sitio_web" es un campo trampa invisible: si viene lleno, era un robot
 //   - API Gateway la limita a 1 petición por segundo
 //   - cada solicitud se borra sola a los 60 días (TTL)
+//   - el servidor revisa que el dominio del correo SÍ reciba correos (registro MX)
+// Al llegar una solicitud nueva, el equipo VendeMás recibe un correo de aviso
+// (tema SNS "TemaSolicitudes"). Si el aviso falla, la solicitud igual se guarda.
 // =====================================================================
 
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from "aws-lambda";
 import { randomBytes, randomUUID } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
 import { responder, responderError, registrar, leerCuerpoJson } from "../compartido/respuestas";
 import { esPlataforma, subDelUsuario } from "../compartido/negocio";
 import { CORREO_VALIDO, UsuarioYaExiste, crearMiembro } from "../compartido/usuarios";
+import { dominioRecibeCorreos, esCorreoDePrueba } from "../compartido/correo";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const sns = new SNSClient({});
 const TIPOS = ["tienda", "minimercado", "cadena", "otro"];
+const NOMBRE_TIPO: Record<string, string> = { tienda: "Tienda de barrio", minimercado: "Minimercado", cadena: "Cadena", otro: "Otro" };
 const SESENTA_DIAS = 60 * 24 * 60 * 60;
 const VERSION_TERMINOS = "2026-12-13"; // la misma de amplify/functions/cuenta/handler.ts
 
@@ -66,11 +73,20 @@ async function crear(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<A
   const { solicitud, errores } = validar(datos);
   if (Object.keys(errores).length) return responder(400, { error: "Revisa los campos marcados", errores });
 
-  // 2. Guardar la solicitud (se borra sola a los 60 días), con la versión de términos que aceptó
+  // 2. ¿El dominio del correo recibe correos? (atrapa errores como "gmial.com")
+  if (await dominioRecibeCorreos(solicitud.correo) === "no_recibe") {
+    return responder(400, {
+      error: "Revisa los campos marcados",
+      errores: { correo: `El dominio "${solicitud.correo.split("@")[1]}" no recibe correos. ¿Lo escribiste bien?` },
+    });
+  }
+
+  // 3. Guardar la solicitud (se borra sola a los 60 días), con la versión de términos que aceptó
+  const id = randomUUID();
   await dynamo.send(new PutCommand({
     TableName: process.env.TABLA_SOLICITUDES,
     Item: {
-      id: randomUUID(),
+      id,
       ...solicitud,
       estado: "pendiente",
       acepto_terminos_version: VERSION_TERMINOS,
@@ -80,7 +96,35 @@ async function crear(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<A
   }));
   // En el registro NO van datos personales: solo el tipo de negocio
   registrar("info", "solicitud_recibida", { tipo: solicitud.tipo, sedes: solicitud.sedes });
+
+  // 4. Avisar al equipo VendeMás por correo (las solicitudes de prueba ".example" no avisan)
+  if (!esCorreoDePrueba(solicitud.correo)) await avisarSolicitudNueva(solicitud);
   return responder(201, { recibida: true });
+}
+
+// Manda el correo de aviso por SNS. Si falla, NO se pierde la solicitud: queda en la tabla
+// y se ve en la pantalla "Negocios" de la plataforma; solo se anota el error en los logs.
+async function avisarSolicitudNueva(solicitud: ReturnType<typeof validar>["solicitud"]) {
+  if (!process.env.TEMA_SOLICITUDES) return;
+  const lineas = [
+    "Llegó una solicitud nueva para usar VendeMás.",
+    "",
+    `Negocio: ${solicitud.negocio}`,
+    `Tipo: ${NOMBRE_TIPO[solicitud.tipo] ?? solicitud.tipo} · Sedes: ${solicitud.sedes}`,
+    `Quién la envía: ${solicitud.nombre} (${solicitud.correo})`,
+  ];
+  if (solicitud.mensaje) lineas.push(`Mensaje: ${solicitud.mensaje}`);
+  lineas.push("", "Para aprobarla o rechazarla, entra a VendeMás con tu cuenta de plataforma → Negocios.");
+  try {
+    await sns.send(new PublishCommand({
+      TopicArn: process.env.TEMA_SOLICITUDES,
+      // El asunto de SNS: sin saltos de línea y de máximo 100 letras
+      Subject: `VendeMás: nueva solicitud de ${solicitud.negocio}`.replace(/\s+/g, " ").slice(0, 99),
+      Message: lineas.join("\n"),
+    }));
+  } catch (error) {
+    registrar("error", "aviso_solicitud_fallo", { motivo: (error as Error).name });
+  }
 }
 
 async function listar(): Promise<APIGatewayProxyResultV2> {
