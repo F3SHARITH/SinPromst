@@ -87,7 +87,7 @@ API Gateway (HTTP API · autorizador de Cognito · límite de peticiones)
         ├── /yo, /terminos, /negocio/estado, /negocio/datos ► Lambda cuenta (términos, guía, borrar mis datos)
         ├── /equipo, /solicitudes/*/aprobar ► Lambdas equipo y solicitudes ──► Cognito (crear y retirar usuarios)
         ├── GET  /clientes, /reportes ► Lambda reportes ──► Athena (consultas de Harold) + caché
-        ├── GET  /adn · POST /analizar-chat ► Lambdas de Harold ──► Athena / Textract (capturas) / Bedrock
+        ├── GET  /adn · POST /analizar-chat ► Lambdas de Harold ──► Athena / Rekognition (capturas) / Bedrock
         └── POST /demo/entrar ───────► Lambda demo-entrar ──► SSM (clave cifrada) ──► Cognito
 
 Telegram ──► /webhook/telegram/{negocio} (clave secreta por negocio) ──► Lambda asistente ──► pedidos (DynamoDB)
@@ -110,7 +110,7 @@ AWS Budgets (USD 5 al mes, aviso al 85 % y al 100 % pronosticado) ──► corr
 | **AWS Lambda** | La lógica de cada ruta de la API | Serverless: solo cobra cuando se usa |
 | **Amazon API Gateway** | La puerta de entrada HTTPS de la app | Límite de peticiones y CORS sin código extra |
 | **Amazon Bedrock** | La IA que redacta mensajes, responde a clientes y analiza chats | Modelos administrados, pago por uso |
-| **Amazon Textract** | Lee el texto de las capturas de chat que se suben para analizar | OCR administrado: sin entrenar modelos ni guardar las imágenes |
+| **Amazon Rekognition** | Lee el texto de las capturas de chat que se suben para analizar (DetectText) | Visión administrada, vista en la clase 7: sin entrenar modelos ni guardar las imágenes. (Textract está bloqueado en la cuenta del hackathon) |
 | **Amazon Cognito** | Login, 3 roles (plataforma, administrador, colaborador), invitaciones con clave temporal | Usuarios administrados; gratis hasta 10.000 al mes |
 | **Amazon DynamoDB** | 10 tablas: miembros y negocios, acciones hechas, caché del día, datos del negocio, historial del asistente, solicitudes, **turnos de caja**, **PQR** y pedidos de Telegram | Pago por petición; el TTL borra solo lo viejo; recuperación a 35 días en caja y PQR |
 | **AWS Systems Manager (SSM)** | Guarda cifradas las claves de las cuentas demo y el token del bot de Telegram de cada negocio | Nunca hay secretos en el código ni en el navegador |

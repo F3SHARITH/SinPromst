@@ -421,11 +421,12 @@ const permisoIA = new iam.PolicyStatement({
 });
 lambdaAcciones.addToRolePolicy(permisoIA);
 lambdaChat.addToRolePolicy(permisoIA);
-// Leer el texto de las CAPTURAS de chat con Amazon Textract (OCR). Las imágenes van en la
+// Leer el texto de las CAPTURAS de chat con Amazon Rekognition (DetectText), como en la clase 7.
+// (Textract está bloqueado en la cuenta del hackathon por la organización.) Las imágenes van en la
 // misma petición (bytes), así que no se necesita S3 ni ningún otro permiso.
 lambdaChat.addToRolePolicy(new iam.PolicyStatement({
-  actions: ["textract:DetectDocumentText"],
-  resources: ["*"], // Textract no tiene recursos con ARN para esta acción
+  actions: ["rekognition:DetectText"],
+  resources: ["*"], // DetectText con bytes no usa recursos con ARN
 }));
 lambdaAsistente.addToRolePolicy(permisoIA);
 

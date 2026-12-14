@@ -15,6 +15,14 @@
 //   - API Gateway la limita a 1 petición por segundo
 //   - cada solicitud se borra sola a los 60 días (TTL)
 //   - el servidor revisa que el dominio del correo SÍ reciba correos (registro MX)
+// APROBACIÓN AUTOMÁTICA: si la solicitud cumple los REQUISITOS, el negocio se crea solo y al
+// dueño le llega su clave temporal de inmediato. Requisitos:
+//   1. Correo real y propio: el dominio recibe correos, no es de prueba (.example) y no hay
+//      otra cuenta con ese correo. (La clave temporal llega a ESE correo: si no es suyo, no entra.)
+//   2. Celular colombiano: 10 dígitos que empiezan por 3.
+//   3. Ciudad y dirección del negocio.
+// Si algo no se puede confirmar, la solicitud queda PENDIENTE para revisión manual del Admin,
+// con la lista de lo que falló. Una misma persona no puede dejar varias solicitudes abiertas.
 // Al llegar una solicitud nueva, el equipo VendeMás recibe un correo de aviso
 // (tema SNS "TemaSolicitudes"). Si el aviso falla, la solicitud igual se guarda.
 // =====================================================================
@@ -48,6 +56,10 @@ function validar(datos: Record<string, unknown>) {
     correo: texto(datos.correo, 120).toLowerCase(),
     sedes: Number(datos.sedes ?? 1),
     mensaje: texto(datos.mensaje, 500),
+    // Celular: se quitan espacios, guiones y el +57 (queda 3XXXXXXXXX)
+    celular: String(datos.celular ?? "").replace(/[\s()-]/g, "").replace(/^\+?57/, "").slice(0, 15),
+    ciudad: texto(datos.ciudad, 60),
+    direccion: texto(datos.direccion, 120),
   };
   const errores: Record<string, string> = {};
   if (solicitud.nombre.length < 2) errores.nombre = "Escribe tu nombre";
@@ -55,6 +67,9 @@ function validar(datos: Record<string, unknown>) {
   if (!TIPOS.includes(solicitud.tipo)) errores.tipo = "Elige el tipo de negocio";
   if (!CORREO_VALIDO.test(solicitud.correo)) errores.correo = "Escribe un correo válido";
   if (!Number.isInteger(solicitud.sedes) || solicitud.sedes < 1 || solicitud.sedes > 500) errores.sedes = "Las sedes van de 1 a 500";
+  if (!/^3\d{9}$/.test(solicitud.celular)) errores.celular = "Celular de 10 dígitos que empiece por 3";
+  if (solicitud.ciudad.length < 3) errores.ciudad = "Escribe la ciudad o municipio del negocio";
+  if (solicitud.direccion.length < 5) errores.direccion = "Escribe la dirección del negocio";
   if (datos.acepta_terminos !== true) errores.acepta_terminos = "Debes aceptar los términos y la política de datos";
   return { solicitud, errores };
 }
@@ -74,52 +89,111 @@ async function crear(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<A
   if (Object.keys(errores).length) return responder(400, { error: "Revisa los campos marcados", errores });
 
   // 2. ¿El dominio del correo recibe correos? (atrapa errores como "gmial.com")
-  if (await dominioRecibeCorreos(solicitud.correo) === "no_recibe") {
+  const dominio = await dominioRecibeCorreos(solicitud.correo);
+  if (dominio === "no_recibe") {
     return responder(400, {
       error: "Revisa los campos marcados",
       errores: { correo: `El dominio "${solicitud.correo.split("@")[1]}" no recibe correos. ¿Lo escribiste bien?` },
     });
   }
 
-  // 3. Guardar la solicitud (se borra sola a los 60 días), con la versión de términos que aceptó
-  const id = randomUUID();
-  await dynamo.send(new PutCommand({
-    TableName: process.env.TABLA_SOLICITUDES,
-    Item: {
-      id,
-      ...solicitud,
-      estado: "pendiente",
-      acepto_terminos_version: VERSION_TERMINOS,
-      recibidaEn: new Date().toISOString(),
-      expira: Math.floor(Date.now() / 1000) + SESENTA_DIAS,
-    },
-  }));
-  // En el registro NO van datos personales: solo el tipo de negocio
-  registrar("info", "solicitud_recibida", { tipo: solicitud.tipo, sedes: solicitud.sedes });
+  // 3. ¿Ya hay una solicitud de este correo? Una sola abierta por persona.
+  //    El mensaje no dice si el correo tiene cuenta (así nadie averigua correos ajenos).
+  const anteriores = await solicitudesDelCorreo(solicitud.correo);
+  if (anteriores.some((a) => a.estado === "pendiente")) {
+    return responder(200, { recibida: true, aprobada_automaticamente: false, mensaje: "Ya tenemos una solicitud con este correo y la estamos revisando." });
+  }
+  if (anteriores.some((a) => a.estado === "aprobada")) {
+    return responder(200, { recibida: true, aprobada_automaticamente: false, mensaje: "Si este correo ya tiene cuenta, entra con él o usa \"¿Olvidaste tu contraseña?\"." });
+  }
 
-  // 4. Avisar al equipo VendeMás por correo (las solicitudes de prueba ".example" no avisan)
-  if (!esCorreoDePrueba(solicitud.correo)) await avisarSolicitudNueva(solicitud);
-  return responder(201, { recibida: true });
+  // 4. Los requisitos (celular, ciudad y dirección ya se validaron arriba)
+  const requisitos = [
+    { requisito: "correo_real", cumple: dominio === "recibe" && !esCorreoDePrueba(solicitud.correo),
+      detalle: esCorreoDePrueba(solicitud.correo) ? "Correo de prueba (.example)" : dominio === "recibe" ? "El dominio recibe correos" : "No se pudo confirmar el dominio a tiempo" },
+    { requisito: "celular", cumple: true, detalle: "Celular colombiano válido" },
+    { requisito: "ubicacion", cumple: true, detalle: `${solicitud.ciudad} · ${solicitud.direccion}` },
+  ];
+
+  // 5. Guardar la solicitud (se borra sola a los 60 días), con la versión de términos que aceptó
+  const item: Record<string, unknown> = {
+    id: randomUUID(), ...solicitud, estado: "pendiente", requisitos,
+    acepto_terminos_version: VERSION_TERMINOS, recibidaEn: new Date().toISOString(),
+    expira: Math.floor(Date.now() / 1000) + SESENTA_DIAS,
+  };
+  await dynamo.send(new PutCommand({ TableName: process.env.TABLA_SOLICITUDES, Item: item }));
+  registrar("info", "solicitud_recibida", { tipo: solicitud.tipo, sedes: solicitud.sedes }); // sin datos personales
+
+  // 6. ¿Cumple todo? Se aprueba sola. Si algo falla al crearla, queda para revisión manual.
+  let aprobada = false;
+  if (requisitos.every((r) => r.cumple)) {
+    try {
+      await aprobarGuardada(item, "automatico");
+      aprobada = true;
+    } catch (error) {
+      const motivo = error instanceof UsuarioYaExiste ? "Ya existe una cuenta con ese correo" : "Falló la aprobación automática";
+      registrar(error instanceof UsuarioYaExiste ? "info" : "error", "aprobacion_automatica_no", { motivo });
+      await dynamo.send(new UpdateCommand({
+        TableName: process.env.TABLA_SOLICITUDES, Key: { id: item.id },
+        UpdateExpression: "SET motivo_revision = :m", ExpressionAttributeValues: { ":m": motivo },
+      }));
+      item.motivo_revision = motivo;
+    }
+  } else {
+    item.motivo_revision = requisitos.filter((r) => !r.cumple).map((r) => r.detalle).join(" · ");
+    await dynamo.send(new UpdateCommand({
+      TableName: process.env.TABLA_SOLICITUDES, Key: { id: item.id },
+      UpdateExpression: "SET motivo_revision = :m", ExpressionAttributeValues: { ":m": item.motivo_revision },
+    }));
+  }
+
+  // 7. Avisar al equipo VendeMás por correo (las solicitudes de prueba ".example" no avisan)
+  if (!esCorreoDePrueba(solicitud.correo)) await avisarSolicitudNueva(solicitud, aprobada, String(item.motivo_revision ?? ""));
+  return responder(201, {
+    recibida: true, aprobada_automaticamente: aprobada,
+    mensaje: aprobada
+      ? `¡Listo! Tu negocio ya está creado. Revisa ${solicitud.correo}: te enviamos tu clave temporal para entrar.`
+      : "Recibimos tu solicitud. El equipo VendeMás la revisará y te escribirá al correo.",
+  });
+}
+
+// Las solicitudes anteriores de un correo (para no dejar varias abiertas)
+async function solicitudesDelCorreo(correo: string) {
+  const filas: Record<string, unknown>[] = [];
+  let desde: Record<string, unknown> | undefined;
+  do {
+    const pagina = await dynamo.send(new ScanCommand({
+      TableName: process.env.TABLA_SOLICITUDES, ExclusiveStartKey: desde,
+      FilterExpression: "correo = :c", ExpressionAttributeValues: { ":c": correo }, ProjectionExpression: "estado",
+    }));
+    filas.push(...(pagina.Items ?? []));
+    desde = pagina.LastEvaluatedKey;
+  } while (desde);
+  return filas;
 }
 
 // Manda el correo de aviso por SNS. Si falla, NO se pierde la solicitud: queda en la tabla
 // y se ve en la pantalla "Negocios" de la plataforma; solo se anota el error en los logs.
-async function avisarSolicitudNueva(solicitud: ReturnType<typeof validar>["solicitud"]) {
+async function avisarSolicitudNueva(solicitud: ReturnType<typeof validar>["solicitud"], aprobada: boolean, motivo: string) {
   if (!process.env.TEMA_SOLICITUDES) return;
   const lineas = [
-    "Llegó una solicitud nueva para usar VendeMás.",
+    aprobada ? "Un negocio nuevo cumplió los requisitos y se APROBÓ AUTOMÁTICAMENTE." : "Llegó una solicitud nueva que NECESITA TU REVISIÓN.",
     "",
     `Negocio: ${solicitud.negocio}`,
     `Tipo: ${NOMBRE_TIPO[solicitud.tipo] ?? solicitud.tipo} · Sedes: ${solicitud.sedes}`,
-    `Quién la envía: ${solicitud.nombre} (${solicitud.correo})`,
+    `Ubicación: ${solicitud.ciudad} · ${solicitud.direccion}`,
+    `Quién la envía: ${solicitud.nombre} (${solicitud.correo} · ${solicitud.celular})`,
   ];
+  if (!aprobada && motivo) lineas.push(`Por qué no se aprobó sola: ${motivo}`);
   if (solicitud.mensaje) lineas.push(`Mensaje: ${solicitud.mensaje}`);
-  lineas.push("", "Para aprobarla o rechazarla, entra a VendeMás con tu cuenta de plataforma → Negocios.");
+  lineas.push("", aprobada
+    ? "No tienes que hacer nada. Si es falso, recházalo en VendeMás → Negocios."
+    : "Para aprobarla o rechazarla, entra a VendeMás con tu cuenta de Admin VendeMás → Negocios.");
   try {
     await sns.send(new PublishCommand({
       TopicArn: process.env.TEMA_SOLICITUDES,
       // El asunto de SNS: sin saltos de línea y de máximo 100 letras
-      Subject: `VendeMás: nueva solicitud de ${solicitud.negocio}`.replace(/\s+/g, " ").slice(0, 99),
+      Subject: `VendeMás: ${aprobada ? "negocio nuevo aprobado" : "solicitud por revisar"} · ${solicitud.negocio}`.replace(/\s+/g, " ").slice(0, 99),
       Message: lineas.join("\n"),
     }));
   } catch (error) {
@@ -148,32 +222,45 @@ async function aprobar(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise
   if (!solicitud) return responderError(404, "Esa solicitud no existe");
   if (solicitud.estado && solicitud.estado !== "pendiente") return responderError(409, "Esa solicitud ya fue revisada");
 
-  // 2. Crear al dueño en Cognito (le llega su clave temporal) y unirlo al negocio nuevo
-  const negocioId = nuevoIdNegocio();
-  const quien = subDelUsuario(evento);
+  // 2. Crear el negocio y a su dueño (la misma función de la aprobación automática)
   try {
-    await crearMiembro({ correo: String(solicitud.correo), nombre: String(solicitud.nombre), rol: "administrador", negocioId, invitadoPor: quien });
+    const negocioId = await aprobarGuardada(solicitud, subDelUsuario(evento));
+    return responder(201, { aprobada: true, negocio_id: negocioId, aviso: "Al dueño le llegará un correo con su clave temporal." });
   } catch (error) {
     if (error instanceof UsuarioYaExiste) return responderError(409, "Ya existe un usuario con ese correo");
     throw error;
   }
+}
 
-  // 3. El negocio (empieza VACÍO: sin productos, clientes ni ventas)
+// Crea el negocio y a su dueño a partir de una solicitud guardada. La usan la aprobación
+// automática (aprobadoPor = "automatico") y la manual del Admin (aprobadoPor = su sub).
+// Lanza UsuarioYaExiste si ya hay una cuenta con ese correo.
+async function aprobarGuardada(solicitud: Record<string, unknown>, aprobadoPor: string): Promise<string> {
+  // 1. El dueño en Cognito (le llega su clave temporal) unido al negocio nuevo
+  const negocioId = nuevoIdNegocio();
+  await crearMiembro({ correo: String(solicitud.correo), nombre: String(solicitud.nombre), rol: "administrador", negocioId, invitadoPor: aprobadoPor });
+
+  // 2. El negocio (empieza VACÍO: sin productos, clientes ni ventas)
   const fecha = new Date().toISOString();
   await dynamo.send(new PutCommand({
     TableName: process.env.TABLA_NEGOCIOS,
-    Item: { negocio_id: negocioId, nombre: solicitud.negocio, tipo: solicitud.tipo, sedes: solicitud.sedes, estado: "activo", creadoEn: fecha, aprobadoPor: quien },
+    Item: {
+      negocio_id: negocioId, nombre: solicitud.negocio, tipo: solicitud.tipo, sedes: solicitud.sedes, estado: "activo",
+      ciudad: solicitud.ciudad ?? "", direccion: solicitud.direccion ?? "", celular: solicitud.celular ?? "",
+      creadoEn: fecha, aprobadoPor,
+    },
   }));
 
-  // 4. Marcar la solicitud
+  // 3. Marcar la solicitud (la condición evita aprobar dos veces la misma)
   await dynamo.send(new UpdateCommand({
     TableName: process.env.TABLA_SOLICITUDES,
-    Key: { id },
-    UpdateExpression: "SET estado = :estado, negocio_id = :negocio, revisadaEn = :fecha",
-    ExpressionAttributeValues: { ":estado": "aprobada", ":negocio": negocioId, ":fecha": fecha },
+    Key: { id: solicitud.id },
+    UpdateExpression: "SET estado = :estado, negocio_id = :negocio, revisadaEn = :fecha, aprobada_por = :por",
+    ConditionExpression: "estado = :pendiente",
+    ExpressionAttributeValues: { ":estado": "aprobada", ":negocio": negocioId, ":fecha": fecha, ":por": aprobadoPor === "automatico" ? "automatico" : "admin", ":pendiente": "pendiente" },
   }));
-  registrar("info", "negocio_aprobado", { negocio: negocioId, tipo: solicitud.tipo });
-  return responder(201, { aprobada: true, negocio_id: negocioId, aviso: "Al dueño le llegará un correo con su clave temporal." });
+  registrar("info", "negocio_aprobado", { negocio: negocioId, tipo: solicitud.tipo, forma: aprobadoPor === "automatico" ? "automatica" : "manual" });
+  return negocioId;
 }
 
 async function rechazar(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> {

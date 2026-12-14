@@ -1,7 +1,9 @@
 // =====================================================================
 // Negocios.jsx · Pantalla del EQUIPO VENDEMÁS (rol plataforma)
 // ---------------------------------------------------------------------
-// 1. Solicitudes que llegaron desde "Solicitar acceso" del inicio público
+// 1. Solicitudes que llegaron desde "Solicitar acceso" del inicio público.
+//    Las que cumplen los requisitos (correo real, celular, ciudad y dirección) se aprueban SOLAS;
+//    aquí quedan las que necesitan revisión, con el motivo.
 // 2. Aprobar: crea el negocio (vacío) y a su administrador en Cognito;
 //    al dueño le llega un correo con su clave temporal
 // 3. Rechazar
@@ -59,7 +61,7 @@ export default function Negocios() {
   return (
     <>
       <h1 className="pagina__titulo">Negocios</h1>
-      <p className="pagina__bajada">Aprueba los negocios que pidieron VendeMás. Cada uno empieza vacío y ve solo sus datos.</p>
+      <p className="pagina__bajada">Los negocios que cumplen los requisitos entran solos. Aquí revisas los demás. Cada negocio empieza vacío y ve solo sus datos.</p>
       {error && <p className="aviso aviso--error" role="alert">{error}</p>}
 
       {/* 0. Resumen del día: lo que hay que atender */}
@@ -88,7 +90,9 @@ export default function Negocios() {
             <li key={s.id} style={fila}>
               <span>
                 <strong style={{ fontWeight: 600 }}>{s.negocio}</strong> · {NOMBRE_TIPO[s.tipo] ?? s.tipo} · {s.sedes} {Number(s.sedes) === 1 ? 'sede' : 'sedes'}
-                <br /><span style={{ color: 'var(--tinta-suave)', fontSize: 'var(--texto-sm)' }}>{s.nombre} · {s.correo} · {fecha(s.recibidaEn)}</span>
+                <br /><span style={{ color: 'var(--tinta-suave)', fontSize: 'var(--texto-sm)' }}>{s.nombre} · {s.correo}{s.celular ? ` · ${s.celular}` : ''} · {fecha(s.recibidaEn)}</span>
+                {s.ciudad && <><br /><span style={{ color: 'var(--tinta-suave)', fontSize: 'var(--texto-sm)' }}>{s.ciudad} · {s.direccion}</span></>}
+                {s.motivo_revision && <><br /><span className="tono-rojo" style={{ fontSize: 'var(--texto-sm)' }}>No entró sola: {s.motivo_revision}</span></>}
                 {s.mensaje && <><br /><span style={{ fontSize: 'var(--texto-sm)' }}>"{s.mensaje}"</span></>}
               </span>
               <span style={{ display: 'flex', gap: 8 }}>
@@ -110,12 +114,13 @@ export default function Negocios() {
       {negocios?.length > 0 && (
         <section className="tarjeta tabla-contenedor">
           <table className="tabla">
-            <thead><tr><th>Negocio</th><th>Tipo</th><th>Sedes</th><th>Estado</th><th>Desde</th></tr></thead>
+            <thead><tr><th>Negocio</th><th>Tipo</th><th>Ciudad</th><th>Sedes</th><th>Estado</th><th>Desde</th></tr></thead>
             <tbody>
               {negocios.map((n) => (
                 <tr key={n.negocio_id}>
                   <td><IconBuildingStore size={16} stroke={1.75} aria-hidden="true" style={{ verticalAlign: '-3px' }} /> {n.nombre}</td>
                   <td>{NOMBRE_TIPO[n.tipo] ?? n.tipo}</td>
+                  <td>{n.ciudad || '—'}</td>
                   <td>{n.sedes}</td>
                   <td>{n.estado === 'activo' ? 'Activo' : n.estado}</td>
                   <td>{fecha(n.creadoEn)}</td>
@@ -130,7 +135,7 @@ export default function Negocios() {
         <details style={{ marginTop: 24 }}>
           <summary className="campo__ayuda" style={{ cursor: 'pointer' }}>Solicitudes ya revisadas ({revisadas.length})</summary>
           <ul style={{ listStyle: 'none', padding: 0 }}>
-            {revisadas.map((s) => <li key={s.id} style={fila}><span>{s.negocio} · {s.correo}</span><span>{ESTADO[s.estado] ?? s.estado}</span></li>)}
+            {revisadas.map((s) => <li key={s.id} style={fila}><span>{s.negocio} · {s.correo}</span><span>{ESTADO[s.estado] ?? s.estado}{s.aprobada_por === 'automatico' ? ' (automática)' : ''}</span></li>)}
           </ul>
         </details>
       )}

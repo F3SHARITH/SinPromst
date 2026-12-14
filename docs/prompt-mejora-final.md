@@ -18,7 +18,7 @@ prueba contra AWS real y se puede explicar en una sustentación.
 - Producto: copiloto de ventas "de la tienda de barrio a la cadena". 3 roles en pantalla:
   **Admin VendeMás** (grupo `plataforma`), **Dueño del negocio** (`administradores`) y **Empleado** (`colaboradores`).
 - Stack: React 19 + Vite 8 · Amplify Gen 2 (CDK) · API Gateway HTTP · 15 Lambdas · Cognito ·
-  10 tablas DynamoDB · S3 + Glue + Athena · Bedrock · Textract · SNS · CloudWatch · EventBridge · SSM.
+  10 tablas DynamoDB · S3 + Glue + Athena · Bedrock · Rekognition · SNS · CloudWatch · EventBridge · SSM.
 - Demo pública: https://main.d2i5vkwjn22ek7.amplifyapp.com (se publica con cada cambio en `main`).
 - Calificación: AWS 35 % · impacto 25 % · innovación 25 % · funcional 15 %.
 

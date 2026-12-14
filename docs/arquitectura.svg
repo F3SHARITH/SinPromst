@@ -100,7 +100,7 @@
   <text x="1316" y="216" class="s">y chats · privado y cifrado</text>
 
   <rect x="1000" y="270" width="250" height="94" rx="12" class="ia"/>
-  <text x="1016" y="300" class="t">Amazon Bedrock + Textract</text>
+  <text x="1016" y="300" class="t">Amazon Bedrock + Rekognition</text>
   <text x="1016" y="320" class="s">gpt-oss-120b (+ gemma de respaldo)</text>
   <text x="1016" y="336" class="s">redacta mensajes, analiza chats</text>
   <text x="1016" y="352" class="s">y atiende el asistente</text>
@@ -162,5 +162,5 @@
   <rect x="40" y="790" width="1530" height="86" rx="14" fill="#0f1f17"/>
   <text x="62" y="820" font-size="16" font-weight="600" fill="#ffffff">Seguridad y costos</text>
   <text x="62" y="846" font-size="13" fill="#b9cbbf">Permisos mínimos por Lambda · Cognito con roles (401/403) · la IA nunca escribe SQL ni inventa precios · Bedrock limitado a 2 modelos · términos exigidos por la API · CORS cerrado · S3 privado y cifrado</text>
-  <text x="62" y="866" font-size="13" fill="#b9cbbf">Pago por uso · caché diaria (Athena + IA corren 1 vez al día) · tope de 100 MB por consulta · AWS Budgets (USD 5) como código · 167 pruebas automáticas</text>
+  <text x="62" y="866" font-size="13" fill="#b9cbbf">Pago por uso · caché diaria (Athena + IA corren 1 vez al día) · tope de 100 MB por consulta · AWS Budgets (USD 5) como código · 172 pruebas automáticas</text>
 </svg>
