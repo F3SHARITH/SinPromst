@@ -2,6 +2,8 @@
    acciones.css · Pantalla "Acciones de hoy", tarjetas, tabla y avisos
    ===================================================================== */
 
+@import '../estilos/tabla.css';
+
 .acciones-cabeza { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; margin-bottom: 16px; }
 .acciones-cabeza .pagina__titulo { margin: 0; }
 .acciones-cabeza .pagina__bajada { grid-column: 1 / -1; grid-row: 2; margin: 0; }
@@ -83,14 +85,6 @@
 .accion__botones svg { flex-shrink: 0; }
 
 /* ---------- Tabla (vista de computador) ---------- */
-.tabla-contenedor { padding: 0; overflow-x: auto; }
-.tabla { width: 100%; border-collapse: collapse; font-size: var(--texto-sm); }
-.tabla th { text-align: left; font-weight: 500; color: var(--tinta-suave); padding: 12px 16px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
-.tabla td { padding: 12px 16px; border-bottom: 1px solid var(--borde); vertical-align: middle; }
-.tabla tr:last-child td { border-bottom: 0; }
-.tabla tbody tr { transition: background-color var(--dur-rapida); }
-.tabla tbody tr:hover { background: var(--fondo); }
-.tabla .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mini-icono { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; margin-right: 10px; vertical-align: middle; }
 
 /* ---------- Comunes ---------- */

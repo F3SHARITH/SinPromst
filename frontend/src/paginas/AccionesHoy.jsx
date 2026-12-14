@@ -4,7 +4,7 @@
 // 1. Carga las acciones (de la caché del día: menos de 1 s)
 // 2. Encabezado: plata en juego (contador) y avance de acciones hechas
 // 3. Vista de tarjetas o de tabla (en el computador) con filtro por tipo
-// 4. Marcar hecha: se guarda en DynamoDB y la tarjeta se va al final
+// 4. Marcar hecha: se guarda en DynamoDB (en la demo, solo en esta pestaña) y la tarjeta se va al final
 //    con una animación (View Transitions, si el navegador la tiene)
 // 5. Solo el administrador ve "Recalcular" (vuelve a correr Athena + IA)
 // =====================================================================
@@ -71,7 +71,7 @@ export default function AccionesHoy() {
   async function marcarHecha(id) {
     setMarcandoId(id)
     try {
-      const actualizacion = await marcarAccionHecha(id)
+      const actualizacion = await marcarAccionHecha(id, datos.es_demo)
       conTransicion(() => setDatos((actuales) => ({
         ...actuales,
         acciones: actuales.acciones.map((accion) => (accion.id === id ? { ...accion, ...actualizacion } : accion)),

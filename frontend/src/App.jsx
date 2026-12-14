@@ -37,7 +37,9 @@ const Pqr = lazy(() => import('./paginas/pqr/Pqr'))
 const PqrAdmin = lazy(() => import('./paginas/pqr/PqrAdmin'))
 const PqrPublica = lazy(() => import('./paginas/pqr/PqrPublica'))
 const PanelAdmin = lazy(() => import('./paginas/admin/PanelAdmin'))
-const SolicitudesAdmin = lazy(() => import('./paginas/admin/SolicitudesAdmin'))
+const UsoPlataforma = lazy(() => import('./paginas/admin/UsoPlataforma'))
+// "Por aprobar" se abre dentro de Empresas clientes (misma pantalla, otra pestaña)
+const EmpresasPorAprobar = () => <Negocios vistaInicial="por-aprobar" />
 const CargarDatos = lazy(() => import('./paginas/CargarDatos'))
 const MiNegocio = lazy(() => import('./paginas/MiNegocio'))
 const Equipo = lazy(() => import('./paginas/Equipo'))
@@ -84,7 +86,8 @@ export default function App() {
                 <Route path="equipo" element={pantalla('/app/equipo', Equipo)} />
                 <Route path="negocios" element={pantalla('/app/negocios', Negocios)} />
                 <Route path="admin" element={pantalla('/app/admin', PanelAdmin)} />
-                <Route path="admin/solicitudes" element={pantalla('/app/admin/solicitudes', SolicitudesAdmin)} />
+                <Route path="admin/solicitudes" element={pantalla('/app/admin/solicitudes', EmpresasPorAprobar)} />
+                <Route path="admin/uso" element={pantalla('/app/admin/uso', UsoPlataforma)} />
               </Route>
 
               <Route path="*" element={<Navigate to="/" replace />} />

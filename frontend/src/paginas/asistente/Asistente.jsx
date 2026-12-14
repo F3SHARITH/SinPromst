@@ -21,7 +21,7 @@ const NOMBRE_TEMA = {
 }
 
 export default function Asistente() {
-  const { esAdministrador, esColaborador } = useSesion()
+  const { esAdministrador } = useSesion()
   const [pestana, setPestana] = useState('simulador')
   const [negocio, setNegocio] = useState(null)
   const [estadisticas, setEstadisticas] = useState(null)
@@ -79,7 +79,7 @@ export default function Asistente() {
       {negocio && (
         <div className="entrada" key={pestana} role="tabpanel">
           {pestana === 'simulador' && <Simulador bienvenida={negocio.bienvenida} onRespuesta={cargarEstadisticas} />}
-          {pestana === 'respuestas' && esAdministrador && <RespuestasAutomaticas negocio={negocio} onGuardado={setNegocio} />}
+          {pestana === 'respuestas' && esAdministrador && <RespuestasAutomaticas negocio={negocio} onGuardado={(guardado) => setNegocio((actual) => ({ ...actual, ...guardado }))} />}
           {pestana === 'telegram' && esAdministrador && <Telegram />}
           {pestana === 'guia' && <ComoUsarlo esAdministrador={esAdministrador} />}
         </div>

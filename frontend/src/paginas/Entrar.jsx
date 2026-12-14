@@ -18,6 +18,7 @@ import {
   IconFileSpreadsheet, IconShieldCheck, IconUserCheck,
 } from '@tabler/icons-react'
 import { useSesion } from '../sesion/SesionContexto'
+import { puedeVer } from '../diseno/menu'
 import { cambiarClaveConCodigo, pedirCodigoClave } from '../sesion/cognito'
 import './entrar.css'
 
@@ -70,7 +71,14 @@ export default function Entrar() {
   const [ocupado, setOcupado] = useState('') // "formulario" | "administrador" | "colaborador" | "clave" | "recuperar"
 
   // 1. Con sesión abierta no tiene sentido ver el login
-  if (usuario) return <Navigate to={ubicacion.state?.desde ?? '/app'} replace />
+  if (usuario) return <Navigate to={destinoPara(usuario.rol)} replace />
+
+  // A dónde ir al entrar: la pantalla donde estaba la sesión anterior SOLO si este rol puede verla.
+  // (Si antes salió el Admin desde "Uso de la plataforma", el Empleado no debe caer ahí.)
+  function destinoPara(rol) {
+    const desde = ubicacion.state?.desde
+    return desde && rol && puedeVer(rol, desde) ? desde : '/app'
+  }
 
   async function intentar(tipo, accion) {
     setOcupado(tipo)
@@ -78,7 +86,7 @@ export default function Entrar() {
     try {
       const resultado = await accion()
       if (resultado?.reto === 'NUEVA_CLAVE') return setReto(resultado) // 4. primer ingreso
-      navegar(ubicacion.state?.desde ?? '/app', { replace: true, viewTransition: true })
+      navegar(destinoPara(resultado?.rol), { replace: true, viewTransition: true })
     } catch (error) {
       setErrores({ general: error.message })
     } finally {

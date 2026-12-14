@@ -395,6 +395,18 @@ lambdaSolicitudes.addToRolePolicy(new iam.PolicyStatement({
 backend.solicitudes.addEnvironment("CUENTA_AWS", cuenta);
 backend.solicitudes.addEnvironment("TEMA_SOLICITUDES", temaSolicitudes.topicArn);
 
+// Uso de la plataforma (Admin VendeMás): SOLO LECTURA de la actividad de cada negocio, para contar
+// (turnos de caja, acciones hechas, preguntas al asistente, pedidos y ADN). Nunca escribe en ellas.
+for (const [tabla, variable] of [
+  [tablaCaja, "TABLA_CAJA"], [tablaHechas, "TABLA_HECHAS"], [tablaHistorial, "TABLA_HISTORIAL"],
+  [tablaPedidosTelegram, "TABLA_PEDIDOS_TELEGRAM"], [tablaCache, "TABLA_CACHE"],
+] as const) {
+  tabla.grantReadData(lambdaSolicitudes);
+  backend.solicitudes.addEnvironment(variable, tabla.tableName);
+}
+// Saber QUÉ negocios conectaron Telegram: solo los nombres de los parámetros (no lee los tokens)
+lambdaSolicitudes.addToRolePolicy(new iam.PolicyStatement({ actions: ["ssm:DescribeParameters"], resources: ["*"] }));
+
 // 2.2c PQR: su tabla, las capturas en S3 (SOLO la carpeta pqr/, que Athena no lee) y el
 //      mismo aviso por correo de las solicitudes (está en la misma pila: sin círculos)
 tablaPqr.grantReadWriteData(lambdaPqr);
@@ -488,11 +500,12 @@ lambdaEquipo.addToRolePolicy(new iam.PolicyStatement({
 const pilaApi = backend.createStack("vendemas-api");
 
 // Desde qué páginas se puede llamar a la API con el navegador (CORS). Antes era "*" (cualquiera).
-// Solo la página pública de Amplify Hosting y el computador de desarrollo. Se puede cambiar al
-// desplegar con ORIGENES_PERMITIDOS="https://a.com,https://b.com" (sin tocar el código).
+// Solo las páginas de Amplify Hosting (main = la pública; develop = el ambiente de pruebas de la
+// rama Develop) y el computador de desarrollo. Se puede cambiar al desplegar con
+// ORIGENES_PERMITIDOS="https://a.com,https://b.com" (sin tocar el código).
 // Las cajas externas y Telegram no usan navegador: CORS no las afecta.
 const ORIGENES_PERMITIDOS = (process.env.ORIGENES_PERMITIDOS
-  ?? "https://main.d2i5vkwjn22ek7.amplifyapp.com,http://localhost:5173,http://localhost:4173")
+  ?? "https://main.d2i5vkwjn22ek7.amplifyapp.com,https://develop.d2i5vkwjn22ek7.amplifyapp.com,http://localhost:5173,http://localhost:4173")
   .split(",").map((origen) => origen.trim()).filter(Boolean);
 
 const api = new apigwv2.HttpApi(pilaApi, "ApiVendeMas", {
@@ -533,6 +546,7 @@ ruta("/solicitudes", apigwv2.HttpMethod.GET, "RutaSolicitudesListar", lambdaSoli
 ruta("/negocio/registrar", apigwv2.HttpMethod.POST, "RutaNegocioRegistrar", lambdaSolicitudes);
 // Consola del Admin VendeMás: Panel de control y suspender/reactivar negocios
 ruta("/plataforma/resumen", apigwv2.HttpMethod.GET, "RutaPlataformaResumen", lambdaSolicitudes);
+ruta("/plataforma/uso", apigwv2.HttpMethod.GET, "RutaPlataformaUso", lambdaSolicitudes);
 ruta("/plataforma/negocios/{id}/estado", apigwv2.HttpMethod.POST, "RutaPlataformaNegocioEstado", lambdaSolicitudes);
 ruta("/asistente/responder", apigwv2.HttpMethod.POST, "RutaAsistenteResponder", lambdaAsistente);
 ruta("/asistente/estadisticas", apigwv2.HttpMethod.GET, "RutaAsistenteEstadisticas", lambdaAsistente);

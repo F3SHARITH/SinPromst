@@ -319,6 +319,55 @@ try {
   await pedir(plataforma, "POST", `/plataforma/negocios/${extras.registro.negocioId}/estado`, { estado: "activo" });
   const desbloqueado = await pedir(duenoReg, "GET", "/productos");
   revisar("Admin · reactivar lo devuelve a la normalidad (200)", desbloqueado.codigo === 200, `(llegó ${desbloqueado.codigo})`);
+  // ---------- 4d. Admin VendeMás del jurado (botón público del login) ----------
+  // Es un Admin real, pero solo cambia datos de ejemplo y ve ocultos los contactos reales.
+  // (Necesita "npm run usuarios-demo" y "npm run limpiar-demo", que siembra los datos de ejemplo)
+  const OCULTO = "Oculto en la cuenta demo";
+  const entradaJurado = await pedir("", "POST", "/demo/entrar", { rol: "plataforma" });
+  const jurado = entradaJurado.cuerpo?.id_token;
+  revisar("Jurado · el botón «Admin VendeMás» entra con su propia cuenta", entradaJurado.codigo === 200 && Boolean(jurado), `(llegó ${entradaJurado.codigo})`);
+  if (jurado) {
+    const yoJurado = await pedir(jurado, "GET", "/yo");
+    revisar("Jurado · /yo lo reconoce como Admin VendeMás en modo demo", yoJurado.cuerpo?.rol === "plataforma" && yoJurado.cuerpo?.es_demo === true, `(${JSON.stringify(yoJurado.cuerpo)})`);
+    const panelJurado = await pedir(jurado, "GET", "/plataforma/resumen");
+    revisar("Jurado · el Panel de control trae datos (negocios de ejemplo incluidos)", panelJurado.codigo === 200 && panelJurado.cuerpo?.negocios?.activos >= 4 && panelJurado.cuerpo?.solicitudes_pendientes >= 3, `(llegó ${panelJurado.codigo}: ${JSON.stringify(panelJurado.cuerpo?.negocios)})`);
+    const listaJurado = (await pedir(jurado, "GET", "/plataforma/negocios")).cuerpo?.negocios ?? [];
+    const ejemplo = listaJurado.find((n) => n.negocio_id === "demo-n-esquina");
+    const real = listaJurado.find((n) => n.negocio_id === extras.registro?.negocioId);
+    revisar("Jurado · ve los negocios de ejemplo completos y el contacto de los reales oculto", ejemplo?.personas === 3 && real?.celular === OCULTO && real?.direccion === OCULTO, `(ejemplo ${JSON.stringify(ejemplo)}, real ${JSON.stringify(real)})`);
+    const tocarReal = await pedir(jurado, "POST", `/plataforma/negocios/${extras.registro?.negocioId}/estado`, { estado: "suspendido" });
+    revisar("Jurado · NO puede suspender un negocio real (403)", tocarReal.codigo === 403, `(llegó ${tocarReal.codigo})`);
+    const suspEjemplo = await pedir(jurado, "POST", "/plataforma/negocios/demo-n-fruver/estado", { estado: "suspendido" });
+    const reactEjemplo = await pedir(jurado, "POST", "/plataforma/negocios/demo-n-fruver/estado", { estado: "activo" });
+    revisar("Jurado · sí suspende y reactiva un negocio de ejemplo", suspEjemplo.codigo === 200 && suspEjemplo.cuerpo?.estado === "suspendido" && reactEjemplo.cuerpo?.estado === "activo", `(${suspEjemplo.codigo}/${reactEjemplo.codigo})`);
+    const solicitudesJurado = (await pedir(jurado, "GET", "/solicitudes")).cuerpo?.solicitudes ?? [];
+    const solReal = solicitudesJurado.find((x) => x.demo !== true);
+    revisar("Jurado · en Solicitudes los datos de personas reales llegan ocultos", !solReal || (solReal.correo === OCULTO && solReal.nombre === OCULTO), `(${JSON.stringify(solReal)?.slice(0, 160)})`);
+    if (solReal) {
+      const rechazarReal = await pedir(jurado, "POST", `/solicitudes/${solReal.id}/rechazar`);
+      revisar("Jurado · NO puede rechazar una solicitud real (403)", rechazarReal.codigo === 403, `(llegó ${rechazarReal.codigo})`);
+    }
+    const aprobarEjemplo = await pedir(jurado, "POST", "/solicitudes/demo-s-2/aprobar");
+    revisar("Jurado · aprueba una solicitud de ejemplo: crea un negocio de ejemplo sin cuentas ni correos", aprobarEjemplo.codigo === 201 && /^demo-n-/.test(aprobarEjemplo.cuerpo?.negocio_id ?? ""), `(llegó ${aprobarEjemplo.codigo}: ${JSON.stringify(aprobarEjemplo.cuerpo)})`);
+    // Uso de la plataforma: solo conteos por empresa (sin montos ni nombres de personas)
+    const uso = await pedir(jurado, "GET", "/plataforma/uso");
+    const usoEjemplo = uso.cuerpo?.empresas?.find((e) => e.negocio_id === "demo-n-esquina");
+    const sinPrivados = !JSON.stringify(uso.cuerpo ?? {}).match(/total_ventas|abierto_por|@/);
+    revisar("Jurado · Uso de la plataforma: conteos por empresa (Caja, Asistente, Acciones, ADN) sin datos privados", uso.codigo === 200 && uso.cuerpo?.totales?.empresas >= 5 && usoEjemplo?.caja?.ventas_7d > 0 && sinPrivados, `(llegó ${uso.codigo}: ${JSON.stringify(uso.cuerpo?.totales)})`);
+    const usoDueno = await pedir(admin, "GET", "/plataforma/uso");
+    const usoEmpleado = await pedir(colab, "GET", "/plataforma/uso");
+    revisar("Uso de la plataforma · el Dueño y el Empleado NO lo ven (403)", usoDueno.codigo === 403 && usoEmpleado.codigo === 403, `(dueño ${usoDueno.codigo}, empleado ${usoEmpleado.codigo})`);
+    const pqrJurado = (await pedir(jurado, "GET", "/pqr")).cuerpo?.pqr ?? [];
+    const pqrEjemplo = pqrJurado.find((p) => p.radicado === "PQR-DEMO-0001");
+    const pqrReal = pqrJurado.find((p) => p.demo !== true);
+    revisar("Jurado · ve las PQR de ejemplo y las reales sin su contenido", Boolean(pqrEjemplo?.descripcion?.length > 20) && (!pqrReal || pqrReal.descripcion === OCULTO), `(${pqrJurado.length} PQR)`);
+    const atenderEjemplo = await pedir(jurado, "POST", "/pqr/PQR-DEMO-0002/estado", { estado: "en_revision" });
+    revisar("Jurado · atiende una PQR de ejemplo (200)", atenderEjemplo.codigo === 200, `(llegó ${atenderEjemplo.codigo})`);
+    if (pqrReal) {
+      const atenderReal = await pedir(jurado, "POST", `/pqr/${pqrReal.radicado}/estado`, { estado: "en_revision" });
+      revisar("Jurado · NO puede cambiar una PQR real (403)", atenderReal.codigo === 403, `(llegó ${atenderReal.codigo})`);
+    }
+  }
 } finally {
   // ---------- 5. Limpieza: no dejar usuarios ni negocios de prueba ----------
   for (const u of Object.values(usuarios)) {

@@ -40,6 +40,7 @@ import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
 import { AdminAddUserToGroupCommand, CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
 import { CloudWatchClient, DescribeAlarmsCommand } from "@aws-sdk/client-cloudwatch";
 import { BudgetsClient, DescribeBudgetsCommand } from "@aws-sdk/client-budgets";
+import { DescribeParametersCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { responder, responderError, registrar, leerCuerpoJson } from "../compartido/respuestas";
 import { esPlataforma, subDelUsuario } from "../compartido/negocio";
 import { CORREO_VALIDO, UsuarioYaExiste, crearMiembro } from "../compartido/usuarios";
@@ -398,6 +399,100 @@ async function cambiarEstadoNegocio(evento: APIGatewayProxyEventV2WithJWTAuthori
   }
 }
 
+// ---------- GET /plataforma/uso (Uso de la plataforma, Admin VendeMás) ----------
+// Para llevar el CONTROL de qué servicios usa cada empresa. Solo cuenta actividad:
+// nunca devuelve montos, clientes, productos ni quién vendió (las personas se cuentan, no se nombran).
+const ssm = new SSMClient({});
+const SIETE_DIAS_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Lee una tabla completa (por páginas). Son tablas pequeñas: la de un hackathon cabe de sobra.
+async function leerTodo(tabla: string | undefined, opciones: Record<string, unknown> = {}) {
+  const filas: Record<string, unknown>[] = [];
+  let desde: Record<string, unknown> | undefined;
+  do {
+    const pagina = await dynamo.send(new ScanCommand({ TableName: tabla, ExclusiveStartKey: desde, ...opciones }));
+    filas.push(...(pagina.Items ?? []));
+    desde = pagina.LastEvaluatedKey;
+  } while (desde);
+  return filas;
+}
+
+// Qué negocios conectaron su bot de Telegram (solo el NOMBRE del parámetro, nunca el token)
+async function negociosConTelegram(): Promise<Set<string>> {
+  const ids = new Set<string>();
+  let siguiente: string | undefined;
+  do {
+    const r = await ssm.send(new DescribeParametersCommand({
+      ParameterFilters: [{ Key: "Path", Option: "OneLevel", Values: ["/vendemas/telegram"] }], NextToken: siguiente,
+    }));
+    for (const p of r.Parameters ?? []) ids.add(String(p.Name).split("/").pop() ?? "");
+    siguiente = r.NextToken;
+  } while (siguiente);
+  return ids;
+}
+
+async function usoPlataforma(): Promise<APIGatewayProxyResultV2> {
+  const desde = new Date(Date.now() - SIETE_DIAS_MS).toISOString();
+  // 1. Leer todo al mismo tiempo (solo los campos que se cuentan)
+  const [negocios, turnos, hechas, historial, pedidos, telegram] = await Promise.all([
+    leerTodo(process.env.TABLA_NEGOCIOS),
+    leerTodo(process.env.TABLA_CAJA, { FilterExpression: "begins_with(clave, :t)", ExpressionAttributeValues: { ":t": "turno#" } }),
+    leerTodo(process.env.TABLA_HECHAS, { ProjectionExpression: "id" }),
+    leerTodo(process.env.TABLA_HISTORIAL, { ProjectionExpression: "negocio, fecha, decision" }),
+    leerTodo(process.env.TABLA_PEDIDOS_TELEGRAM, { FilterExpression: "begins_with(orden, :p)", ExpressionAttributeValues: { ":p": "pedido#" } }),
+    negociosConTelegram().catch(() => new Set<string>()),
+  ]);
+
+  // 2. Contar por negocio
+  const empresas = await Promise.all(negocios.map(async (n) => {
+    const id = String(n.negocio_id);
+    const base = { negocio_id: id, nombre: n.nombre, estado: n.estado ?? "activo", ciudad: n.ciudad ?? "", demo: n.demo === true };
+    // Las empresas de ejemplo traen su uso inventado (no tienen actividad real)
+    if (n.demo === true && n.uso_demo) return { ...base, ...(n.uso_demo as Record<string, unknown>) };
+
+    const susTurnos = turnos.filter((t) => t.negocio === id);
+    const turnos7 = susTurnos.filter((t) => String(t.abierto_en) >= desde);
+    const preguntas7 = historial.filter((h) => h.negocio === id && String(h.fecha) >= desde);
+    const ultimoAdn = (await dynamo.send(new GetCommand({
+      TableName: process.env.TABLA_CACHE, Key: { clave: `${id}#acciones#ultima` }, ProjectionExpression: "calculadoEn",
+    })).catch(() => ({ Item: undefined }))).Item?.calculadoEn ?? null;
+    return {
+      ...base,
+      caja: {
+        turnos_7d: turnos7.length,
+        ventas_7d: turnos7.reduce((suma, t) => suma + Number(t.cantidad_ventas ?? 0), 0), // cuántas ventas, no cuánto dinero
+        personas: new Set(susTurnos.map((t) => t.abierto_por)).size, // se cuentan, no se nombran
+        abierta: susTurnos.some((t) => t.estado === "abierto"),
+        ultima: susTurnos.map((t) => String(t.abierto_en)).sort().pop() ?? null,
+      },
+      acciones_48h: hechas.filter((h) => String(h.id).startsWith(`${id}#`)).length,
+      asistente: {
+        telegram: telegram.has(id),
+        preguntas_7d: preguntas7.length,
+        respondidas_solo_7d: preguntas7.filter((h) => h.decision === "respondio_solo").length,
+        pedidos_7d: pedidos.filter((p) => p.negocio === id && String(p.fecha) >= desde).length,
+      },
+      adn_calculado_en: ultimoAdn,
+    };
+  }));
+
+  // 3. Totales para la cabecera del módulo
+  type Empresa = { caja?: { turnos_7d?: number; ventas_7d?: number }; acciones_48h?: number; asistente?: { telegram?: boolean; preguntas_7d?: number }; adn_calculado_en?: string | null };
+  const lista = empresas as Empresa[];
+  return responder(200, {
+    totales: {
+      empresas: lista.length,
+      con_caja: lista.filter((e) => (e.caja?.turnos_7d ?? 0) > 0).length,
+      ventas_7d: lista.reduce((suma, e) => suma + (e.caja?.ventas_7d ?? 0), 0),
+      con_telegram: lista.filter((e) => e.asistente?.telegram).length,
+      con_asistente: lista.filter((e) => (e.asistente?.preguntas_7d ?? 0) > 0).length,
+      acciones_48h: lista.reduce((suma, e) => suma + (e.acciones_48h ?? 0), 0),
+      con_adn: lista.filter((e) => e.adn_calculado_en).length,
+    },
+    empresas: empresas.sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), "es")),
+  });
+}
+
 // ---------- GET /plataforma/resumen (Panel de control del Admin VendeMás) ----------
 async function resumenPlataforma(): Promise<APIGatewayProxyResultV2> {
   const hace7 = new Date(Date.now() - 7 * 86400000).toISOString();
@@ -445,6 +540,7 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
       case "GET /plataforma/negocios": return await negocios();
       case "POST /plataforma/negocios/{id}/estado": return await cambiarEstadoNegocio(evento);
       case "GET /plataforma/resumen": return await resumenPlataforma();
+      case "GET /plataforma/uso": return await usoPlataforma();
       default: return responderError(404, "Ruta no encontrada");
     }
   } catch (error) {

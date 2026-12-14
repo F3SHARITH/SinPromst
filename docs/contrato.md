@@ -121,6 +121,8 @@ Ejemplo completo: [`ejemplos/acciones.json`](./ejemplos/acciones.json)
 { "id": "a1", "hecha": true, "fecha": "2026-12-12T09:15:00-05:00" }
 ```
 
+En una cuenta de demo la API confirma con `modo_demo: true`. La página recuerda el avance en la pestaña durante la práctica.
+
 ---
 
 ## 3. `GET /adn` · El ADN de tus ventas
@@ -135,13 +137,13 @@ Ejemplo completo: [`ejemplos/acciones.json`](./ejemplos/acciones.json)
 ```json
 {
   "chats_analizados": 200,
-  "resumen": "Cuando respondes rápido, vendes 3 veces más.",
+  "resumen": "Terminó en venta el 59 % de los chats con respuesta en menos de 5 minutos y el 19 % de los que tardaron más de 30 minutos.",
   "hallazgos": [
     {
       "id": "h1",
       "icono": "⚡",
-      "titulo": "Responder rápido vende 3 veces más",
-      "detalle": "Si respondes en menos de 5 minutos, 6 de cada 10 chats terminan en venta.",
+      "titulo": "Ventas según el tiempo de respuesta",
+      "detalle": "Terminó en venta el 59 % de los chats con respuesta en menos de 5 minutos y el 19 % de los que tardaron más de 30 minutos.",
       "grafica": {
         "tipo": "barras",
         "titulo": "% de chats que terminan en venta",
@@ -154,7 +156,7 @@ Ejemplo completo: [`ejemplos/acciones.json`](./ejemplos/acciones.json)
 }
 ```
 
-`grafica.tipo` siempre es `"barras"` en el MVP. `etiquetas` y `valores` tienen la misma cantidad de elementos.
+`grafica.tipo` siempre es `"barras"` en el MVP. `etiquetas` y `valores` tienen la misma cantidad de elementos. `null` significa que el grupo no tiene chats. Un `0` indica que hubo chats sin compras confirmadas.
 
 Ejemplo completo: [`ejemplos/adn.json`](./ejemplos/adn.json)
 
@@ -162,7 +164,7 @@ Ejemplo completo: [`ejemplos/adn.json`](./ejemplos/adn.json)
 
 ## 4. `POST /analizar-chat` · Analiza un chat
 
-**Para qué:** la tienda pega un chat y la IA (Bedrock) dice por qué se perdió la venta y cómo responder.
+**Para qué:** la tienda pega un chat y la IA (Bedrock) identifica si la compra se concretó, se perdió o quedó sin confirmar, y sugiere cómo responder.
 **Quién la hace:** Harold (H4) · **Quién la usa:** Kevin (K5)
 
 **Petición:** envía exactamente `texto` o `imagenes` (no ambos).
@@ -188,6 +190,7 @@ También acepta el `.txt` exportado de WhatsApp. Limpia las líneas de cifrado y
 
 ```json
 {
+  "estado_venta": "perdida",
   "se_vendio": false,
   "motivo": "La respuesta llegó 2 horas después y el cliente ya había comprado en otro lado.",
   "objecion": "tiempo_de_respuesta",
@@ -196,6 +199,8 @@ También acepta el `.txt` exportado de WhatsApp. Limpia las líneas de cifrado y
   "fuente": "texto"
 }
 ```
+
+`estado_venta` es `"realizada"`, `"perdida"` o `"sin_confirmar"`. `se_vendio` se conserva por compatibilidad y vale `true` cuando `estado_venta` es `"realizada"`.
 
 `objecion` es uno de: `"precio"`, `"domicilio"`, `"tiempo_de_respuesta"`, `"no_hay_producto"`, `"otra"`, `"ninguna"`. `fuente` es `"texto"` o `"imagenes"`.
 

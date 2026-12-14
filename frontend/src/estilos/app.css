@@ -220,8 +220,8 @@ h1, h2, h3 {
 .acciones-cabeza .pagina__bajada { grid-column: 1 / -1; grid-row: 2; margin: 0; }
 .acciones-cabeza .boton { grid-column: 2; grid-row: 1; }
 
-/* Barra inferior: solo en el celular */
-.barra-inferior { display: none; }
+/* Barra inferior y hoja Más: solo en el celular */
+.barra-inferior, .hoja-mas { display: none; }
 
 @media (max-width: 860px) {
   .app { grid-template-columns: minmax(0, 1fr); }
@@ -262,23 +262,28 @@ h1, h2, h3 {
   .barra-inferior a.active { color: var(--verde-700); background: var(--verde-100); }
   .barra-inferior a { position: relative; }
   .barra-inferior .menu-contador { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; }
-}
 
-/* Hoja "Más" del celular (los módulos que no caben en la barra inferior) */
-.hoja-mas {
-  position: fixed;
-  left: 8px;
-  right: 8px;
-  bottom: 74px;
-  z-index: 30;
-  display: grid;
-  gap: 4px;
-  padding: 10px;
-  background: var(--superficie);
-  border: 1px solid var(--borde);
-  border-radius: 16px;
-  box-shadow: var(--sombra-suave);
-  animation: subir var(--dur-media) var(--curva-salida);
+  .hoja-mas {
+    --separacion-inferior: calc(74px + env(safe-area-inset-bottom));
+    --separacion-superior: max(8px, env(safe-area-inset-top));
+    position: fixed;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: var(--separacion-inferior);
+    max-height: calc(100vh - var(--separacion-inferior) - var(--separacion-superior));
+    max-height: calc(100dvh - var(--separacion-inferior) - var(--separacion-superior));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    z-index: 30;
+    display: grid;
+    gap: 4px;
+    padding: 10px;
+    background: var(--superficie);
+    border: 1px solid var(--borde);
+    border-radius: 16px;
+    box-shadow: var(--sombra-suave);
+    animation: subir var(--dur-media) var(--curva-salida);
+  }
 }
 
 /* ---------- 4. Tarjetas y estados ---------- */
