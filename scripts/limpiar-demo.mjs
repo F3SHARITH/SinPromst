@@ -75,8 +75,22 @@ const NEGOCIOS_EJEMPLO = [
   { negocio_id: "demo-n-fruver", nombre: "Fruver Don Jorge (demo)", tipo: "tienda", sedes: 1, ciudad: "Cali", estado: "activo", origen: "automatico", personas_demo: 1, creadoEn: haceDias(1, 18) },
   { negocio_id: "demo-n-granero", nombre: "Granero San José (demo)", tipo: "tienda", sedes: 2, ciudad: "Manizales", estado: "suspendido", origen: "manual", personas_demo: 2, creadoEn: haceDias(25) },
 ];
+// Uso inventado de cada empresa de ejemplo (módulo "Uso de la plataforma" del Admin): solo conteos
+const usoEjemplo = (turnos, ventas, personas, abierta, acciones, telegram, preguntas, solas, pedidos, adnDias) => ({
+  caja: { turnos_7d: turnos, ventas_7d: ventas, personas, abierta, ultima: turnos ? haceDias(abierta ? 0 : 1, 8) : null },
+  acciones_48h: acciones,
+  asistente: { telegram, preguntas_7d: preguntas, respondidas_solo_7d: solas, pedidos_7d: pedidos },
+  adn_calculado_en: adnDias === null ? null : haceDias(adnDias, 6),
+});
+const USO_EJEMPLO = {
+  "demo-n-carmen": usoEjemplo(7, 184, 2, true, 3, true, 46, 31, 9, 0),
+  "demo-n-esquina": usoEjemplo(5, 122, 3, true, 2, true, 28, 22, 6, 0),
+  "demo-n-surtimax": usoEjemplo(26, 910, 9, true, 5, false, 0, 0, 0, 1),
+  "demo-n-fruver": usoEjemplo(1, 14, 1, false, 0, false, 3, 2, 0, null),
+  "demo-n-granero": usoEjemplo(0, 0, 2, false, 0, false, 0, 0, 0, 20),
+};
 for (const n of NEGOCIOS_EJEMPLO) {
-  await dynamo.send(new PutCommand({ TableName: tablaNegocios, Item: { ...n, demo: true, celular: "300 000 0000", direccion: "Dirección de ejemplo", aprobadoPor: n.origen === "automatico" ? "automatico" : "admin" } }));
+  await dynamo.send(new PutCommand({ TableName: tablaNegocios, Item: { ...n, demo: true, uso_demo: USO_EJEMPLO[n.negocio_id], celular: "300 000 0000", direccion: "Dirección de ejemplo", aprobadoPor: n.origen === "automatico" ? "automatico" : "admin" } }));
 }
 
 const SOLICITUDES_EJEMPLO = [

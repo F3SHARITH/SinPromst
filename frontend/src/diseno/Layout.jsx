@@ -13,6 +13,8 @@ import { useSesion } from '../sesion/SesionContexto'
 import { modulosPara } from './menu'
 import { obtenerResumenPqr, obtenerYo } from '../api'
 import ModalTerminos from './ModalTerminos'
+import FormularioSolicitud from '../paginas/publico/FormularioSolicitud'
+import '../paginas/publico/publico.css' // estilos del formulario (solicitud__…)
 
 // Cómo se llama cada rol en pantalla (por dentro siguen los grupos de Cognito de siempre)
 const NOMBRE_ROL = { plataforma: 'Admin VendeMás', administrador: 'Dueño del negocio', colaborador: 'Empleado' }
@@ -121,8 +123,11 @@ export default function Layout() {
                 </>
               ) : (
                 <>
-                  <h2>Tu cuenta todavía no tiene un negocio activo</h2>
-                  <p>Si acabas de registrar tu negocio, lo estamos revisando y te escribiremos al correo. Si eres empleado, pídele al dueño que te invite desde Equipo.</p>
+                  <h2>Termina de crear tu negocio</h2>
+                  <p>Tu cuenta ya está lista. Completa los datos de tu negocio y entras de una vez como dueño. Si eres empleado, pídele al dueño que te invite desde Equipo.</p>
+                  <div className="tarjeta layout__completar">
+                    <FormularioSolicitud completar />
+                  </div>
                 </>
               )}
             </section>

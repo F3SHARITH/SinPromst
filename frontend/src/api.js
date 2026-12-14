@@ -20,14 +20,20 @@ export function usaDatosDeEjemplo() {
 // Hace una petición a la API con el token de la sesión y revisa la respuesta
 async function pedir(ruta, opciones = {}) {
   const token = await tokenVigente()
-  const respuesta = await fetch(`${API}${ruta}`, {
-    ...opciones,
-    headers: {
-      ...(opciones.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { authorization: token } : {}),
-      ...opciones.headers,
-    },
-  })
+  let respuesta
+  try {
+    respuesta = await fetch(`${API}${ruta}`, {
+      ...opciones,
+      headers: {
+        ...(opciones.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { authorization: token } : {}),
+        ...opciones.headers,
+      },
+    })
+  } catch {
+    // Sin internet o el servidor no respondió: el navegador solo dice "Failed to fetch" (en inglés)
+    throw new Error('No pudimos conectar con VendeMás. Revisa tu internet e intenta de nuevo en un momento.')
+  }
 
   const datos = await respuesta.json().catch(() => ({}))
   if (respuesta.status === 401) {
@@ -91,6 +97,7 @@ export const registrarNegocio = (datos) => pedir('/negocio/registrar', enviarJso
 
 // Consola del Admin VendeMás
 export const obtenerResumenPlataforma = () => pedir('/plataforma/resumen')
+export const obtenerUsoPlataforma = () => pedir('/plataforma/uso')
 export const cambiarEstadoNegocio = (id, estado) => pedir(`/plataforma/negocios/${encodeURIComponent(id)}/estado`, enviarJson('POST', { estado }))
 
 export async function enviarSolicitud(datos) {

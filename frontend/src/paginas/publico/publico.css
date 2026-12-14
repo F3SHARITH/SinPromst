@@ -258,3 +258,4 @@
 @media (prefers-reduced-motion: reduce) {
   .banda-datos__lado p { opacity: 1 !important; transform: none !important; transition: none !important; }
 }
+.layout__completar { width: min(100%, 640px); margin: 16px auto 0; text-align: left; }

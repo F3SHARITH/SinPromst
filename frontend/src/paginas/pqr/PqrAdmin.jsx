@@ -71,8 +71,8 @@ export default function PqrAdmin() {
 
   return (
     <>
-      <h1 className="pagina__titulo">PQR</h1>
-      <p className="pagina__bajada">Peticiones, quejas y reclamos de negocios y visitantes. Plazo: 15 días hábiles.</p>
+      <h1 className="pagina__titulo">PQR de clientes</h1>
+      <p className="pagina__bajada">Peticiones, quejas, reclamos y sugerencias de las empresas clientes y de los visitantes. Plazo para responder: 15 días hábiles.</p>
       {error && <p className="aviso aviso--error" role="alert">{error}</p>}
 
       <div className="pqr-contadores">

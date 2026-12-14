@@ -65,7 +65,7 @@ export default function PanelAdmin() {
           detalle="Las que no entraron solas" alerta={resumen?.solicitudes_pendientes > 0} />
         <Cifra etiqueta="PQR por atender" valor={pqr?.por_atender} a="/app/pqr-admin"
           detalle={pqr?.vencidas ? `${pqr.vencidas} vencidas` : 'Ninguna vencida'} alerta={pqr?.vencidas > 0} />
-        <Cifra etiqueta="Negocios activos" valor={resumen?.negocios.activos} a="/app/negocios"
+        <Cifra etiqueta="Empresas activas" valor={resumen?.negocios.activos} a="/app/negocios"
           detalle={resumen?.negocios.suspendidos ? `${resumen.negocios.suspendidos} suspendidos` : 'Ninguno suspendido'} />
         <Cifra etiqueta="Nuevos esta semana" valor={resumen?.negocios.nuevos_7_dias}
           detalle={resumen ? `${resumen.negocios.automaticos_7_dias} entraron solos` : ''} />
@@ -109,8 +109,8 @@ export default function PanelAdmin() {
         </section>
 
         {/* 4. Últimos negocios */}
-        <section className="tarjeta" aria-label="Últimos negocios">
-          <h2 className="tablero-subtitulo">Últimos negocios</h2>
+        <section className="tarjeta" aria-label="Últimas empresas">
+          <h2 className="tablero-subtitulo">Últimas empresas</h2>
           {!negocios && <div className="esqueleto" style={{ height: 120 }} />}
           {negocios && !negocios.length && <p className="campo__ayuda">Aún no hay negocios. Cuando alguien se registre, aparecerá aquí.</p>}
           <ul className="panel-admin__lista">
@@ -122,7 +122,7 @@ export default function PanelAdmin() {
               </li>
             ))}
           </ul>
-          <Link className="enlace-flecha" to="/app/negocios">Ver todos los negocios <IconArrowRight size={16} stroke={1.75} aria-hidden="true" /></Link>
+          <Link className="enlace-flecha" to="/app/negocios">Ver todas las empresas <IconArrowRight size={16} stroke={1.75} aria-hidden="true" /></Link>
         </section>
       </div>
 

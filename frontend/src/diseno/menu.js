@@ -7,28 +7,33 @@
 // grupo:   "negocio" (el día a día) o "administracion" (lo del dueño)
 // enBarra: aparece en la barra inferior del celular (máx. 4)
 //
-//   plataforma    = "Admin VendeMás": aprueba negocios (no ve ventas de nadie)
+//   plataforma    = "Admin VendeMás": controla la plataforma (empresas, uso y PQR); no ve datos privados
 //   administrador = "Dueño del negocio": todo lo de SU negocio, también lo privado
-//   colaborador   = "Empleado": vende, atiende y revisa inventario (sin cifras privadas)
+//   colaborador   = "Empleado": SOLO lo necesario para trabajar (Caja, Inventario, Pedidos y Ayuda)
+// Cada módulo es de un solo mundo: lo del Admin no aparece en el negocio, ni al revés.
 // (Los nombres de Cognito no cambian; solo cómo se muestran. Ver docs/prompt-mejoras-v2.md)
 // =====================================================================
 
 import {
   IconBolt, IconBrandWhatsapp, IconBuildingStore, IconBuildingWarehouse, IconCash, IconChartDots, IconFileSpreadsheet,
-  IconHelpCircle, IconHome, IconInbox, IconLayoutDashboard, IconMessageReport, IconPackage, IconPlugConnected, IconUsers, IconUsersGroup,
+  IconActivity, IconHelpCircle, IconHome, IconLayoutDashboard, IconMessageReport, IconPackage, IconPlugConnected, IconShoppingBag,
+  IconUsers, IconUsersGroup,
 } from '@tabler/icons-react'
 
 const NEGOCIO = ['administrador', 'colaborador']
 const DUENO = ['administrador']
 const EMPLEADO = ['colaborador']
+const ADMIN = ['plataforma']
 
 export const MODULOS = [
-  { ruta: '/app', etiqueta: 'Inicio', icono: IconHome, roles: NEGOCIO, grupo: 'negocio', enBarra: true, exacta: true },
+  { ruta: '/app', etiqueta: 'Inicio', icono: IconHome, roles: DUENO, grupo: 'negocio', enBarra: true, exacta: true },
   { ruta: '/app/caja', etiqueta: 'Caja', icono: IconCash, roles: NEGOCIO, grupo: 'negocio', enBarra: true },
-  { ruta: '/app/acciones', etiqueta: 'Acciones', icono: IconBolt, roles: NEGOCIO, grupo: 'negocio', enBarra: true },
-  { ruta: '/app/asistente', etiqueta: 'Asistente', icono: IconBrandWhatsapp, roles: NEGOCIO, grupo: 'negocio', enBarra: true },
-  { ruta: '/app/clientes', etiqueta: 'Clientes', icono: IconUsers, roles: NEGOCIO, grupo: 'negocio' },
-  { ruta: '/app/inventario', etiqueta: 'Inventario', icono: IconBuildingWarehouse, roles: EMPLEADO, grupo: 'negocio' },
+  { ruta: '/app/acciones', etiqueta: 'Acciones', icono: IconBolt, roles: DUENO, grupo: 'negocio', enBarra: true },
+  { ruta: '/app/asistente', etiqueta: 'Asistente', icono: IconBrandWhatsapp, roles: DUENO, grupo: 'negocio', enBarra: true },
+  { ruta: '/app/clientes', etiqueta: 'Clientes', icono: IconUsers, roles: DUENO, grupo: 'negocio' },
+  // El empleado: inventario y los pedidos que llegan por Telegram (para alistarlos)
+  { ruta: '/app/inventario', etiqueta: 'Inventario', icono: IconBuildingWarehouse, roles: EMPLEADO, grupo: 'negocio', enBarra: true },
+  { ruta: '/app/pedidos', etiqueta: 'Pedidos', icono: IconShoppingBag, roles: EMPLEADO, grupo: 'negocio', enBarra: true },
   { ruta: '/app/adn', etiqueta: 'ADN de ventas', icono: IconChartDots, roles: DUENO, grupo: 'negocio' },
   { ruta: '/app/productos', etiqueta: 'Productos', icono: IconPackage, roles: DUENO, grupo: 'administracion' },
   { ruta: '/app/cargar-datos', etiqueta: 'Cargar datos', icono: IconFileSpreadsheet, roles: DUENO, grupo: 'administracion' },
@@ -37,16 +42,18 @@ export const MODULOS = [
   { ruta: '/app/equipo', etiqueta: 'Equipo', icono: IconUsersGroup, roles: DUENO, grupo: 'administracion' },
   // Ayuda y PQR: al final, para dueño y empleado
   { ruta: '/app/pqr', etiqueta: 'Ayuda y PQR', icono: IconHelpCircle, roles: NEGOCIO, grupo: 'ayuda' },
-  // Consola del Admin VendeMás: controla la plataforma (no ve ningún módulo de negocio)
-  { ruta: '/app/admin', etiqueta: 'Panel', icono: IconLayoutDashboard, roles: ['plataforma'], grupo: 'plataforma', enBarra: true, exacta: true },
-  { ruta: '/app/admin/solicitudes', etiqueta: 'Solicitudes', icono: IconInbox, roles: ['plataforma'], grupo: 'plataforma', enBarra: true },
-  { ruta: '/app/negocios', etiqueta: 'Negocios', icono: IconBuildingWarehouse, roles: ['plataforma'], grupo: 'plataforma', enBarra: true, exacta: true },
-  { ruta: '/app/pqr-admin', etiqueta: 'PQR', icono: IconMessageReport, roles: ['plataforma'], grupo: 'plataforma', enBarra: true },
+  // Consola del Admin VendeMás: control total de la plataforma (ningún módulo de negocio)
+  { ruta: '/app/admin', etiqueta: 'Panel de control', icono: IconLayoutDashboard, roles: ADMIN, grupo: 'plataforma', enBarra: true, exacta: true },
+  // Empresas clientes: la lista de empresas + la pestaña "Por aprobar" (las que no cumplieron requisitos)
+  { ruta: '/app/negocios', etiqueta: 'Empresas clientes', icono: IconBuildingStore, roles: ADMIN, grupo: 'plataforma', enBarra: true, exacta: true },
+  { ruta: '/app/admin/solicitudes', etiqueta: 'Por aprobar', roles: ADMIN, oculto: true }, // se abre dentro de Empresas
+  { ruta: '/app/admin/uso', etiqueta: 'Uso de la plataforma', icono: IconActivity, roles: ADMIN, grupo: 'plataforma', enBarra: true },
+  { ruta: '/app/pqr-admin', etiqueta: 'PQR de clientes', icono: IconMessageReport, roles: ADMIN, grupo: 'plataforma', enBarra: true },
 ]
 
 // Módulos que puede ver un rol
 export function modulosPara(rol) {
-  return MODULOS.filter((modulo) => modulo.roles.includes(rol))
+  return MODULOS.filter((modulo) => modulo.roles.includes(rol) && !modulo.oculto)
 }
 
 // ¿Puede este rol abrir esta ruta? (para el "portero" de cada pantalla)
