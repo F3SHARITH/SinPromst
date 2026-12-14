@@ -86,6 +86,13 @@ export async function obtenerResumenDemo() {
 }
 
 // Formulario "Quiero VendeMás para mi negocio"
+// Registro propio: la cuenta recién verificada crea SU negocio (contrato en docs/prompt-admin-registro-diseno.md)
+export const registrarNegocio = (datos) => pedir('/negocio/registrar', enviarJson('POST', datos))
+
+// Consola del Admin VendeMás
+export const obtenerResumenPlataforma = () => pedir('/plataforma/resumen')
+export const cambiarEstadoNegocio = (id, estado) => pedir(`/plataforma/negocios/${encodeURIComponent(id)}/estado`, enviarJson('POST', { estado }))
+
 export async function enviarSolicitud(datos) {
   if (!API) return { recibida: true }
   const respuesta = await fetch(`${API}/solicitudes`, {

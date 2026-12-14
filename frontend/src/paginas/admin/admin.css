@@ -1,0 +1,68 @@
+/* admin.css · Consola del Admin VendeMás (Panel, Solicitudes y Negocios) */
+
+/* Cifras del panel: como el visor de una caja registradora */
+.panel-admin__fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.cifra {
+  display: grid; gap: 4px; padding: 16px 18px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-tarjeta);
+  color: inherit; text-decoration: none;
+  transition: transform var(--dur-rapida) var(--curva-salida), border-color var(--dur-rapida), box-shadow var(--dur-rapida);
+}
+.cifra__etiqueta { font-size: var(--texto-xs); color: var(--tinta-tenue); text-transform: uppercase; letter-spacing: 0.06em; }
+.cifra__valor { font: 600 var(--texto-2xl) / 1 var(--fuente-titulo); font-variant-numeric: tabular-nums; }
+.cifra__detalle { font-size: var(--texto-sm); color: var(--tinta-suave); }
+.cifra--alerta { border-color: var(--naranja-600); background: linear-gradient(var(--naranja-100), var(--superficie) 60%); }
+.cifra--alerta .cifra__valor { color: var(--naranja-texto); }
+.cifra--enlace:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) {
+  .cifra--enlace:hover { transform: translateY(-2px); border-color: var(--verde-600); box-shadow: var(--sombra-suave); }
+}
+.cifra--enlace:focus-visible { outline: 2px solid var(--verde-600); outline-offset: 2px; }
+
+.panel-admin__grilla { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.panel-admin__salud { display: grid; gap: 14px; }
+.panel-admin__salud .tablero-subtitulo, .panel-admin__grilla .tablero-subtitulo { margin: 0 0 4px; }
+.salud__estado { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: var(--radio-boton); background: var(--verde-100); color: var(--verde-700); }
+.salud__estado--mal { background: var(--rojo-100); color: var(--rojo-600); }
+.salud__gasto { display: grid; gap: 6px; }
+.salud__gasto-cabeza { display: flex; justify-content: space-between; gap: 8px; font-size: var(--texto-sm); font-variant-numeric: tabular-nums; }
+.salud__barra { height: 10px; border-radius: 999px; background: var(--papel-linea); overflow: hidden; }
+.salud__barra i { display: block; height: 100%; border-radius: inherit; background: var(--verde-600); transform-origin: left; animation: llenar 600ms var(--curva-salida) both; }
+.salud__barra i.alto { background: var(--naranja-600); }
+@keyframes llenar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.panel-admin__salud .boton { justify-self: start; }
+
+.panel-admin__lista { list-style: none; margin: 0 0 10px; padding: 0; display: grid; }
+.panel-admin__lista li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px dashed var(--papel-linea); }
+.panel-admin__lista li > span:first-of-type { flex: 1; min-width: 0; display: grid; }
+.panel-admin__lista small { color: var(--tinta-tenue); }
+.enlace-flecha { display: inline-flex; align-items: center; gap: 6px; color: var(--verde-700); font-weight: 500; text-decoration: none; min-height: 44px; }
+.enlace-flecha:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Etiquetas de origen y estado */
+.etiqueta-origen { white-space: nowrap; padding: 3px 10px; border-radius: 999px; font-size: var(--texto-xs); font-weight: 600; background: var(--naranja-100); color: var(--naranja-700); }
+.etiqueta-origen--auto { background: var(--verde-100); color: var(--verde-700); }
+.estado-negocio { font-size: var(--texto-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.estado-negocio--activo { color: var(--verde-700); }
+.estado-negocio--suspendido { color: var(--rojo-600); }
+.fila-suspendida td { color: var(--tinta-tenue); }
+
+/* Solicitudes por revisar */
+.solicitudes-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.solicitud-tarjeta { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.solicitud-tarjeta__datos { display: grid; gap: 3px; min-width: 0; flex: 1 1 320px; }
+.solicitud-tarjeta__datos > strong { font: 600 var(--texto-lg) var(--fuente-titulo); }
+.solicitud-tarjeta__motivo { margin-top: 4px; padding: 6px 10px; border-radius: var(--radio-boton); background: var(--naranja-100); color: var(--naranja-700); font-size: var(--texto-sm); }
+.solicitud-tarjeta__mensaje { font-size: var(--texto-sm); font-style: italic; color: var(--tinta-suave); }
+.solicitud-tarjeta__botones { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.negocios-filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
+.negocios-filtros .caja-buscar { flex: 1 1 260px; margin: 0; }
+.negocios-filtros .pestanas { margin: 0; }
+
+@media (max-width: 860px) {
+  .panel-admin__grilla { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .salud__barra i { animation: none; }
+}

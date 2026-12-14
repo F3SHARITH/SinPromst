@@ -72,7 +72,9 @@ export async function negocioDelUsuario(evento: APIGatewayProxyEventV2WithJWTAut
 
   // 2. ¿Ya lo leímos hace poco?
   const guardado = memoria.get(sub);
-  if (guardado && Date.now() - guardado.leidoEn < CINCO_MINUTOS) return guardado.miembro;
+  if (guardado && Date.now() - guardado.leidoEn < CINCO_MINUTOS) {
+    return guardado.miembro && (await negocioSuspendido(guardado.miembro.negocioId)) ? null : guardado.miembro;
+  }
 
   // 3. Buscar en TablaMiembros
   const respuesta = await dynamo.send(new GetCommand({ TableName: process.env.TABLA_MIEMBROS, Key: { sub } }));
@@ -82,7 +84,17 @@ export async function negocioDelUsuario(evento: APIGatewayProxyEventV2WithJWTAut
     ? { sub, negocioId: String(fila.negocio_id), rol, esDemo: false, correo, aceptoTerminosVersion: fila.acepto_terminos_version }
     : null;
   memoria.set(sub, { miembro, leidoEn: Date.now() });
-  return miembro;
+  // 4. Si el Admin VendeMás suspendió el negocio, nadie de él puede usar la API
+  return miembro && (await negocioSuspendido(miembro.negocioId)) ? null : miembro;
+}
+
+// ¿El negocio está suspendido? Se consulta en CADA petición (sin memoria) para que suspender
+// aplique de inmediato. Es una lectura de una sola fila: rápida y barata.
+export async function negocioSuspendido(negocioId: string): Promise<boolean> {
+  const respuesta = await dynamo.send(new GetCommand({
+    TableName: process.env.TABLA_NEGOCIOS, Key: { negocio_id: negocioId }, ProjectionExpression: "estado",
+  }));
+  return respuesta.Item?.estado === "suspendido";
 }
 
 // Olvida lo guardado en memoria (por ejemplo, después de aceptar los términos)

@@ -286,8 +286,8 @@ export default function Entrar() {
             </form>
 
             <p className="entrar__nota">
-              ¿Primera vez? Entra con la clave temporal que te llegó al correo. No hay registro público:
-              pide acceso desde el <Link to="/#solicitar">inicio</Link>.
+              ¿Aún no tienes cuenta? <Link to="/#solicitar">Crea tu negocio</Link> en un minuto: te enviamos un código al correo y entras de una vez.
+              Si te invitaron como empleado, entra con la clave temporal que te llegó al correo.
             </p>
             <p className="entrar__nota">
               <Link to="/terminos">Términos de uso</Link> · <Link to="/privacidad">Política de datos</Link>

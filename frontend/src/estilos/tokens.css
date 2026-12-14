@@ -3,32 +3,34 @@
    ---------------------------------------------------------------------
    Colores, tipografía, espacios, radios y movimiento en un solo lugar.
    Si cambias un color aquí, cambia en toda la app.
-   Estilo "profesional cercano": verde = confianza y dinero,
-   naranja = calidez y lo urgente.
+   Estilo "cálido de tienda": papel crema de tiquete, tinta cálida, el verde de
+   la plata y el naranja de lo urgente; el menú es oscuro como una caja registradora.
+   (Contrastes medidos: textos ≥ 4,5 sobre el fondo y sobre las tarjetas.)
    ===================================================================== */
 
 :root {
   /* Marca */
-  --verde-700: #0d4f30;
-  --verde-600: #16794a;
-  --verde-500: #1f8f5a;
-  --verde-100: #e7f3ec;
+  --verde-700: #0b5a36;
+  --verde-600: #10804c;   /* texto blanco encima: contraste 4,9 */
+  --verde-500: #179a5d;
+  --verde-100: #e2f3e8;
   --naranja-700: #7a420c;
-  --naranja-600: #c9711a;
+  --naranja-600: #e07a1a;
   --naranja-texto: #a5560b;  /* naranja para TEXTO sobre fondo claro: contraste 4,8 (mínimo 4,5) */
-  --naranja-100: #fdf0e1;
+  --naranja-100: #fdebd3;
   --rojo-600: #b42318;
   --rojo-100: #fde8e6;
 
   /* Neutros */
-  --tinta: #1f2a24;
-  --tinta-suave: #5f6b64;
-  --tinta-tenue: #68736c;   /* textos de ayuda: contraste 4,6 sobre el fondo */
-  --borde: #e4e8e4;
-  --borde-fuerte: #cfd6d0;
-  --fondo: #f5f7f4;
-  --superficie: #ffffff;
-  --banda-oscura: #0f1f17;
+  --tinta: #24211b;          /* tinta cálida, no negro puro */
+  --tinta-suave: #5c574c;
+  --tinta-tenue: #6a6559;    /* textos de ayuda: contraste 5,0 sobre el fondo crema */
+  --borde: #e8e0cf;
+  --borde-fuerte: #d6ccb6;
+  --fondo: #f6f1e7;          /* papel crema de tiquete */
+  --superficie: #fffdf8;
+  --banda-oscura: #10291c;   /* el verde oscuro de la caja registradora (menú) */
+  --papel-linea: #efe6d3;    /* líneas punteadas de tiquete */
 
   /* Tipografía (autoalojada con @fontsource, ver main.jsx) */
   --fuente-titulo: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
@@ -42,18 +44,20 @@
   --texto-3xl: 4rem;     /* 64 */
 
   /* Espacios y formas */
-  --radio-tarjeta: 12px;
+  --radio-tarjeta: 14px;
   --radio-boton: 10px;
   --radio-etiqueta: 999px;
-  --sombra-suave: 0 1px 2px rgb(15 31 23 / 6%), 0 4px 16px rgb(15 31 23 / 5%);
+  --sombra-suave: 0 1px 2px rgb(60 45 20 / 6%), 0 6px 18px rgb(60 45 20 / 6%);
   --ancho-max: 1200px;
   --alto-control: 44px;   /* mínimo para tocar cómodo con el dedo */
 
   /* Movimiento */
-  --curva-salida: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Curva "ease-out" fuerte: responde al instante y frena suave (nunca ease-in en la interfaz) */
+  --curva-salida: cubic-bezier(0.23, 1, 0.32, 1);
+  --curva-mover: cubic-bezier(0.77, 0, 0.175, 1);
   --dur-rapida: 160ms;
-  --dur-media: 320ms;
-  --dur-lenta: 500ms;
+  --dur-media: 260ms;
+  --dur-lenta: 380ms;
 }
 
 /* Si la persona pidió "menos movimiento" en su celular o computador,

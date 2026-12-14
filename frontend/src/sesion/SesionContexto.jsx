@@ -44,6 +44,10 @@ export function ProveedorSesion({ children }) {
     async crearClave(correo, session, nuevaClave) {
       setUsuario(await cognito.crearClaveNueva(correo, session, nuevaClave))
     },
+    // Después de crear el negocio: el token nuevo trae el rol de dueño
+    async renovarSesion() {
+      setUsuario(await cognito.renovarSesion())
+    },
     async entrarDemo(rol) {
       setUsuario(await cognito.entrarComoDemo(rol))
     },

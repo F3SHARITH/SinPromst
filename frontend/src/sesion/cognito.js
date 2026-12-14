@@ -6,6 +6,10 @@
 //   - entrarConClave: el formulario de login (correo + contraseña)
 //   - entrarComoDemo:  los botones "Probar como…" (los atiende nuestra Lambda)
 //   - renovar:         pide un token nuevo cuando el actual vence (cada hora)
+//   - registrarCuenta / confirmarCuenta / reenviarCodigo: un negocio crea su cuenta solo
+//     (correo + contraseña); Cognito manda un código al correo y con él la cuenta queda lista
+//   - renovarSesion: pide un token nuevo YA (por ejemplo, justo después de crear el negocio,
+//     para que el token traiga el rol de dueño)
 //   - pedirCodigoClave / cambiarClaveConCodigo: "¿Olvidaste tu contraseña?"
 //     (Cognito manda un código al correo y con él se crea una clave nueva)
 // =====================================================================
@@ -110,6 +114,56 @@ export async function cambiarClaveConCodigo(correo, codigo, nuevaClave) {
     CodeMismatchException: 'El código no coincide. Revisa el último correo que te llegó.',
     ExpiredCodeException: 'El código venció. Pide uno nuevo.',
   })
+}
+
+// ---------- Registro propio de un negocio ----------
+// 1. Crear la cuenta. Si el correo ya existe pero nunca se confirmó, se reenvía el código.
+//    Devuelve "codigo" (hay que escribir el código) o lanza un error claro.
+export async function registrarCuenta(correo, clave, nombre) {
+  if (!CLIENTE) throw new Error('Falta configurar VITE_COGNITO_CLIENT_ID.')
+  try {
+    await llamarCognito('SignUp', {
+      ClientId: CLIENTE,
+      Username: correo.trim().toLowerCase(),
+      Password: clave,
+      UserAttributes: [{ Name: 'email', Value: correo.trim().toLowerCase() }, { Name: 'name', Value: nombre.trim() }],
+    }, { UsernameExistsException: 'CORREO_EXISTE' })
+    return 'codigo'
+  } catch (error) {
+    if (error.message !== 'CORREO_EXISTE') throw error
+    // ¿Se registró antes y no terminó? Le mandamos otro código. Si ya está confirmada, debe entrar.
+    try {
+      await reenviarCodigo(correo)
+      return 'codigo'
+    } catch {
+      throw new Error('Ya existe una cuenta con este correo. Entra con tu contraseña o usa "¿Olvidaste tu contraseña?".')
+    }
+  }
+}
+
+// 2. Confirmar con el código de 6 dígitos que llegó al correo
+export async function confirmarCuenta(correo, codigo) {
+  await llamarCognito('ConfirmSignUp', {
+    ClientId: CLIENTE, Username: correo.trim().toLowerCase(), ConfirmationCode: codigo.trim(),
+  }, {
+    CodeMismatchException: 'El código no coincide. Revisa el último correo que te llegó.',
+    ExpiredCodeException: 'El código venció. Pide uno nuevo.',
+  })
+}
+
+// Pedir otro código (llega al mismo correo)
+export async function reenviarCodigo(correo) {
+  await llamarCognito('ResendConfirmationCode', { ClientId: CLIENTE, Username: correo.trim().toLowerCase() })
+}
+
+// Renueva el token AHORA (aunque no haya vencido): así trae el rol recién asignado
+export async function renovarSesion() {
+  const sesion = leerSesion()
+  if (!sesion) throw new Error('No hay sesión.')
+  const datos = await llamarCognito('InitiateAuth', {
+    AuthFlow: 'REFRESH_TOKEN_AUTH', ClientId: CLIENTE, AuthParameters: { REFRESH_TOKEN: sesion.refreshToken },
+  })
+  return abrirSesion({ id_token: datos.AuthenticationResult.IdToken, refresh_token: sesion.refreshToken })
 }
 
 export async function entrarComoDemo(rol) {

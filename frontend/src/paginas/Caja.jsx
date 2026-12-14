@@ -36,7 +36,9 @@ const sinTildes = (texto) => String(texto).normalize('NFD').replace(/[̀-ͯ]/g, 
 function Recibo({ venta, alCerrar }) {
   return (
     <section className="caja-recibo entrada" aria-live="polite">
-      <figure className="tiquete" aria-label={`Venta registrada por ${formatearPesos(venta.total)}`}>
+      {/* El tiquete "sale de la impresora" y encima cae el sello PAGADO */}
+      <figure className="tiquete imprimir caja-recibo__tiquete" aria-label={`Venta registrada por ${formatearPesos(venta.total)}`}>
+        <span className="sello sello--verde caja-recibo__sello" style={{ '--retraso-sello': '380ms' }} aria-hidden="true">Pagado</span>
         <figcaption className="tiquete__cabeza">
           <strong>Venta registrada</strong>
           <span>{venta.fecha} · {venta.hora}</span>

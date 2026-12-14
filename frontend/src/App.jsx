@@ -34,6 +34,8 @@ const ConectarCaja = lazy(() => import('./paginas/ConectarCaja'))
 const Pqr = lazy(() => import('./paginas/pqr/Pqr'))
 const PqrAdmin = lazy(() => import('./paginas/pqr/PqrAdmin'))
 const PqrPublica = lazy(() => import('./paginas/pqr/PqrPublica'))
+const PanelAdmin = lazy(() => import('./paginas/admin/PanelAdmin'))
+const SolicitudesAdmin = lazy(() => import('./paginas/admin/SolicitudesAdmin'))
 const CargarDatos = lazy(() => import('./paginas/CargarDatos'))
 const MiNegocio = lazy(() => import('./paginas/MiNegocio'))
 const Equipo = lazy(() => import('./paginas/Equipo'))
@@ -77,6 +79,8 @@ export default function App() {
                 <Route path="negocio" element={pantalla('/app/negocio', MiNegocio)} />
                 <Route path="equipo" element={pantalla('/app/equipo', Equipo)} />
                 <Route path="negocios" element={pantalla('/app/negocios', Negocios)} />
+                <Route path="admin" element={pantalla('/app/admin', PanelAdmin)} />
+                <Route path="admin/solicitudes" element={pantalla('/app/admin/solicitudes', SolicitudesAdmin)} />
               </Route>
 
               <Route path="*" element={<Navigate to="/" replace />} />

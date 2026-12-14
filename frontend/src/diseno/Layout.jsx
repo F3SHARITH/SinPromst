@@ -7,7 +7,7 @@
 // =====================================================================
 
 import { Suspense, useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { IconDots, IconLogout, IconShieldCheck } from '@tabler/icons-react'
 import { useSesion } from '../sesion/SesionContexto'
 import { modulosPara } from './menu'
@@ -114,8 +114,17 @@ export default function Layout() {
           {errorPerfil && <p className="aviso aviso--error" role="alert">{errorPerfil}</p>}
           {sinNegocio ? (
             <section className="vacio">
-              <h2>Tu usuario no pertenece a ningún negocio</h2>
-              <p>Pídele al administrador de tu negocio que te invite desde la pantalla Equipo.</p>
+              {perfil?.negocio_suspendido ? (
+                <>
+                  <h2>Tu negocio está suspendido</h2>
+                  <p>El equipo VendeMás pausó el acceso. Si crees que es un error, escríbenos desde <Link to="/pqr">PQR</Link>.</p>
+                </>
+              ) : (
+                <>
+                  <h2>Tu cuenta todavía no tiene un negocio activo</h2>
+                  <p>Si acabas de registrar tu negocio, lo estamos revisando y te escribiremos al correo. Si eres empleado, pídele al dueño que te invite desde Equipo.</p>
+                </>
+              )}
             </section>
           ) : (
             <Suspense fallback={<div className="esqueleto" style={{ height: 160, borderRadius: 16 }} />}>
