@@ -83,3 +83,15 @@
 @media (prefers-reduced-motion: reduce) {
   .tiquete { animation: none; }
 }
+
+/* Caja de hoy (Inicio) */
+.tablero-columna { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.caja-hoy { display: grid; gap: 12px; }
+.caja-hoy .tablero-subtitulo { display: flex; align-items: center; gap: 8px; margin: 0; }
+.caja-hoy__datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.caja-hoy__datos div { display: grid; gap: 2px; }
+.caja-hoy__datos dt { font-size: var(--texto-xs); color: var(--tinta-tenue); }
+.caja-hoy__datos dd { margin: 0; font-family: var(--fuente-titulo); font-size: var(--texto-xl); font-variant-numeric: tabular-nums; }
+.caja-hoy__medios { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: var(--texto-sm); }
+.caja-hoy__medios li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed var(--borde); font-variant-numeric: tabular-nums; }
+.caja-hoy .boton { justify-self: start; }

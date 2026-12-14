@@ -16,6 +16,7 @@ import { esAdministrador } from "../compartido/roles";
 import { Miembro, negocioDelUsuario } from "../compartido/negocio";
 import { CORREO_VALIDO, UsuarioYaExiste, crearMiembro, retirarMiembro } from "../compartido/usuarios";
 import { dominioRecibeCorreos } from "../compartido/correo";
+import { exigirTerminos } from "../compartido/terminos";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const MAXIMO_COLABORADORES = 20;
@@ -91,6 +92,11 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
     if (evento.routeKey === "GET /equipo") {
       const personas = miembro.esDemo ? EQUIPO_DEMO : await personasDelNegocio(miembro.negocioId);
       return responder(200, { personas, yo: miembro.sub });
+    }
+    // Invitar o retirar personas exige haber aceptado los términos
+    if (evento.routeKey !== "GET /equipo") {
+      const bloqueo = await exigirTerminos(evento, miembro);
+      if (bloqueo) return bloqueo;
     }
     if (evento.routeKey === "POST /equipo") return await invitar(evento, miembro);
     if (evento.routeKey === "POST /equipo/{sub}/retirar") return await retirar(evento, miembro);

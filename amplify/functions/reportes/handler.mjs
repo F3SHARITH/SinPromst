@@ -25,7 +25,11 @@ const json = (codigo, cuerpo) => ({ statusCode: codigo, headers: { "Content-Type
 async function conCache(negocioId, nombre, calcular) {
   const clave = `${negocioId}#${nombre}#${hoyEnColombia()}`;
   const guardado = await dynamo.send(new GetCommand({ TableName: process.env.TABLA_CACHE, Key: { clave } }));
-  if (guardado.Item?.datos) return guardado.Item.datos;
+  if (guardado.Item?.datos) {
+    const compatible = nombre !== "clientes"
+      || (Array.isArray(guardado.Item.datos.frecuentes) && Array.isArray(guardado.Item.datos.grandes));
+    if (compatible) return guardado.Item.datos;
+  }
   const datos = await calcular(ejecutarDelNegocio(negocioId));
   await dynamo.send(new PutCommand({
     TableName: process.env.TABLA_CACHE,
@@ -35,10 +39,12 @@ async function conCache(negocioId, nombre, calcular) {
 }
 
 async function clientes(ejecutar) {
-  // 1. Las dos consultas de Harold al mismo tiempo
-  const [perdidos, mejores] = await Promise.all([
+  // 1. Los cuatro grupos se calculan juntos para que Athena tarde menos.
+  const [perdidos, mejores, frecuentes, grandes] = await Promise.all([
     ejecutar(CONSULTAS_SQL["03_cliente_perdido.sql"]),
     ejecutar(CONSULTAS_SQL["05_mejores_clientes.sql"]),
+    ejecutar(CONSULTAS_SQL["06_clientes_frecuentes.sql"]),
+    ejecutar(CONSULTAS_SQL["07_grandes_compradores.sql"]),
   ]);
 
   // 2. La consulta 05 repite al cliente si hay varios productos nuevos: se agrupan
@@ -51,7 +57,7 @@ async function clientes(ejecutar) {
     porCliente.set(fila.cliente_id, actual);
   }
 
-  return {
+  const salida = {
     perdidos: perdidos.map((f) => ({
       cliente_id: f.cliente_id,
       nombre: f.nombre,
@@ -61,7 +67,24 @@ async function clientes(ejecutar) {
       ultima_visita: f.ultima_visita,
     })),
     mejores: [...porCliente.values()],
+    frecuentes: frecuentes.map((f) => ({
+      cliente_id: f.cliente_id,
+      nombre: f.nombre,
+      telefono: f.telefono ?? "",
+      visitas_90d: Number(f.visitas_90d),
+      ultima_visita: f.ultima_visita,
+      total_90d: Number(f.total_90d),
+    })),
+    grandes: grandes.map((f) => ({
+      cliente_id: f.cliente_id,
+      nombre: f.nombre,
+      telefono: f.telefono ?? "",
+      compra_mayor: Number(f.compra_mayor),
+      ticket_promedio: Number(f.ticket_promedio),
+      total_90d: Number(f.total_90d),
+    })),
   };
+  return salida;
 }
 
 async function ventas30Dias(ejecutar) {
@@ -97,7 +120,14 @@ export const handler = async (evento) => {
     if (!miembro) return json(403, { error: "Tu usuario no pertenece a ningún negocio" });
 
     // 2. Cada ruta, con los datos de SU negocio
-    if (evento.routeKey === "GET /clientes") return json(200, await conCache(miembro.negocioId, "clientes", clientes));
+    if (evento.routeKey === "GET /clientes") {
+      const datos = await conCache(miembro.negocioId, "clientes", clientes);
+      if (!esAdministrador(evento)) {
+        datos.frecuentes = datos.frecuentes.map(({ total_90d: _total, ...fila }) => fila);
+        datos.grandes = datos.grandes.map(({ compra_mayor: _compra, ticket_promedio: _ticket, total_90d: _total, ...fila }) => fila);
+      }
+      return json(200, datos);
+    }
     if (evento.routeKey === "GET /reportes/ventas") {
       if (!esAdministrador(evento)) return json(403, { error: "Tu rol no tiene acceso a esta acción" });
       return json(200, await conCache(miembro.negocioId, "ventas30", ventas30Dias));

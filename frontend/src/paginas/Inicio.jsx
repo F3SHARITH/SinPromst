@@ -14,7 +14,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { IconArrowRight, IconBolt, IconBrandWhatsapp, IconCash, IconCheck, IconFileSpreadsheet, IconUsers } from '@tabler/icons-react'
-import { obtenerAcciones, obtenerEstadisticasAsistente, obtenerEstadoNegocio, obtenerVentas30Dias } from '../api'
+import { obtenerAcciones, obtenerEstadisticasAsistente, obtenerEstadoNegocio, obtenerTurno, obtenerVentas30Dias } from '../api'
+import { MEDIOS_PAGO } from './CajaTurno'
 import { useSesion } from '../sesion/SesionContexto'
 import { useAparecer, useContador } from '../hooks/animaciones'
 import { formatearPesos } from '../formato'
@@ -134,6 +135,42 @@ function GuiaPrimerUso({ estado, esAdministrador }) {
   )
 }
 
+// "Caja de hoy": si la caja está abierta, cuánto se ha vendido y cuánto efectivo debería haber.
+// Si está cerrada, invita a abrirla. Datos reales del turno (GET /caja/turno), nada inventado.
+function CajaDeHoy() {
+  const [turno, setTurno] = useState(undefined) // undefined = cargando · null = cerrada
+  useEffect(() => { obtenerTurno().then((d) => setTurno(d.turno)).catch(() => setTurno(null)) }, [])
+  if (turno === undefined) return <section className="tarjeta"><div className="esqueleto" style={{ height: 120 }} /></section>
+
+  if (!turno) {
+    return (
+      <section className="tarjeta vacio">
+        <IconCash size={36} stroke={1.5} aria-hidden="true" />
+        <h2>La caja está cerrada</h2>
+        <p>Ábrela con la base en efectivo para empezar a vender. Al cerrar, VendeMás te dice si cuadró.</p>
+        <Link className="boton boton--principal" to="/app/caja">Abrir la caja</Link>
+      </section>
+    )
+  }
+  const hora = new Date(turno.abierto_en).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
+  const conVentas = MEDIOS_PAGO.filter((m) => turno.ventas[m.valor] > 0)
+  return (
+    <section className="tarjeta caja-hoy">
+      <h2 className="tablero-subtitulo"><span className="punto-verde" aria-hidden="true" /> Caja abierta desde las {hora}</h2>
+      <dl className="caja-hoy__datos">
+        <div><dt>Vendido ({turno.cantidad_ventas})</dt><dd>{formatearPesos(turno.total_ventas)}</dd></div>
+        <div><dt>Efectivo en caja</dt><dd>{formatearPesos(turno.efectivo_esperado)}</dd></div>
+      </dl>
+      {conVentas.length > 0 && (
+        <ul className="caja-hoy__medios">
+          {conVentas.map((m) => <li key={m.valor}><span>{m.etiqueta}</span><span>{formatearPesos(turno.ventas[m.valor])}</span></li>)}
+        </ul>
+      )}
+      <Link className="boton boton--principal" to="/app/caja">Ir a la Caja <IconArrowRight size={18} stroke={1.75} aria-hidden="true" /></Link>
+    </section>
+  )
+}
+
 export default function Inicio() {
   const { usuario, perfil, esAdministrador } = useSesion()
   const [acciones, setAcciones] = useState(null)
@@ -200,20 +237,16 @@ export default function Inicio() {
           )}
         </section>
 
-        {/* 4. Ventas de los últimos 30 días (administrador) · el colaborador ve el atajo a la Caja */}
-        {esAdministrador ? (
-          <section className="tarjeta">
-            <h2 className="tablero-subtitulo">Tus ventas, últimos 30 días</h2>
-            {ventas ? <GraficaVentas dias={ventas.dias} /> : <div className="esqueleto" style={{ height: 160 }} />}
-          </section>
-        ) : (
-          <section className="tarjeta vacio">
-            <IconCash size={36} stroke={1.5} aria-hidden="true" />
-            <h2>¿Llegó un cliente?</h2>
-            <p>Registra la venta en la Caja: el inventario se descuenta solo y las acciones de mañana la tienen en cuenta.</p>
-            <Link className="boton boton--principal" to="/app/caja">Abrir la Caja</Link>
-          </section>
-        )}
+        {/* 4. La caja de hoy (todos) y, para el dueño, las ventas de los últimos 30 días */}
+        <div className="tablero-columna">
+          <CajaDeHoy />
+          {esAdministrador && (
+            <section className="tarjeta">
+              <h2 className="tablero-subtitulo">Tus ventas, últimos 30 días</h2>
+              {ventas ? <GraficaVentas dias={ventas.dias} /> : <div className="esqueleto" style={{ height: 160 }} />}
+            </section>
+          )}
+        </div>
       </div>
 
       {/* Accesos rápidos */}

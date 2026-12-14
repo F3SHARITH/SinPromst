@@ -27,6 +27,10 @@ export const NEGOCIO_EJEMPLO = {
   horario: "Todos los días de 7:00 a. m. a 9:00 p. m.",
   domicilio: "Domicilio gratis en compras desde $30.000. Si la compra es menor, cuesta $3.000.",
   pagos: "Efectivo, Nequi y Daviplata",
+  direccion: "",
+  como_llegar: "",
+  temas_prohibidos: [],
+  respuestas_personalizadas: [],
   tono: "cercano",
   bienvenida: "¡Hola! Gracias por escribir a Tienda Doña Carmen.",
   preguntas_frecuentes: [
@@ -36,7 +40,8 @@ export const NEGOCIO_EJEMPLO = {
 
 // Un negocio real recién creado: todo vacío (nada inventado)
 const NEGOCIO_VACIO = {
-  tipo: "tienda", sedes: 1, horario: "", domicilio: "", pagos: "", tono: "cercano", bienvenida: "", preguntas_frecuentes: [],
+  tipo: "tienda", sedes: 1, horario: "", domicilio: "", pagos: "", direccion: "", como_llegar: "",
+  temas_prohibidos: [], respuestas_personalizadas: [], tono: "cercano", bienvenida: "", preguntas_frecuentes: [],
 };
 
 export async function leerNegocio(negocioId) {
@@ -52,6 +57,8 @@ export async function leerNegocio(negocioId) {
 // Valida lo que manda el formulario. Devuelve { negocio, errores }.
 export function validarNegocio(datos) {
   const texto = (valor, maximo) => String(valor ?? "").trim().slice(0, maximo);
+  const temasEntrada = datos.temas_prohibidos === undefined ? [] : datos.temas_prohibidos;
+  const respuestasEntrada = datos.respuestas_personalizadas === undefined ? [] : datos.respuestas_personalizadas;
   const negocio = {
     nombre: texto(datos.nombre, 80),
     tipo: texto(datos.tipo, 20),
@@ -59,6 +66,14 @@ export function validarNegocio(datos) {
     horario: texto(datos.horario, 200),
     domicilio: texto(datos.domicilio, 300),
     pagos: texto(datos.pagos, 200),
+    direccion: texto(datos.direccion, 200),
+    como_llegar: texto(datos.como_llegar, 300),
+    temas_prohibidos: (Array.isArray(temasEntrada) ? temasEntrada : [])
+      .slice(0, 10).map((tema) => texto(tema, 100)).filter(Boolean),
+    respuestas_personalizadas: (Array.isArray(respuestasEntrada) ? respuestasEntrada : [])
+      .slice(0, 20)
+      .map((r) => ({ pregunta: texto(r?.pregunta, 150), respuesta: texto(r?.respuesta, 500) }))
+      .filter((r) => r.pregunta && r.respuesta),
     tono: datos.tono === "formal" ? "formal" : "cercano",
     bienvenida: texto(datos.bienvenida, 200),
     preguntas_frecuentes: (Array.isArray(datos.preguntas_frecuentes) ? datos.preguntas_frecuentes : [])
@@ -67,6 +82,14 @@ export function validarNegocio(datos) {
       .filter((p) => p.pregunta && p.respuesta),
   };
   const errores = {};
+  if (!Array.isArray(temasEntrada)) errores.temas_prohibidos = "Debe ser una lista de temas";
+  else if (temasEntrada.length > 10) errores.temas_prohibidos = "Agrega máximo 10 temas prohibidos";
+  else if (temasEntrada.some((tema) => String(tema ?? "").trim().length > 100)) errores.temas_prohibidos = "Cada tema puede tener máximo 100 caracteres";
+  if (!Array.isArray(respuestasEntrada)) errores.respuestas_personalizadas = "Debe ser una lista de pregunta y respuesta";
+  else if (respuestasEntrada.length > 20) errores.respuestas_personalizadas = "Agrega máximo 20 respuestas personalizadas";
+  else if (respuestasEntrada.some((r) => String(r?.pregunta ?? "").trim().length > 150 || String(r?.respuesta ?? "").trim().length > 500)) {
+    errores.respuestas_personalizadas = "Cada pregunta admite 150 caracteres y cada respuesta 500";
+  }
   if (negocio.nombre.length < 2) errores.nombre = "Escribe el nombre del negocio";
   if (!["tienda", "minimercado", "cadena", "otro"].includes(negocio.tipo)) errores.tipo = "Elige el tipo de negocio";
   if (!Number.isInteger(negocio.sedes) || negocio.sedes < 1 || negocio.sedes > 500) errores.sedes = "Las sedes van de 1 a 500";

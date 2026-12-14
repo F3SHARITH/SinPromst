@@ -4,7 +4,7 @@ import { defineFunction } from "@aws-amplify/backend";
 
 export const analizarChat = defineFunction({
   name: "analizar-chat",
-  entry: "../../../backend/funciones/analizar-chat/handler.mjs",
-  timeoutSeconds: 30, // la IA puede tardar unos segundos en responder
-  memoryMB: 256,
+  entry: "./handler.ts",
+  timeoutSeconds: 60, // Textract y Bedrock procesan imágenes y chats largos
+  memoryMB: 512,
 });

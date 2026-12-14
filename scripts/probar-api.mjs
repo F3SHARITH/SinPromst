@@ -99,13 +99,15 @@ const adn = await pedir("GET", "/adn");
 revisar("GET /adn responde 200", adn.codigo === 200, `(llegó ${adn.codigo})`);
 revisar("GET /adn trae 'hallazgos'", Array.isArray(adn.cuerpo?.hallazgos));
 
-// 5. POST /analizar-chat → 200 con texto, 400 sin texto o con texto muy largo
+// 5. POST /analizar-chat → texto real y validación del tamaño de imágenes
 const chat = await pedir("POST", "/analizar-chat", { texto: "Cliente: ¿cuánto vale el aceite?\nTienda: 32.000" });
-revisar("POST /analizar-chat con texto responde 200", chat.codigo === 200, `(llegó ${chat.codigo})`);
+revisar("POST /analizar-chat con texto responde 200 y fuente texto", chat.codigo === 200 && chat.cuerpo?.fuente === "texto", `(llegó ${chat.codigo}, fuente=${chat.cuerpo?.fuente})`);
 const vacio = await pedir("POST", "/analizar-chat", { texto: "" });
 revisar("POST /analizar-chat vacío responde 400", vacio.codigo === 400, `(llegó ${vacio.codigo})`);
-const largo = await pedir("POST", "/analizar-chat", { texto: "a".repeat(5001) });
-revisar("POST /analizar-chat con más de 5000 caracteres responde 400", largo.codigo === 400, `(llegó ${largo.codigo})`);
+const imagenGrande = await pedir("POST", "/analizar-chat", {
+  imagenes: [{ tipo: "image/png", base64: Buffer.alloc(3 * 1024 * 1024 + 1).toString("base64") }],
+});
+revisar("POST /analizar-chat con imagen de más de 3 MB responde 400", imagenGrande.codigo === 400, `(llegó ${imagenGrande.codigo})`);
 const noJson = await pedir("POST", "/analizar-chat", "esto no es json");
 revisar("POST /analizar-chat con algo que no es JSON responde 400", noJson.codigo === 400, `(llegó ${noJson.codigo})`);
 
@@ -137,8 +139,32 @@ const solicitudDominioFalso = await pedir("POST", "/solicitudes", {
 });
 revisar("POST /solicitudes con un dominio que no recibe correos responde 400 (revisión MX)", solicitudDominioFalso.codigo === 400 && /no recibe correos/.test(solicitudDominioFalso.cuerpo?.errores?.correo ?? ""), `(llegó ${solicitudDominioFalso.codigo}: ${JSON.stringify(solicitudDominioFalso.cuerpo).slice(0, 160)})`);
 
+// 7b. PQR de visitantes (sin cuenta)
+const pqrMala = await pedir("POST", "/pqr/publica", { tipo: "falla", modulo: "caja", descripcion: "corta" });
+revisar("PQR pública · con datos malos responde 400 con errores por campo", pqrMala.codigo === 400 && Boolean(pqrMala.cuerpo?.errores?.descripcion) && Boolean(pqrMala.cuerpo?.errores?.correo), `(llegó ${pqrMala.codigo})`);
+const pqrPublica = await pedir("POST", "/pqr/publica", {
+  nombre: "Prueba automática", correo: "pqr@vendemas.example", tipo: "sugerencia", modulo: "pagina_publica",
+  descripcion: "Prueba automática: sería bueno ver la demo en inglés también.", acepta_terminos: true,
+});
+revisar("PQR pública · válida responde 201 con radicado y fecha límite", pqrPublica.codigo === 201 && /^PQR-\d{8}-[A-Z0-9]{4}$/.test(pqrPublica.cuerpo?.radicado ?? "") && Boolean(pqrPublica.cuerpo?.fecha_limite), `(llegó ${pqrPublica.codigo}: ${JSON.stringify(pqrPublica.cuerpo).slice(0, 160)})`);
+const consulta = await pedir("POST", "/pqr/consulta", { radicado: pqrPublica.cuerpo?.radicado, correo: "pqr@vendemas.example" });
+revisar("PQR pública · se consulta con el radicado y el correo", consulta.codigo === 200 && consulta.cuerpo?.estado === "recibida", `(llegó ${consulta.codigo})`);
+const consultaAjena = await pedir("POST", "/pqr/consulta", { radicado: pqrPublica.cuerpo?.radicado, correo: "otra@vendemas.example" });
+revisar("PQR pública · con otro correo NO se ve (404)", consultaAjena.codigo === 404, `(llegó ${consultaAjena.codigo})`);
+const capturaFalsa = await pedir("POST", "/pqr/publica", {
+  nombre: "Prueba", correo: "pqr@vendemas.example", tipo: "falla", modulo: "caja", acepta_terminos: true,
+  descripcion: "Prueba automática con un archivo que no es imagen.", captura: { base64: Buffer.from("esto no es una imagen").toString("base64") },
+});
+revisar("PQR pública · un archivo que no es imagen se rechaza (400)", capturaFalsa.codigo === 400, `(llegó ${capturaFalsa.codigo})`);
+
 // 8. Permisos de las rutas de administrador nuevas
 tokenActual = tokenColaborador;
+const resumenColab = await pedir("GET", "/pqr/resumen");
+revisar("PQR · el empleado NO ve el resumen de PQR del Admin (403)", resumenColab.codigo === 403, `(llegó ${resumenColab.codigo})`);
+const pqrTodasColab = await pedir("GET", "/pqr");
+revisar("PQR · el empleado NO ve las PQR de todos (403)", pqrTodasColab.codigo === 403, `(llegó ${pqrTodasColab.codigo})`);
+const pqrDemo = await pedir("POST", "/pqr", { tipo: "falla", modulo: "caja", descripcion: "Prueba automática desde la demo: no se guarda." });
+revisar("PQR · desde la demo responde 201 con modo_demo (no se guarda)", pqrDemo.codigo === 201 && pqrDemo.cuerpo?.modo_demo === true, `(llegó ${pqrDemo.codigo})`);
 const listaColab = await pedir("GET", "/solicitudes");
 revisar("El colaborador recibe 403 en GET /solicitudes", listaColab.codigo === 403, `(llegó ${listaColab.codigo})`);
 const recalcularColab = await pedir("GET", "/acciones?recalcular=1");
@@ -194,7 +220,13 @@ tokenActual = tokenGuardado;
 
 // 12. Reportes, clientes y subir ventas
 const clientes = await pedir("GET", "/clientes");
-revisar("GET /clientes trae perdidos y mejores", clientes.codigo === 200 && Array.isArray(clientes.cuerpo?.perdidos) && Array.isArray(clientes.cuerpo?.mejores), `(llegó ${clientes.codigo})`);
+revisar("GET /clientes trae las cuatro listas", clientes.codigo === 200 && ["perdidos", "mejores", "frecuentes", "grandes"].every((k) => Array.isArray(clientes.cuerpo?.[k])), `(llegó ${clientes.codigo})`);
+tokenActual = tokenColaborador;
+const clientesColab = await pedir("GET", "/clientes");
+const montosOcultos = clientesColab.cuerpo?.frecuentes?.every((f) => !("total_90d" in f))
+  && clientesColab.cuerpo?.grandes?.every((g) => !("compra_mayor" in g) && !("ticket_promedio" in g) && !("total_90d" in g));
+revisar("GET /clientes oculta montos privados al colaborador", clientesColab.codigo === 200 && montosOcultos, `(llegó ${clientesColab.codigo})`);
+tokenActual = tokenGuardado;
 const ventas30 = await pedir("GET", "/reportes/ventas");
 revisar("GET /reportes/ventas trae los días con ventas", ventas30.codigo === 200 && ventas30.cuerpo?.dias?.length > 0, `(llegó ${ventas30.codigo})`);
 const filasPrueba = [
@@ -223,6 +255,10 @@ const negocioDemo = await pedir("PUT", "/negocio", {
   nombre: "Nombre cambiado por un visitante", tipo: "tienda", sedes: 1, horario: "24 horas", domicilio: "Gratis siempre", pagos: "Efectivo",
 });
 revisar("Modo demo · PUT /negocio responde 200 pero con modo_demo (no se guarda)", negocioDemo.codigo === 200 && negocioDemo.cuerpo?.modo_demo === true, `(llegó ${negocioDemo.codigo})`);
+const turnoDemo = await pedir("GET", "/caja/turno");
+revisar("Modo demo · la caja aparece abierta (turno de ejemplo, no se guarda)", turnoDemo.codigo === 200 && turnoDemo.cuerpo?.turno?.estado === "abierto" && turnoDemo.cuerpo?.modo_demo === true, `(llegó ${turnoDemo.codigo})`);
+const movimientoMalo = await pedir("POST", "/caja/movimientos", { tipo: "salida", categoria: "inventada", valor: 1000 });
+revisar("Caja · una categoría de salida que no existe responde 400", movimientoMalo.codigo === 400, `(llegó ${movimientoMalo.codigo})`);
 const telegramDemo = await pedir("PUT", "/asistente/telegram", { token: "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ" });
 revisar("Modo demo · conectar un bot de Telegram NO guarda nada (modo_demo)", telegramDemo.codigo === 200 && telegramDemo.cuerpo?.modo_demo === true, `(llegó ${telegramDemo.codigo}: ${JSON.stringify(telegramDemo.cuerpo).slice(0, 120)})`);
 const quitarTelegramDemo = await pedir("DELETE", "/asistente/telegram");

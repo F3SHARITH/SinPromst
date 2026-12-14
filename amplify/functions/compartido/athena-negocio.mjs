@@ -46,8 +46,11 @@ export function consultaDelNegocio(sql, negocioId, fechaHoy = hoyEnColombia()) {
     ? "hoy AS (SELECT MAX(CAST(fecha AS DATE)) AS fecha_hoy FROM ventas)"
     : `hoy AS (SELECT DATE '${fechaHoy}' AS fecha_hoy)`;
 
-  // 3. Las tablas "tapadas" con el filtro del negocio
-  const filtros = TABLAS.map((tabla) => `${tabla} AS (SELECT * FROM ${tabla}_n WHERE negocio = '${negocioId}')`);
+  // 3. Las tablas "tapadas" con el filtro del negocio.
+  //    En "productos" quedan solo los PRODUCTOS: un servicio (corte de pelo, domicilio…)
+  //    no tiene existencias, y las consultas de inventario convierten esa columna a número.
+  const extra = { productos: " AND coalesce(tipo, '') <> 'servicio'" };
+  const filtros = TABLAS.map((tabla) => `${tabla} AS (SELECT * FROM ${tabla}_n WHERE negocio = '${negocioId}'${extra[tabla] ?? ""})`);
   const prefijo = `WITH ${[...filtros, hoy].join(",\n     ")}`;
 
   // 4. Si la consulta ya tenía su propio WITH, se unen con una coma

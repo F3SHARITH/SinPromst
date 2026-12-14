@@ -15,7 +15,7 @@ import { preguntarIA } from "../../../backend/funciones/acciones-de-hoy/bedrock.
 import { leerNegocio, leerProductos } from "./negocio.mjs";
 
 // Lo único que el asistente puede responder SOLO
-export const INTENCIONES_BASICAS = ["saludo", "precio", "disponibilidad", "horario", "domicilio", "pagos", "pregunta_frecuente"];
+export const INTENCIONES_BASICAS = ["saludo", "precio", "disponibilidad", "ubicacion", "horario", "domicilio", "pagos", "pregunta_frecuente"];
 const INTENCIONES = [...INTENCIONES_BASICAS, "reclamo", "pedido", "otra"];
 
 // Respuesta prudente si la IA falla o responde algo inválido
@@ -54,6 +54,8 @@ function construirInstrucciones(negocio, productos) {
     .map((p) => `- ${p.nombre}: $${p.precio.toLocaleString("es-CO")} (${p.disponible ? "hay" : "agotado"})`)
     .join("\n");
   const frecuentes = negocio.preguntas_frecuentes.map((p) => `- P: ${p.pregunta} R: ${p.respuesta}`).join("\n") || "(ninguna)";
+  const personalizadas = negocio.respuestas_personalizadas.map((p) => `- P: ${p.pregunta} R: ${p.respuesta}`).join("\n") || "(ninguna)";
+  const prohibidos = negocio.temas_prohibidos.join(", ") || "(ninguno)";
 
   return [
     `Eres el asistente de WhatsApp de "${negocio.nombre}", un negocio en Colombia.`,
@@ -64,12 +66,17 @@ function construirInstrucciones(negocio, productos) {
     "2. Usa SOLO los datos de abajo. NUNCA inventes precios, productos, promociones, descuentos ni horarios.",
     "3. Si el producto no está en el catálogo, o la pregunta no es básica, la decisión es paso_a_persona.",
     "4. Reclamos, pedidos para armar, quejas, devoluciones o algo ambiguo: paso_a_persona, con un borrador amable para que una persona lo revise.",
+    "5. Si el mensaje menciona cualquiera de los temas prohibidos, no respondas su contenido: usa paso_a_persona.",
     "",
+    `DIRECCIÓN: ${negocio.direccion || "(no configurada)"}`,
+    `CÓMO LLEGAR: ${negocio.como_llegar || "(no configurado)"}`,
     `HORARIO: ${negocio.horario}`,
     `DOMICILIO: ${negocio.domicilio}`,
     `FORMAS DE PAGO: ${negocio.pagos}`,
     `SALUDO DEL NEGOCIO: ${negocio.bienvenida}`,
     `PREGUNTAS FRECUENTES:\n${frecuentes}`,
+    `RESPUESTAS PERSONALIZADAS:\n${personalizadas}`,
+    `TEMAS PROHIBIDOS (si el cliente los menciona, pasa a una persona): ${prohibidos}`,
     `CATÁLOGO (precio y si hay):\n${catalogo}`,
     "",
     "Responde SOLO con un objeto JSON con estas claves:",
@@ -79,14 +86,56 @@ function construirInstrucciones(negocio, productos) {
   ].join("\n");
 }
 
+const normalizar = (texto) => String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+
+function responderConfiguracion(mensaje, negocio) {
+  const pregunta = normalizar(mensaje);
+  const prohibido = negocio.temas_prohibidos.find((tema) => tema && pregunta.includes(normalizar(tema)));
+  if (prohibido) return pasarAPersona("otra", "El mensaje menciona un tema que el negocio deriva a una persona");
+
+  for (const par of negocio.respuestas_personalizadas) {
+    const consulta = normalizar(par.pregunta);
+    if (consulta && pregunta.includes(consulta)) {
+      return { decision: "respondio_solo", intencion: "pregunta_frecuente", motivo: "Respuesta personalizada del negocio", respuesta: par.respuesta.slice(0, 400), borrador: "" };
+    }
+  }
+
+  let intencion;
+  let respuesta;
+  if (/\b(como llegar|como llego|como se llega|ruta para llegar)\b/.test(pregunta)) {
+    intencion = "ubicacion";
+    respuesta = negocio.como_llegar || negocio.direccion;
+  } else if (/\b(donde estan|donde queda|donde quedan|ubicacion|ubicados|direccion|localizacion)\b/.test(pregunta)) {
+    intencion = "ubicacion";
+    respuesta = negocio.direccion;
+  } else if (/\b(horario|a que hora|hasta que hora|cuando abren|abren|cierran|abierto|abiertos)\b/.test(pregunta)) {
+    intencion = "horario";
+    respuesta = negocio.horario;
+  } else if (/\b(pago|pagar|pagos|nequi|daviplata|efectivo|tarjeta|transferencia)\b/.test(pregunta)) {
+    intencion = "pagos";
+    respuesta = negocio.pagos;
+  } else if (/\b(domicilio|envio|envian|entrega|reparto)\b/.test(pregunta)) {
+    intencion = "domicilio";
+    respuesta = negocio.domicilio;
+  }
+  if (!intencion) return null;
+  if (!respuesta?.trim()) return pasarAPersona(intencion, "El negocio aún no configuró este dato");
+  return { decision: "respondio_solo", intencion, motivo: "Dato configurado por el negocio", respuesta: respuesta.trim().slice(0, 400), borrador: "" };
+}
+
 export async function responderMensaje(mensaje, negocioId, preguntar = preguntarIA) {
-  // 1. Datos reales de ESTE negocio
-  const [negocio, productos] = await Promise.all([leerNegocio(negocioId), leerProductos(negocioId)]);
+  // 1. Configuración real de ESTE negocio. Los datos que conoce el dueño se responden sin llamar a la IA.
+  const negocio = await leerNegocio(negocioId);
 
   // 1b. Si el negocio todavía no configuró sus datos, el asistente NO inventa: pasa a una persona
   if (!negocio.configurado) {
     return pasarAPersona("otra", "Este negocio aún no configura sus datos en Mi negocio");
   }
+
+  const respuestaConfigurada = responderConfiguracion(mensaje, negocio);
+  if (respuestaConfigurada) return respuestaConfigurada;
+
+  const productos = await leerProductos(negocioId);
 
   // 2. Preguntarle a la IA
   let propuesta;
@@ -116,8 +165,9 @@ export async function responderMensaje(mensaje, negocioId, preguntar = preguntar
   // 3b. Toda cifra de dinero debe existir en los datos (precios o textos del negocio)
   const permitidas = new Set([
     ...productos.map((p) => p.precio),
-    ...cifrasDeDinero(`${negocio.domicilio} ${negocio.horario} ${negocio.pagos}`),
+    ...cifrasDeDinero(`${negocio.direccion} ${negocio.como_llegar} ${negocio.domicilio} ${negocio.horario} ${negocio.pagos}`),
     ...negocio.preguntas_frecuentes.flatMap((p) => cifrasDeDinero(p.respuesta)),
+    ...negocio.respuestas_personalizadas.flatMap((p) => cifrasDeDinero(p.respuesta)),
   ]);
   const inventadas = cifrasDeDinero(respuesta).filter((valor) => !permitidas.has(valor));
   if (inventadas.length) {

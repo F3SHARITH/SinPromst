@@ -14,11 +14,13 @@ import { responder, responderError, registrar, leerCuerpoJson } from "../compart
 import { esAdministrador } from "../compartido/roles";
 import { Miembro, negocioDelUsuario, nombreDelNegocio, olvidarMiembro, rolDelUsuario, subDelUsuario } from "../compartido/negocio";
 import { borrarArchivosDelNegocio, leerTabla, resumenVentas } from "../compartido/archivos-negocio";
+import { borrarCajaDelNegocio } from "../caja/turnos";
+// La versión vigente de los términos vive en compartido/terminos.ts (una sola fuente para toda la API).
+// Si cambia el texto de los términos, se sube esa versión y todos deben aceptarlos de nuevo.
+import { VERSION_TERMINOS } from "../compartido/terminos";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
-// Si cambia el texto de los términos, se cambia esta versión y todos deben aceptarlos de nuevo
-export const VERSION_TERMINOS = "2026-12-13";
 const DIAS_PARA_ACCIONES = 14; // con 2 semanas de ventas ya salen patrones confiables
 
 // ---------- GET /yo ----------
@@ -124,8 +126,13 @@ async function borrarMisDatos(evento: APIGatewayProxyEventV2WithJWTAuthorizer, m
   await dynamo.send(new DeleteCommand({ TableName: process.env.TABLA_CONFIG, Key: { clave: `${miembro.negocioId}#negocio` } }));
   const caches = await borrarPorPrefijo(process.env.TABLA_CACHE, "clave", `${miembro.negocioId}#`);
   const marcas = await borrarPorPrefijo(process.env.TABLA_HECHAS, "id", `${miembro.negocioId}#`);
-  registrar("info", "datos_borrados", { negocio: miembro.negocioId, archivos, caches, marcas });
-  return responder(200, { borrado: true, archivos, registros: caches + marcas });
+  const caja = await borrarCajaDelNegocio(miembro.negocioId); // 3. turnos y movimientos de caja
+  // 4. La llave de "Conectar mi caja" (deja de servir)
+  const integracion = (await dynamo.send(new GetCommand({ TableName: process.env.TABLA_CONFIG, Key: { clave: `${miembro.negocioId}#integracion` } }))).Item;
+  if (integracion?.huella) await dynamo.send(new DeleteCommand({ TableName: process.env.TABLA_CONFIG, Key: { clave: `llave#${integracion.huella}` } }));
+  await dynamo.send(new DeleteCommand({ TableName: process.env.TABLA_CONFIG, Key: { clave: `${miembro.negocioId}#integracion` } }));
+  registrar("info", "datos_borrados", { negocio: miembro.negocioId, archivos, caches, marcas, caja });
+  return responder(200, { borrado: true, archivos, registros: caches + marcas + caja });
 }
 
 export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> => {

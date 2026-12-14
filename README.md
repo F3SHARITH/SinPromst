@@ -32,7 +32,8 @@ responder **una sola pregunta de negocio**:
 ### **"¿Qué hago HOY para vender más y dejar de perder plata?"**
 
 Sirve para cualquier negocio: **de la tienda de barrio a la cadena con varias sedes**. Cada negocio ve **solo sus datos**
-y tiene tres roles: **equipo VendeMás** (aprueba negocios nuevos), **administrador** (el dueño) y **colaborador** (el empleado).
+y hay tres roles: **Admin VendeMás** (aprueba negocios y atiende las PQR), **Dueño del negocio** (todo lo suyo, también lo privado)
+y **Empleado** (vende, atiende y revisa inventario, sin cifras privadas).
 Pruébalo sin registrarte con los botones "Probar como…" del inicio, o crea un negocio real vacío ([guía](docs/guia-datos-reales.md)).
 
 | Módulo | Qué hace |
@@ -42,11 +43,13 @@ Pruébalo sin registrarte con los botones "Probar como…" del inicio, o crea un
 | 💬 **Asistente de WhatsApp** | Responde **al instante** las preguntas básicas (precio, si hay, horario, domicilio, pagos) con los datos reales del negocio; lo demás lo **pasa a una persona** con un borrador |
 | 🧬 **El ADN de tus ventas** | Calculado **en vivo con Athena** sobre los chats: responder rápido vende 3 veces más, el domicilio es la objeción n.º 1… y **Analiza un chat** con IA |
 | 👥 **Clientes** | Quién dejó de venir y los mejores clientes, con botón para escribirles por WhatsApp |
-| 💵 **Caja** | Registra cada venta desde el celular: el precio lo pone el servidor y el **inventario se descuenta solo** |
+| 💵 **Caja con turnos** | Abrir con la base, vender con medio de pago (efectivo, Nequi, Daviplata, tarjeta, transferencia), registrar entradas y salidas y **cerrar con arqueo** (¿cuadró, sobró o faltó?). El precio lo pone el servidor y el **inventario se descuenta solo** |
+| 🔌 **Conectar mi caja** (dueño) | Para quien ya usa otra caja: subir su archivo exportado, o **conexión automática con llave API** (en AWS solo se guarda su huella SHA-256) |
 | 📦 **Productos** (admin) | Inventario con búsqueda, existencias bajas resaltadas y edición de precio y unidades |
-| 📤 **Cargar datos** (admin) | Productos, clientes y ventas desde **Excel o CSV** (con plantillas): revisa cada fila y guarda solo las válidas |
+| 📤 **Cargar datos** (dueño) | Productos **y servicios** (plantilla avanzada de 19 columnas con hoja de instrucciones), clientes y ventas desde **Excel o CSV**: revisa cada fila y guarda solo las válidas |
 | 🏪 **Mi negocio · Equipo** (admin) | Datos del negocio (los usa el asistente), **invitar y retirar colaboradores** y **Borrar mis datos** |
-| 🏢 **Negocios** (equipo VendeMás) | Aprobar las solicitudes de negocios nuevos: crea el negocio vacío y a su dueño en Cognito |
+| 🏢 **Negocios** (Admin VendeMás) | Resumen del día y aprobación de negocios nuevos: crea el negocio vacío y a su dueño en Cognito |
+| 🆘 **Ayuda y PQR** | Peticiones, quejas y reclamos con **radicado** y plazo de 15 días hábiles (Ley 1755 de 2015), captura opcional; los visitantes también pueden enviar y consultar en `/pqr`. El Admin las recibe por correo y con un aviso en su menú |
 | ⚖️ **Términos y privacidad** | Aceptación obligatoria (Ley 1581 de 2012), versión y fecha guardadas, derecho a borrar los datos |
 
 **Las 5 acciones que encuentra** (cada una sale de una consulta SQL sobre los datos):
@@ -78,16 +81,20 @@ API Gateway (HTTP API · autorizador de Cognito · límite de peticiones)
         ├── POST /asistente/responder ► Lambda asistente ──► Bedrock + productos (Athena) + negocio (DynamoDB)
         │                                     └── controles fijos: nada de precios inventados
         ├── POST /subir-ventas ──────► Lambda subir-ventas ──► S3 vendemas-n/<tabla>/negocio=<id>/ (Cargar datos)
-        ├── /productos, /caja/* ─────► Lambda caja ──► S3 del negocio (venta + inventario que baja)
+        ├── /productos, /caja/* ─────► Lambda caja ──► S3 del negocio (venta + inventario) + DynamoDB (turnos de caja)
+        ├── /integracion/* ──────────► Lambda integracion ──► llave API (huella en DynamoDB) ──► S3 del negocio
+        ├── /pqr/* ──────────────────► Lambda pqr ──► DynamoDB (radicados) + S3 privado (capturas) + SNS (aviso)
         ├── /yo, /terminos, /negocio/estado, /negocio/datos ► Lambda cuenta (términos, guía, borrar mis datos)
         ├── /equipo, /solicitudes/*/aprobar ► Lambdas equipo y solicitudes ──► Cognito (crear y retirar usuarios)
         ├── GET  /clientes, /reportes ► Lambda reportes ──► Athena (consultas de Harold) + caché
-        ├── GET  /adn · POST /analizar-chat ► Lambdas de Harold ──► Athena / Bedrock
+        ├── GET  /adn · POST /analizar-chat ► Lambdas de Harold ──► Athena / Textract (capturas) / Bedrock
         └── POST /demo/entrar ───────► Lambda demo-entrar ──► SSM (clave cifrada) ──► Cognito
 
+Telegram ──► /webhook/telegram/{negocio} (clave secreta por negocio) ──► Lambda asistente ──► pedidos (DynamoDB)
 WhatsApp Business (Meta) ──► /webhook/whatsapp ──► Lambda asistente   (listo, sin probar con cuenta real)
 EventBridge (5:00 a. m.) ──► prepara acciones, ADN y reportes del día de CADA negocio activo
-CloudWatch (logs + 16 alarmas: errores de las 13 Lambdas, 5xx y uso alto de la IA) ──► SNS ──► correo del equipo
+CloudWatch (logs + 18 alarmas: errores de las 15 Lambdas, 5xx y uso alto de la IA + tablero "VendeMas") ──► SNS ──► correo
+AWS Budgets (USD 5 al mes, aviso al 85 % y al 100 % pronosticado) ──► correo del equipo
 ```
 
 **Todo el backend está escrito como código** en [`amplify/backend.ts`](amplify/backend.ts)
@@ -102,12 +109,14 @@ CloudWatch (logs + 16 alarmas: errores de las 13 Lambdas, 5xx y uso alto de la I
 | **Amazon Athena + AWS Glue** | Consultas SQL directo sobre los archivos de S3, con tablas **separadas por negocio** (proyección de particiones "inyectada") | Sin servidores de base de datos; se paga por consulta; Athena rechaza consultas sin negocio |
 | **AWS Lambda** | La lógica de cada ruta de la API | Serverless: solo cobra cuando se usa |
 | **Amazon API Gateway** | La puerta de entrada HTTPS de la app | Límite de peticiones y CORS sin código extra |
-| **Amazon Bedrock** | La IA que redacta mensajes y analiza chats | Modelos administrados, pago por uso |
+| **Amazon Bedrock** | La IA que redacta mensajes, responde a clientes y analiza chats | Modelos administrados, pago por uso |
+| **Amazon Textract** | Lee el texto de las capturas de chat que se suben para analizar | OCR administrado: sin entrenar modelos ni guardar las imágenes |
 | **Amazon Cognito** | Login, 3 roles (plataforma, administrador, colaborador), invitaciones con clave temporal | Usuarios administrados; gratis hasta 10.000 al mes |
-| **Amazon DynamoDB** | Miembros y negocios, acciones hechas, caché del día, datos del negocio, historial del asistente y solicitudes | Pago por petición; el TTL borra solo lo viejo |
-| **AWS Systems Manager (SSM)** | Guarda cifradas las claves de las cuentas demo | Nunca hay contraseñas en el código ni en el navegador |
+| **Amazon DynamoDB** | 10 tablas: miembros y negocios, acciones hechas, caché del día, datos del negocio, historial del asistente, solicitudes, **turnos de caja**, **PQR** y pedidos de Telegram | Pago por petición; el TTL borra solo lo viejo; recuperación a 35 días en caja y PQR |
+| **AWS Systems Manager (SSM)** | Guarda cifradas las claves de las cuentas demo y el token del bot de Telegram de cada negocio | Nunca hay secretos en el código ni en el navegador |
 | **Amazon EventBridge** | Cada madrugada prepara las acciones, el ADN y los reportes del día | El primer visitante no espera los ~10 s de Athena + IA |
-| **Amazon CloudWatch** | Logs ordenados y alarmas de errores | Enterarnos de un fallo antes que el usuario |
+| **Amazon CloudWatch** | Logs ordenados, 18 alarmas y el tablero "VendeMas" (uso, errores y latencia) | Enterarnos de un fallo antes que el usuario y verlo todo en una pantalla |
+| **AWS Budgets** | Presupuesto mensual con aviso por correo | Control de costos definido como código |
 | **Amazon SNS** | Envía el correo cuando suena una alarma y cuando llega una solicitud de un negocio nuevo | Integración directa con CloudWatch y Lambda, sin servidor de correo propio |
 
 ## 4. Seguridad y costos
@@ -121,7 +130,10 @@ CloudWatch (logs + 16 alarmas: errores de las 13 Lambdas, 5xx y uso alto de la I
 - **Cada negocio, sus datos**: el negocio de cada usuario lo decide el servidor (TablaMiembros), nunca el navegador. Las tablas de Athena exigen `negocio = '...'` en cada consulta y el id se valida antes de usarlo (sin inyección de SQL). Probado de punta a punta con `npm run probar-real`.
 - **Cargar datos revisa cada fila** (fecha y día de la semana, total = cantidad × precio, que el producto exista en el negocio…) y las Lambdas de carga y Caja pueden leer y escribir, pero **no borrar**. Solo "Borrar mis datos" (con doble confirmación) puede borrar, y solo la carpeta del negocio.
 - **La Caja pone el precio desde el servidor** y no deja vender más de lo que hay.
-- **Términos y política de datos** (Ley 1581 de 2012): aceptación obligatoria con versión y fecha; derecho a borrar los datos.
+- **Términos y política de datos** (Ley 1581 de 2012): aceptación obligatoria con versión y fecha, **exigida también por la API** (un negocio real no puede guardar datos sin aceptarlos); derecho a borrar los datos.
+- **CORS cerrado**: el navegador solo puede llamar a la API desde la página pública y desde el computador de desarrollo.
+- **Llave API de "Conectar mi caja"**: se muestra una vez y en AWS solo queda su huella SHA-256; se puede cambiar o desconectar.
+- **PQR**: las capturas van a una carpeta privada de S3 (se revisan sus bytes: solo PNG, JPG o WEBP) y el Admin las ve con un enlace de 15 minutos; la consulta pública pide radicado **y** correo y no pone el correo en la URL.
 - **El webhook de WhatsApp exige la firma de Meta**; sin ella responde 401.
 - **Modo demo**: las cuentas de "Probar como…" pueden usar todo, pero no cambian los datos que ven los demás visitantes (los datos del negocio no se guardan y las ventas subidas van a una carpeta aparte).
 - **Límites por ruta** en lo que usa la IA (2 peticiones por segundo) y **alarmas de uso alto**: un abuso no se convierte en una factura sorpresa.
@@ -134,7 +146,7 @@ CloudWatch (logs + 16 alarmas: errores de las 13 Lambdas, 5xx y uso alto de la I
 - Lambda, API Gateway, DynamoDB, Cognito, alarmas y SNS entran en la capa gratuita con este uso.
 - **Caché diaria**: las acciones, los clientes y los reportes se calculan una vez al día (Athena + IA) y no en cada visita: la app responde en menos de 3 s.
 - Athena cobra por datos leídos: los archivos pesan menos de 1 MB y cada consulta tiene un tope de 100 MB.
-- Presupuesto de AWS de **USD 5 al mes** con alertas al 85 % y al 100 %.
+- Presupuesto de AWS de **USD 5 al mes** con alertas al 85 % y al 100 % (definido como código en `amplify/backend.ts`).
 
 ## 5. Datos de prueba
 

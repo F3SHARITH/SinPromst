@@ -29,6 +29,11 @@ const Asistente = lazy(() => import('./paginas/asistente/Asistente'))
 const Adn = lazy(() => import('./paginas/Adn'))
 const Clientes = lazy(() => import('./paginas/Clientes'))
 const Productos = lazy(() => import('./paginas/Productos'))
+const Inventario = lazy(() => import('./paginas/Inventario'))
+const ConectarCaja = lazy(() => import('./paginas/ConectarCaja'))
+const Pqr = lazy(() => import('./paginas/pqr/Pqr'))
+const PqrAdmin = lazy(() => import('./paginas/pqr/PqrAdmin'))
+const PqrPublica = lazy(() => import('./paginas/pqr/PqrPublica'))
 const CargarDatos = lazy(() => import('./paginas/CargarDatos'))
 const MiNegocio = lazy(() => import('./paginas/MiNegocio'))
 const Equipo = lazy(() => import('./paginas/Equipo'))
@@ -53,6 +58,7 @@ export default function App() {
               <Route path="/terminos" element={<Terminos />} />
               <Route path="/privacidad" element={<Privacidad />} />
               <Route path="/entrar" element={<Entrar />} />
+              <Route path="/pqr" element={<PqrPublica />} />
 
               <Route path="/app" element={<RequiereSesion><Layout /></RequiereSesion>}>
                 <Route index element={<InicioSegunRol>{pantalla('/app', Inicio)}</InicioSegunRol>} />
@@ -62,6 +68,10 @@ export default function App() {
                 <Route path="clientes" element={pantalla('/app/clientes', Clientes)} />
                 <Route path="adn" element={pantalla('/app/adn', Adn)} />
                 <Route path="productos" element={pantalla('/app/productos', Productos)} />
+                <Route path="inventario" element={pantalla('/app/inventario', Inventario)} />
+                <Route path="conectar-caja" element={pantalla('/app/conectar-caja', ConectarCaja)} />
+                <Route path="pqr" element={pantalla('/app/pqr', Pqr)} />
+                <Route path="pqr-admin" element={pantalla('/app/pqr-admin', PqrAdmin)} />
                 <Route path="cargar-datos" element={pantalla('/app/cargar-datos', CargarDatos)} />
                 <Route path="subir-ventas" element={<Navigate to="/app/cargar-datos?tipo=ventas" replace />} />
                 <Route path="negocio" element={pantalla('/app/negocio', MiNegocio)} />

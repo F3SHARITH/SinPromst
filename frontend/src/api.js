@@ -36,6 +36,10 @@ async function pedir(ruta, opciones = {}) {
     window.location.assign('/entrar?sesion=vencida')
     throw new Error('Tu sesión venció. Vuelve a entrar.')
   }
+  // La API exige los términos para guardar: se avisa al Layout para que muestre el aviso otra vez
+  if (respuesta.status === 403 && datos.codigo === 'TERMINOS_PENDIENTES') {
+    window.dispatchEvent(new CustomEvent('vendemas:terminos-pendientes'))
+  }
   if (!respuesta.ok) {
     const mensaje = respuesta.status === 403 ? 'Tu rol no tiene acceso a esta acción.' : 'Algo salió mal, intenta de nuevo.'
     const error = new Error(datos.error || mensaje)
@@ -64,9 +68,11 @@ export async function obtenerAdn() {
   return pedir('/adn')
 }
 
-export async function analizarChat(texto) {
+// Acepta el texto del chat, o un objeto { texto } o { imagenes: [{ tipo, base64 }] } (contrato 3.4)
+export async function analizarChat(entrada) {
   if (!API) return chatEjemplo.respuesta
-  return pedir('/analizar-chat', { method: 'POST', body: JSON.stringify({ texto }) })
+  const cuerpo = typeof entrada === 'string' ? { texto: entrada } : entrada
+  return pedir('/analizar-chat', { method: 'POST', body: JSON.stringify(cuerpo) })
 }
 
 // ---------- Rutas públicas (sin login) ----------
@@ -183,3 +189,41 @@ export const retirarColaborador = (sub) => pedir(`/equipo/${encodeURIComponent(s
 export const aprobarSolicitud = (id) => pedir(`/solicitudes/${encodeURIComponent(id)}/aprobar`, enviarJson('POST'))
 export const rechazarSolicitud = (id) => pedir(`/solicitudes/${encodeURIComponent(id)}/rechazar`, enviarJson('POST'))
 export const obtenerNegociosPlataforma = () => pedir('/plataforma/negocios')
+
+// ---------- Turnos de caja (docs/prompt-mejoras-v2.md, contrato 3.5) ----------
+export const obtenerTurno = () => pedir('/caja/turno')
+export const abrirTurno = (base) => pedir('/caja/turno/abrir', enviarJson('POST', { base }))
+// datos = { tipo: "entrada" | "salida", categoria, valor, descripcion }
+export const registrarMovimiento = (datos) => pedir('/caja/movimientos', enviarJson('POST', datos))
+export const cerrarTurno = (contado, nota) => pedir('/caja/turno/cerrar', enviarJson('POST', { contado, nota }))
+export const obtenerTurnos = () => pedir('/caja/turnos')
+
+// ---------- Conectar la caja que el negocio ya usa (contrato 3.6) ----------
+export const obtenerIntegracion = () => pedir('/integracion')
+export const crearLlaveIntegracion = () => pedir('/integracion/llave', enviarJson('POST', {}))
+export const borrarLlaveIntegracion = () => pedir('/integracion/llave', { method: 'DELETE' })
+
+// ---------- PQR: peticiones, quejas y reclamos ----------
+// datos = { tipo, modulo, descripcion, captura?: { base64 } }
+export const enviarPqr = (datos) => pedir('/pqr', enviarJson('POST', datos))
+export const obtenerMisPqr = () => pedir('/pqr/mias')
+export const obtenerTodasPqr = () => pedir('/pqr')
+export const obtenerResumenPqr = () => pedir('/pqr/resumen') // { recibidas, en_revision, vencidas, por_atender }
+export const cambiarEstadoPqr = (radicado, estado, respuesta) =>
+  pedir(`/pqr/${encodeURIComponent(radicado)}/estado`, enviarJson('POST', { estado, respuesta }))
+
+// Rutas públicas de PQR (visitantes sin cuenta): sin token
+async function pedirPublico(ruta, opciones = {}) {
+  const respuesta = await fetch(`${API}${ruta}`, { ...opciones, headers: { 'Content-Type': 'application/json' } })
+  const cuerpo = await respuesta.json().catch(() => ({}))
+  if (!respuesta.ok) {
+    const error = new Error(cuerpo.error || 'No pudimos completar la operación.')
+    error.errores = cuerpo.errores ?? {}
+    error.estado = respuesta.status
+    throw error
+  }
+  return cuerpo
+}
+export const enviarPqrPublica = (datos) => pedirPublico('/pqr/publica', { method: 'POST', body: JSON.stringify(datos) })
+// POST (no GET): el correo va en el cuerpo, nunca en la URL
+export const consultarPqr = (radicado, correo) => pedirPublico('/pqr/consulta', { method: 'POST', body: JSON.stringify({ radicado, correo }) })

@@ -92,6 +92,14 @@ try {
   const yo = await pedir(admin, "GET", "/yo");
   revisar("Real · GET /yo: su negocio, no la demo", yo.cuerpo?.negocio_id === negocioId && yo.cuerpo?.es_demo === false && yo.cuerpo?.negocio_nombre === nombreNegocio, `(${JSON.stringify(yo.cuerpo)})`);
   revisar("Real · todavía no ha aceptado los términos (el modal le aparecerá)", yo.cuerpo?.terminos?.aceptada === false);
+  // Términos exigidos por la API: sin aceptarlos no se puede GUARDAR (aunque alguien salte la pantalla)
+  const sinTerminos = await pedir(admin, "POST", "/caja/turno/abrir", { base: 1000 });
+  revisar("Términos · sin aceptarlos, la API no deja guardar (403 TERMINOS_PENDIENTES)", sinTerminos.codigo === 403 && sinTerminos.cuerpo?.codigo === "TERMINOS_PENDIENTES", `(llegó ${sinTerminos.codigo}: ${JSON.stringify(sinTerminos.cuerpo)})`);
+  const sinAceptarValidar = await pedir(admin, "POST", "/subir-ventas", { modo: "validar", tipo: "clientes", filas: [{ cliente_id: "X1", nombre: "Validar" }] });
+  revisar("Términos · revisar un archivo se puede aunque falten (modo validar)", sinAceptarValidar.codigo === 200, `(llegó ${sinAceptarValidar.codigo})`);
+  const vigente = yo.cuerpo?.terminos?.version_vigente;
+  await pedir(admin, "POST", "/terminos/aceptar", { version: vigente });
+  await pedir(colab, "POST", "/terminos/aceptar", { version: vigente });
   const acciones = await pedir(admin, "GET", "/acciones");
   revisar("Aislamiento · negocio nuevo: 0 acciones (no ve las de la demo)", acciones.codigo === 200 && acciones.cuerpo?.acciones?.length === 0, `(llegó ${acciones.codigo}: ${JSON.stringify(acciones.cuerpo).slice(0, 160)})`);
   const productos0 = await pedir(admin, "GET", "/productos");
@@ -126,13 +134,37 @@ try {
   revisar("Aislamiento · ve SOLO sus 3 productos (ninguno de la demo)", lista.cuerpo?.productos?.length === 3 && lista.cuerpo.productos.every((p) => p.producto_id.startsWith("R")), `(${lista.cuerpo?.productos?.map((p) => p.producto_id)})`);
   revisar("Real · el nombre con coma se guardó completo", lista.cuerpo?.productos?.some((p) => p.nombre === "Pan, mantequilla"));
 
-  // Caja: vende el colaborador
-  const venta = await pedir(colab, "POST", "/caja/venta", { items: [{ producto_id: "R01", cantidad: 2 }, { producto_id: "R02", cantidad: 1 }], cliente_id: "K1", canal: "local" });
+  // Caja: sin abrir la caja no se vende
+  const sinTurno = await pedir(colab, "POST", "/caja/venta", { items: [{ producto_id: "R01", cantidad: 1 }] });
+  revisar("Caja · sin caja abierta no se puede vender (409)", sinTurno.codigo === 409 && /abre la caja/i.test(sinTurno.cuerpo?.error ?? ""), `(llegó ${sinTurno.codigo}: ${JSON.stringify(sinTurno.cuerpo)})`);
+  const abierto = await pedir(colab, "POST", "/caja/turno/abrir", { base: 50000 });
+  revisar("Caja · el empleado abre la caja con $50.000 de base", abierto.codigo === 201 && abierto.cuerpo?.turno?.base === 50000, `(llegó ${abierto.codigo}: ${JSON.stringify(abierto.cuerpo).slice(0, 160)})`);
+  const segundaCaja = await pedir(admin, "POST", "/caja/turno/abrir", { base: 1 });
+  revisar("Caja · no se puede abrir una segunda caja (409)", segundaCaja.codigo === 409, `(llegó ${segundaCaja.codigo})`);
+  const salarioColab = await pedir(colab, "POST", "/caja/movimientos", { tipo: "salida", categoria: "salario", valor: 10000 });
+  revisar("Caja · el empleado NO puede registrar salarios (403)", salarioColab.codigo === 403, `(llegó ${salarioColab.codigo})`);
+  const proveedor = await pedir(colab, "POST", "/caja/movimientos", { tipo: "salida", categoria: "proveedor", valor: 8000, descripcion: "Pan del día" });
+  revisar("Caja · el empleado paga $8.000 a un proveedor", proveedor.codigo === 201 && proveedor.cuerpo?.turno?.salidas === 8000, `(llegó ${proveedor.codigo}: ${JSON.stringify(proveedor.cuerpo).slice(0, 160)})`);
+
+  // Caja: vende el colaborador (en efectivo)
+  const venta = await pedir(colab, "POST", "/caja/venta", { items: [{ producto_id: "R01", cantidad: 2 }, { producto_id: "R02", cantidad: 1 }], cliente_id: "K1", canal: "local", medio_pago: "efectivo" });
   revisar("Real · el colaborador vende en la Caja (2 cafés + 1 leche = $21.200)", venta.codigo === 201 && venta.cuerpo?.total === 21200 && !venta.cuerpo?.modo_demo, `(llegó ${venta.codigo}: ${JSON.stringify(venta.cuerpo).slice(0, 160)})`);
   const despuesVenta = await pedir(admin, "GET", "/productos");
   revisar("Real · el inventario bajó: café 20 → 18, leche 30 → 29", despuesVenta.cuerpo?.productos?.find((p) => p.producto_id === "R01")?.inventario_actual === 18 && despuesVenta.cuerpo?.productos?.find((p) => p.producto_id === "R02")?.inventario_actual === 29);
   const sinStock = await pedir(colab, "POST", "/caja/venta", { items: [{ producto_id: "R03", cantidad: 4 }] });
   revisar("Real · no deja vender más pan del que hay (quedan 3 → 409)", sinStock.codigo === 409, `(llegó ${sinStock.codigo})`);
+  const ventaNequi = await pedir(colab, "POST", "/caja/venta", { items: [{ producto_id: "R03", cantidad: 1 }], medio_pago: "nequi" });
+  revisar("Caja · una venta por Nequi se registra aparte del efectivo", ventaNequi.codigo === 201 && ventaNequi.cuerpo?.medio_pago === "nequi", `(llegó ${ventaNequi.codigo})`);
+  const turnoAhora = await pedir(colab, "GET", "/caja/turno");
+  const t = turnoAhora.cuerpo?.turno;
+  revisar("Caja · el turno suma: efectivo $21.200, esperado = 50.000 + 21.200 − 8.000 = $63.200", t?.ventas?.efectivo === 21200 && t?.ventas?.nequi > 0 && t?.efectivo_esperado === 63200, `(${JSON.stringify(t).slice(0, 220)})`);
+  const cierre = await pedir(colab, "POST", "/caja/turno/cerrar", { contado: 63000, nota: "prueba" });
+  revisar("Caja · al cerrar con $63.000 contados, faltan $200 (diferencia −200)", cierre.codigo === 200 && cierre.cuerpo?.turno?.diferencia === -200, `(llegó ${cierre.codigo}: ${JSON.stringify(cierre.cuerpo).slice(0, 200)})`);
+  const historialColab = await pedir(colab, "GET", "/caja/turnos");
+  revisar("Caja · el empleado NO ve el historial de cierres (403)", historialColab.codigo === 403, `(llegó ${historialColab.codigo})`);
+  const historial = await pedir(admin, "GET", "/caja/turnos");
+  revisar("Caja · el dueño ve el cierre con su diferencia", historial.cuerpo?.turnos?.[0]?.diferencia === -200, `(${JSON.stringify(historial.cuerpo).slice(0, 200)})`);
+  await pedir(admin, "POST", "/caja/turno/abrir", { base: 0 }); // deja la caja abierta para las ventas de abajo
 
   // Retirar un producto: sale de la Caja, no se vende, y se puede reactivar
   const retirado = await pedir(admin, "PUT", "/productos/R03", { activo: false });
@@ -156,8 +188,41 @@ try {
   // ---------- 4. Reportes, roles y borrado ----------
   const reporte = await pedir(admin, "GET", "/reportes/ventas");
   const deHoy = reporte.cuerpo?.dias?.find((d) => d.dia === hoy);
-  revisar("Real · el reporte (Athena) trae la venta de la Caja de hoy: $21.200", deHoy?.total === 21200, `(${JSON.stringify(reporte.cuerpo).slice(0, 200)})`);
+  revisar("Real · el reporte (Athena) trae las ventas de la Caja de hoy ($21.200 en efectivo + la de Nequi)", deHoy?.total === 21200 + (ventaNequi.cuerpo?.total ?? 0), `(${JSON.stringify(reporte.cuerpo).slice(0, 200)})`);
   revisar("Real · el reporte tiene 6 días con ventas (hoy + 5 cargados)", reporte.cuerpo?.dias?.length === 6, `(${reporte.cuerpo?.dias?.length})`);
+
+  // Plantilla avanzada: un SERVICIO con campos nuevos (sin existencias) y validaciones
+  const cargaS = await pedir(admin, "POST", "/subir-ventas", { modo: "confirmar", tipo: "productos", filas: [
+    { producto_id: "S01", nombre: "Domicilio cercano", tipo: "servicio", costo: "0", precio: "2000", inventario_actual: "", duracion_minutos: "20", unidad_medida: "sesion", proveedor: "Mensajero propio" },
+    { producto_id: "R09", nombre: "Producto con código malo", costo: "1", precio: "2", inventario_actual: "1", codigo_barras: "123" },
+  ] });
+  revisar("Plantilla · el servicio se guarda y el código de barras malo se rechaza", cargaS.cuerpo?.guardadas === 1 && /codigo_barras/.test(JSON.stringify(cargaS.cuerpo?.errores ?? "")), `(${JSON.stringify(cargaS.cuerpo).slice(0, 200)})`);
+  const servicioColab = (await pedir(colab, "GET", "/productos")).cuerpo?.productos?.find((p) => p.producto_id === "S01");
+  revisar("Plantilla · el empleado ve el servicio sin existencias, sin costo y sin proveedor", servicioColab?.tipo === "servicio" && servicioColab?.inventario_actual === null && !("costo" in servicioColab) && !("proveedor" in servicioColab), `(${JSON.stringify(servicioColab)})`);
+  const servicioAdmin = (await pedir(admin, "GET", "/productos")).cuerpo?.productos?.find((p) => p.producto_id === "S01");
+  revisar("Plantilla · el dueño sí ve el proveedor", servicioAdmin?.proveedor === "Mensajero propio", `(${JSON.stringify(servicioAdmin)})`);
+  const ventaServicio = await pedir(colab, "POST", "/caja/venta", { items: [{ producto_id: "S01", cantidad: 3 }], medio_pago: "efectivo" });
+  revisar("Plantilla · un servicio se vende sin descontar existencias", ventaServicio.codigo === 201 && ventaServicio.cuerpo?.items?.[0]?.quedan === null, `(llegó ${ventaServicio.codigo}: ${JSON.stringify(ventaServicio.cuerpo).slice(0, 160)})`);
+
+  // Conectar mi caja: llave API para que otra caja envíe ventas sola
+  const integracionColab = await pedir(colab, "GET", "/integracion");
+  revisar("Integración · el empleado NO puede ver ni crear la llave (403)", integracionColab.codigo === 403, `(llegó ${integracionColab.codigo})`);
+  const llave = (await pedir(admin, "POST", "/integracion/llave")).cuerpo?.llave ?? "";
+  revisar("Integración · el dueño crea una llave (se muestra una sola vez)", /^vm_/.test(llave));
+  const enviarConLlave = (k, cuerpo) => fetch(`${url}/integracion/ventas`, { method: "POST", headers: { "content-type": "application/json", "x-api-key": k }, body: JSON.stringify(cuerpo) })
+    .then(async (r) => ({ codigo: r.status, cuerpo: await r.json().catch(() => null) }));
+  const externa = await enviarConLlave(llave, { ventas: [
+    { venta_id: "EXT1", fecha: "2026-12-10", producto_id: "R02", cantidad: 2, precio_unitario: 4200, medio_pago: "tarjeta" },
+    { venta_id: "EXT2", fecha: "2026-12-10", producto_id: "NO-EXISTE", cantidad: 1, precio_unitario: 100 },
+  ] });
+  revisar("Integración · la caja externa envía 2 ventas: 1 se guarda y la del producto inexistente se rechaza", externa.codigo === 201 && externa.cuerpo?.guardadas === 1 && externa.cuerpo?.errores?.length === 1, `(llegó ${externa.codigo}: ${JSON.stringify(externa.cuerpo).slice(0, 200)})`);
+  const llaveFalsa = await enviarConLlave("vm_" + "x".repeat(43), { ventas: [{ venta_id: "EXT3" }] });
+  revisar("Integración · una llave falsa responde 401", llaveFalsa.codigo === 401, `(llegó ${llaveFalsa.codigo})`);
+  const estadoInt = await pedir(admin, "GET", "/integracion");
+  revisar("Integración · el estado cuenta 1 venta recibida y nunca muestra la llave", estadoInt.cuerpo?.activa === true && estadoInt.cuerpo?.ventas_recibidas === 1 && !JSON.stringify(estadoInt.cuerpo).includes(llave), `(${JSON.stringify(estadoInt.cuerpo)})`);
+  await pedir(admin, "DELETE", "/integracion/llave");
+  const llaveBorrada = await enviarConLlave(llave, { ventas: [{ venta_id: "EXT4", fecha: "2026-12-10", producto_id: "R02", cantidad: 1, precio_unitario: 4200 }] });
+  revisar("Integración · después de desconectar, la llave vieja ya no sirve (401)", llaveBorrada.codigo === 401, `(llegó ${llaveBorrada.codigo})`);
   const equipo = await pedir(admin, "GET", "/equipo");
   revisar("Real · el equipo muestra SOLO las 2 personas de este negocio", equipo.cuerpo?.personas?.length === 2, `(${equipo.cuerpo?.personas?.length})`);
   const subirColab = await pedir(colab, "POST", "/subir-ventas", { modo: "validar", tipo: "productos", filas: productos });
@@ -193,6 +258,24 @@ try {
   const otraVez = await pedir(plataforma, "POST", `/solicitudes/${mia?.id}/aprobar`);
   revisar("Plataforma · no se puede aprobar dos veces (409)", otraVez.codigo === 409, `(llegó ${otraVez.codigo})`);
   const negocios = await pedir(plataforma, "GET", "/plataforma/negocios");
+  // PQR: el dueño real reporta una falla con captura y el Admin VendeMás la atiende
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="; // 1×1 px
+  const miPqr = await pedir(admin, "POST", "/pqr", { tipo: "falla", modulo: "caja", descripcion: "Prueba automática: la caja no abre en el celular.", captura: { base64: png } });
+  revisar("PQR · el dueño envía una falla con captura y recibe radicado", miPqr.codigo === 201 && /^PQR-/.test(miPqr.cuerpo?.radicado ?? ""), `(llegó ${miPqr.codigo}: ${JSON.stringify(miPqr.cuerpo).slice(0, 160)})`);
+  const mias = await pedir(admin, "GET", "/pqr/mias");
+  revisar("PQR · aparece en 'Mis PQR' del dueño", mias.cuerpo?.pqr?.some((p) => p.radicado === miPqr.cuerpo?.radicado));
+  const resumenPqr = await pedir(plataforma, "GET", "/pqr/resumen");
+  revisar("PQR · el Admin VendeMás recibe el aviso: la PQR nueva cuenta en 'por atender'", resumenPqr.codigo === 200 && resumenPqr.cuerpo?.por_atender >= 1 && resumenPqr.cuerpo?.recibidas >= 1, `(${JSON.stringify(resumenPqr.cuerpo)})`);
+  const todasPqr = await pedir(plataforma, "GET", "/pqr");
+  const laMia = todasPqr.cuerpo?.pqr?.find((p) => p.radicado === miPqr.cuerpo?.radicado);
+  revisar("PQR · el Admin VendeMás la ve con el nombre del negocio y un enlace temporal a la captura", laMia?.negocio_nombre === nombreNegocio && /^https:\/\/.+X-Amz-Signature=/.test(laMia?.captura_url ?? ""), `(${JSON.stringify(laMia).slice(0, 200)})`);
+  const sinRespuesta = await pedir(plataforma, "POST", `/pqr/${miPqr.cuerpo?.radicado}/estado`, { estado: "resuelta", respuesta: "" });
+  revisar("PQR · no se puede marcar resuelta sin respuesta (400)", sinRespuesta.codigo === 400, `(llegó ${sinRespuesta.codigo})`);
+  await pedir(plataforma, "POST", `/pqr/${miPqr.cuerpo?.radicado}/estado`, { estado: "resuelta", respuesta: "Ya lo corregimos. Gracias por avisar." });
+  const miasDespues = await pedir(admin, "GET", "/pqr/mias");
+  revisar("PQR · el dueño ve la respuesta y el estado 'resuelta'", miasDespues.cuerpo?.pqr?.find((p) => p.radicado === miPqr.cuerpo?.radicado)?.respuesta === "Ya lo corregimos. Gracias por avisar.");
+  extras.pqrDePrueba = miPqr.cuerpo?.radicado;
+
   revisar("Plataforma · el negocio aprobado aparece en la lista", negocios.cuerpo?.negocios?.some((n) => n.negocio_id === extras.negocioAprobado && n.nombre === "Negocio aprobado de prueba"));
 } finally {
   // ---------- 5. Limpieza: no dejar usuarios ni negocios de prueba ----------

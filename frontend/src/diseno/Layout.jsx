@@ -11,11 +11,12 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { IconDots, IconLogout, IconShieldCheck } from '@tabler/icons-react'
 import { useSesion } from '../sesion/SesionContexto'
 import { modulosPara } from './menu'
-import { obtenerYo } from '../api'
+import { obtenerResumenPqr, obtenerYo } from '../api'
 import ModalTerminos from './ModalTerminos'
 
-const NOMBRE_ROL = { plataforma: 'Equipo VendeMás', administrador: 'Administrador', colaborador: 'Colaborador' }
-const TITULO_GRUPO = { administracion: 'Administración', plataforma: 'Equipo VendeMás' }
+// Cómo se llama cada rol en pantalla (por dentro siguen los grupos de Cognito de siempre)
+const NOMBRE_ROL = { plataforma: 'Admin VendeMás', administrador: 'Dueño del negocio', colaborador: 'Empleado' }
+const TITULO_GRUPO = { administracion: 'Solo el dueño', plataforma: 'Admin VendeMás', ayuda: 'Ayuda' }
 
 function EtiquetaRol({ rol }) {
   return (
@@ -37,6 +38,29 @@ export default function Layout() {
   useEffect(() => {
     if (!perfil) obtenerYo().then(actualizarPerfil).catch((e) => setErrorPerfil(e.message))
   }, [perfil, actualizarPerfil])
+
+  // Admin VendeMás: cuántas PQR están por atender (aviso en el menú). Se revisa cada 60 s
+  // y cuando el panel de PQR avisa que cambió algo.
+  const [pqrPorAtender, setPqrPorAtender] = useState(0)
+  useEffect(() => {
+    if (usuario.rol !== 'plataforma') return undefined
+    const revisar = () => obtenerResumenPqr().then((r) => setPqrPorAtender(r.recibidas)).catch(() => {})
+    revisar()
+    const intervalo = window.setInterval(revisar, 60_000)
+    window.addEventListener('vendemas:pqr-actualizada', revisar)
+    return () => { window.clearInterval(intervalo); window.removeEventListener('vendemas:pqr-actualizada', revisar) }
+  }, [usuario.rol])
+  const contador = (ruta) => (ruta === '/app/pqr-admin' && pqrPorAtender > 0
+    ? <span className="menu-contador" aria-label={`${pqrPorAtender} PQR nuevas`}>{pqrPorAtender > 99 ? '99+' : pqrPorAtender}</span>
+    : null)
+
+  // Si la API dice que faltan los términos (por ejemplo, cambió la versión), se recarga el perfil
+  // y vuelve a aparecer el aviso para aceptarlos
+  useEffect(() => {
+    const recargar = () => obtenerYo().then(actualizarPerfil).catch(() => {})
+    window.addEventListener('vendemas:terminos-pendientes', recargar)
+    return () => window.removeEventListener('vendemas:terminos-pendientes', recargar)
+  }, [actualizarPerfil])
 
   const modulos = modulosPara(usuario.rol)
   const enBarra = modulos.filter((modulo) => modulo.enBarra)
@@ -61,6 +85,7 @@ export default function Layout() {
             <NavLink className="menu-enlace" to={ruta} end={exacta} viewTransition>
               <Icono size={20} stroke={1.75} aria-hidden="true" />
               {etiqueta}
+              {contador(ruta)}
             </NavLink>
           </div>
         ))}
@@ -108,6 +133,7 @@ export default function Layout() {
               <Icono size={20} stroke={1.75} aria-hidden="true" /> {etiqueta}
             </NavLink>
           ))}
+          <div style={{ padding: '8px 12px' }}><EtiquetaRol rol={usuario.rol} /></div>
           <button className="menu-enlace" type="button" onClick={cerrarSesion} style={{ border: 0, background: 'none' }}>
             <IconLogout size={20} stroke={1.75} aria-hidden="true" /> Salir
           </button>
@@ -118,6 +144,7 @@ export default function Layout() {
           <NavLink key={ruta} to={ruta} end={exacta} onClick={() => setMasAbierto(false)} viewTransition>
             <Icono size={22} stroke={1.75} aria-hidden="true" />
             {etiqueta.split(' ')[0]}
+            {contador(ruta)}
           </NavLink>
         ))}
         <button type="button" onClick={() => setMasAbierto((abierto) => !abierto)} aria-expanded={masAbierto}>

@@ -25,6 +25,7 @@ import * as apigwv2 from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
+import * as budgets from "aws-cdk-lib/aws-budgets";
 import { SnsAction } from "aws-cdk-lib/aws-cloudwatch-actions";
 import * as sns from "aws-cdk-lib/aws-sns";
 import * as subs from "aws-cdk-lib/aws-sns-subscriptions";
@@ -44,12 +45,14 @@ import { subirVentas } from "./functions/subir-ventas/resource";
 import { reportes } from "./functions/reportes/resource";
 import { caja } from "./functions/caja/resource";
 import { cuenta as funcionCuenta } from "./functions/cuenta/resource"; // "cuenta" ya es la cuenta de AWS
+import { integracion } from "./functions/integracion/resource";
+import { pqr } from "./functions/pqr/resource";
 import { auth } from "./auth/resource";
 
 // Todo lo que se despliega debe estar aquí: lo que falte, no se crea.
 const backend = defineBackend({
   auth, accionesDeHoy, adn, analizarChat, marcarHecha, demoEntrar, equipo, demoResumen, solicitudes, asistente, subirVentas, reportes,
-  caja, cuenta: funcionCuenta,
+  caja, cuenta: funcionCuenta, integracion, pqr,
 });
 
 const BASE_DATOS = "vendemas";
@@ -166,6 +169,30 @@ const tablaPedidosTelegram = new dynamodb.Table(pilaDatos, "TablaPedidosTelegram
   removalPolicy: RemovalPolicy.RETAIN,
 });
 
+// 1.7b DynamoDB: la caja de cada negocio (turnos, entradas y salidas). Ver amplify/functions/caja/turnos.ts
+//      Partición = negocio: cada negocio lee SOLO sus filas con una consulta directa.
+const tablaCaja = new dynamodb.Table(pilaDatos, "TablaCaja", {
+  partitionKey: { name: "negocio", type: dynamodb.AttributeType.STRING },
+  sortKey: { name: "clave", type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true }, // es plata: se puede recuperar hasta 35 días atrás
+  removalPolicy: RemovalPolicy.DESTROY,
+});
+
+// 1.7c DynamoDB: PQR (peticiones, quejas y reclamos). Clave = radicado (PQR-20261213-AB12).
+//      El índice "porAutor" lista rápido "Mis PQR" de cada usuario, de la más nueva a la más vieja.
+const tablaPqr = new dynamodb.Table(pilaDatos, "TablaPqr", {
+  partitionKey: { name: "radicado", type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+  removalPolicy: RemovalPolicy.DESTROY,
+});
+tablaPqr.addGlobalSecondaryIndex({
+  indexName: "porAutor",
+  partitionKey: { name: "autor_sub", type: dynamodb.AttributeType.STRING },
+  sortKey: { name: "creada", type: dynamodb.AttributeType.STRING },
+});
+
 // 1.8 DynamoDB: a qué negocio pertenece cada usuario (sub de Cognito -> negocio_id y rol).
 //     El índice "porNegocio" lista rápido el equipo de un negocio.
 const tablaMiembros = new dynamodb.Table(pilaDatos, "TablaMiembros", {
@@ -191,8 +218,12 @@ const tablaNegocios = new dynamodb.Table(pilaDatos, "TablaNegocios", {
 //      negocio = '...'. Así es imposible leer por error los datos de todos.
 const columnasTexto = (nombres: string[]) => nombres.map((name) => ({ name, type: "string" }));
 const tablasNegocio: Record<string, { name: string; type: string }[]> = {
-  ventas: columnasTexto(["venta_id", "fecha", "dia_semana", "cliente_id", "producto_id", "cantidad", "precio_unitario", "total", "canal"]),
-  productos: columnasTexto(["producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual", "activo"]),
+  ventas: columnasTexto(["venta_id", "fecha", "dia_semana", "cliente_id", "producto_id", "cantidad", "precio_unitario", "total", "canal", "medio_pago"]),
+  productos: columnasTexto([
+    "producto_id", "nombre", "categoria", "costo", "precio", "inventario_actual", "activo",
+    "tipo", "codigo_barras", "subcategoria", "marca", "presentacion", "unidad_medida", "iva_porcentaje",
+    "stock_minimo", "proveedor", "fecha_vencimiento", "ubicacion", "duracion_minutos", "descripcion",
+  ]),
   clientes: columnasTexto(["cliente_id", "nombre", "barrio", "fecha_registro", "telefono"]),
   chats: [
     { name: "chat_id", type: "string" }, { name: "cliente_id", type: "string" }, { name: "fecha", type: "string" },
@@ -245,6 +276,8 @@ const lambdaSubir = backend.subirVentas.resources.lambda;
 const lambdaReportes = backend.reportes.resources.lambda;
 const lambdaCaja = backend.caja.resources.lambda;
 const lambdaCuenta = backend.cuenta.resources.lambda;
+const lambdaIntegracion = backend.integracion.resources.lambda;
+const lambdaPqr = backend.pqr.resources.lambda;
 
 // 2.1 Variables de entorno: así el código no escribe nombres "a mano"
 for (const fn of [backend.accionesDeHoy, backend.marcarHecha]) {
@@ -276,6 +309,7 @@ backend.demoEntrar.addEnvironment("CLIENT_ID", userPoolClient.userPoolClientId);
 const lambdasDeNegocio = {
   accionesDeHoy: lambdaAcciones, marcarHecha: lambdaHecha, adn: lambdaAdn, reportes: lambdaReportes, asistente: lambdaAsistente,
   subirVentas: lambdaSubir, caja: lambdaCaja, cuenta: lambdaCuenta, equipo: lambdaEquipo, solicitudes: lambdaSolicitudes,
+  integracion: lambdaIntegracion, pqr: lambdaPqr,
 };
 for (const [nombre, fn] of Object.entries(lambdasDeNegocio)) {
   const funcion = backend[nombre as keyof typeof lambdasDeNegocio];
@@ -301,6 +335,10 @@ tablaCache.grantReadWriteData(lambdaAdn); // el ADN en vivo también se guarda 1
 tablaCache.grantWriteData(lambdaSubir);
 tablaCache.grantWriteData(lambdaCaja);
 for (const fn of [backend.subirVentas, backend.caja, backend.cuenta]) fn.addEnvironment("TABLA_CACHE", tablaCache.tableName);
+// La caja (turnos y movimientos): la usa la Lambda caja; "Borrar mis datos" también la limpia
+tablaCaja.grantReadWriteData(lambdaCaja);
+tablaCaja.grantReadWriteData(lambdaCuenta);
+for (const fn of [backend.caja, backend.cuenta]) fn.addEnvironment("TABLA_CAJA", tablaCaja.tableName);
 // "Borrar mis datos" (cuenta): borra la configuración, la caché y las marcas de SU negocio
 tablaCache.grantReadWriteData(lambdaCuenta);
 tablaHechas.grantReadWriteData(lambdaCuenta);
@@ -312,10 +350,17 @@ backend.cuenta.addEnvironment("TABLA_CONFIG", tablaConfig.tableName);
 //      - Cargar datos y la Caja: leer y escribir (NO pueden borrar)
 //      - cuenta: leer y BORRAR (solo para "Borrar mis datos")
 //      El código siempre arma la ruta con el negocio del usuario (compartido/archivos-negocio.ts).
-for (const fn of [lambdaSubir, lambdaCaja]) {
+for (const fn of [lambdaSubir, lambdaCaja, lambdaIntegracion]) {
   bucket.grantRead(fn, "vendemas-n/*");
   bucket.grantPut(fn, "vendemas-n/*");
 }
+// Integración con la caja externa: guarda la huella de la llave (TablaConfig), lee los productos
+// del negocio, agrega las ventas a su carpeta y borra la caché del día (los datos cambiaron)
+tablaConfig.grantReadWriteData(lambdaIntegracion);
+tablaCache.grantWriteData(lambdaIntegracion);
+backend.integracion.addEnvironment("TABLA_CONFIG", tablaConfig.tableName);
+backend.integracion.addEnvironment("TABLA_CACHE", tablaCache.tableName);
+backend.integracion.addEnvironment("BUCKET_DATOS", BUCKET_DATOS);
 bucket.grantPut(lambdaSubir, "vendemas/demo-subidas/*"); // modo demo: carpeta que Athena NO lee
 bucket.grantRead(lambdaCuenta, "vendemas-n/*");
 bucket.grantDelete(lambdaCuenta, "vendemas-n/*");
@@ -336,6 +381,16 @@ if (process.env.CORREO_ALERTAS) {
 }
 temaSolicitudes.grantPublish(lambdaSolicitudes); // solo esta Lambda puede publicar
 backend.solicitudes.addEnvironment("TEMA_SOLICITUDES", temaSolicitudes.topicArn);
+
+// 2.2c PQR: su tabla, las capturas en S3 (SOLO la carpeta pqr/, que Athena no lee) y el
+//      mismo aviso por correo de las solicitudes (está en la misma pila: sin círculos)
+tablaPqr.grantReadWriteData(lambdaPqr);
+bucket.grantPut(lambdaPqr, "pqr/*");
+bucket.grantRead(lambdaPqr, "pqr/*"); // para firmar el enlace temporal de la captura
+temaSolicitudes.grantPublish(lambdaPqr);
+backend.pqr.addEnvironment("TABLA_PQR", tablaPqr.tableName);
+backend.pqr.addEnvironment("BUCKET_DATOS", BUCKET_DATOS);
+backend.pqr.addEnvironment("TEMA_AVISOS", temaSolicitudes.topicArn);
 
 // 2.3 Athena: consultar SOLO nuestra base y nuestro grupo de trabajo
 const permisoAthena = new iam.PolicyStatement({
@@ -366,6 +421,12 @@ const permisoIA = new iam.PolicyStatement({
 });
 lambdaAcciones.addToRolePolicy(permisoIA);
 lambdaChat.addToRolePolicy(permisoIA);
+// Leer el texto de las CAPTURAS de chat con Amazon Textract (OCR). Las imágenes van en la
+// misma petición (bytes), así que no se necesita S3 ni ningún otro permiso.
+lambdaChat.addToRolePolicy(new iam.PolicyStatement({
+  actions: ["textract:DetectDocumentText"],
+  resources: ["*"], // Textract no tiene recursos con ARN para esta acción
+}));
 lambdaAsistente.addToRolePolicy(permisoIA);
 
 // 2.4b Asistente: leer/guardar los datos del negocio y escribir/leer su historial
@@ -412,11 +473,18 @@ lambdaEquipo.addToRolePolicy(new iam.PolicyStatement({
 // =====================================================================
 const pilaApi = backend.createStack("vendemas-api");
 
+// Desde qué páginas se puede llamar a la API con el navegador (CORS). Antes era "*" (cualquiera).
+// Solo la página pública de Amplify Hosting y el computador de desarrollo. Se puede cambiar al
+// desplegar con ORIGENES_PERMITIDOS="https://a.com,https://b.com" (sin tocar el código).
+// Las cajas externas y Telegram no usan navegador: CORS no las afecta.
+const ORIGENES_PERMITIDOS = (process.env.ORIGENES_PERMITIDOS
+  ?? "https://main.d2i5vkwjn22ek7.amplifyapp.com,http://localhost:5173,http://localhost:4173")
+  .split(",").map((origen) => origen.trim()).filter(Boolean);
+
 const api = new apigwv2.HttpApi(pilaApi, "ApiVendeMas", {
   apiName: "vendemas-api",
   corsPreflight: {
-    // TODO (T6): cambiar "*" por la URL pública de Amplify cuando exista
-    allowOrigins: ["*"],
+    allowOrigins: ORIGENES_PERMITIDOS,
     allowMethods: [apigwv2.CorsHttpMethod.GET, apigwv2.CorsHttpMethod.POST, apigwv2.CorsHttpMethod.PUT, apigwv2.CorsHttpMethod.DELETE],
     allowHeaders: ["content-type", "authorization"], // authorization = el token de Cognito
   },
@@ -465,6 +533,11 @@ ruta("/productos/{id}", apigwv2.HttpMethod.PUT, "RutaProductoEditar", lambdaCaja
 ruta("/caja/clientes", apigwv2.HttpMethod.GET, "RutaCajaClientes", lambdaCaja);
 ruta("/caja/clientes", apigwv2.HttpMethod.POST, "RutaCajaClienteNuevo", lambdaCaja);
 ruta("/caja/venta", apigwv2.HttpMethod.POST, "RutaCajaVenta", lambdaCaja);
+ruta("/caja/turno", apigwv2.HttpMethod.GET, "RutaCajaTurno", lambdaCaja);
+ruta("/caja/turno/abrir", apigwv2.HttpMethod.POST, "RutaCajaTurnoAbrir", lambdaCaja);
+ruta("/caja/movimientos", apigwv2.HttpMethod.POST, "RutaCajaMovimiento", lambdaCaja);
+ruta("/caja/turno/cerrar", apigwv2.HttpMethod.POST, "RutaCajaTurnoCerrar", lambdaCaja);
+ruta("/caja/turnos", apigwv2.HttpMethod.GET, "RutaCajaTurnos", lambdaCaja);
 // Mi cuenta: quién soy, términos, guía de primer uso, borrar mis datos
 ruta("/yo", apigwv2.HttpMethod.GET, "RutaYo", lambdaCuenta);
 ruta("/terminos/aceptar", apigwv2.HttpMethod.POST, "RutaTerminosAceptar", lambdaCuenta);
@@ -485,6 +558,20 @@ ruta("/solicitudes", apigwv2.HttpMethod.POST, "RutaSolicitudesCrear", lambdaSoli
 ruta("/webhook/whatsapp", apigwv2.HttpMethod.GET, "RutaWebhookVerificar", lambdaAsistente, true);
 ruta("/webhook/whatsapp", apigwv2.HttpMethod.POST, "RutaWebhookMensajes", lambdaAsistente, true);
 ruta("/webhook/telegram/{negocio}", apigwv2.HttpMethod.POST, "RutaWebhookTelegram", lambdaAsistente, true);
+// Conectar la caja que el negocio ya usa: el dueño maneja la llave; la caja externa envía ventas
+// sin login de Cognito (la protege la llave secreta del encabezado x-api-key)
+ruta("/integracion", apigwv2.HttpMethod.GET, "RutaIntegracion", lambdaIntegracion);
+ruta("/integracion/llave", apigwv2.HttpMethod.POST, "RutaIntegracionLlave", lambdaIntegracion);
+ruta("/integracion/llave", apigwv2.HttpMethod.DELETE, "RutaIntegracionLlaveBorrar", lambdaIntegracion);
+ruta("/integracion/ventas", apigwv2.HttpMethod.POST, "RutaIntegracionVentas", lambdaIntegracion, true);
+// PQR: los usuarios y el Admin con login; los visitantes sin login (con límite de peticiones)
+ruta("/pqr", apigwv2.HttpMethod.POST, "RutaPqrCrear", lambdaPqr);
+ruta("/pqr/mias", apigwv2.HttpMethod.GET, "RutaPqrMias", lambdaPqr);
+ruta("/pqr", apigwv2.HttpMethod.GET, "RutaPqrTodas", lambdaPqr);
+ruta("/pqr/resumen", apigwv2.HttpMethod.GET, "RutaPqrResumen", lambdaPqr);
+ruta("/pqr/{radicado}/estado", apigwv2.HttpMethod.POST, "RutaPqrEstado", lambdaPqr);
+ruta("/pqr/publica", apigwv2.HttpMethod.POST, "RutaPqrPublica", lambdaPqr, true);
+ruta("/pqr/consulta", apigwv2.HttpMethod.POST, "RutaPqrConsultar", lambdaPqr, true);
 // La dirección del webhook NO se pasa como variable (api.apiEndpoint): eso haría que la Lambda
 // dependa de la API y la API de la Lambda (dependencia circular). La Lambda la saca de la petición.
 
@@ -502,6 +589,9 @@ etapa.routeSettings = {
   "POST /solicitudes": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 3 },
   "POST /caja/venta": { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 },
   "DELETE /negocio/datos": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 2 },
+  "POST /integracion/ventas": { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
+  "POST /pqr/publica": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 3 },
+  "POST /pqr/consulta": { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
 };
 
 // =====================================================================
@@ -520,7 +610,7 @@ const funciones = {
   "acciones-de-hoy": lambdaAcciones, adn: lambdaAdn, "analizar-chat": lambdaChat,
   "marcar-hecha": lambdaHecha, "demo-entrar": lambdaDemo, equipo: lambdaEquipo,
   "demo-resumen": lambdaResumen, solicitudes: lambdaSolicitudes, asistente: lambdaAsistente,
-  "subir-ventas": lambdaSubir, reportes: lambdaReportes, caja: lambdaCaja, cuenta: lambdaCuenta,
+  "subir-ventas": lambdaSubir, reportes: lambdaReportes, caja: lambdaCaja, cuenta: lambdaCuenta, integracion: lambdaIntegracion, pqr: lambdaPqr,
 };
 for (const [nombre, fn] of Object.entries(funciones)) {
   const alarma = new cloudwatch.Alarm(pilaAlarmas, `Alarma-${nombre}`, {
@@ -555,6 +645,41 @@ for (const [nombre, fn] of [["asistente", lambdaAsistente], ["analizar-chat", la
     evaluationPeriods: 1,
     treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
   }).addAlarmAction(new SnsAction(temaAlertas));
+}
+
+// Tablero de CloudWatch "VendeMas": la salud de la plataforma en una sola pantalla
+// (se abre en la consola de AWS → CloudWatch → Paneles). Sirve para mostrar en el video y para
+// ver de un vistazo si algo falla: uso, errores y velocidad de la API y de las Lambdas clave.
+const lambdasClave = { Caja: lambdaCaja, Acciones: lambdaAcciones, Asistente: lambdaAsistente, "Cargar datos": lambdaSubir, PQR: lambdaPqr, Integración: lambdaIntegracion };
+const porCincoMinutos = { period: Duration.minutes(5), statistic: "Sum" };
+new cloudwatch.Dashboard(pilaAlarmas, "TableroVendeMas", {
+  dashboardName: "VendeMas",
+  widgets: [
+    [new cloudwatch.TextWidget({ markdown: "# VendeMás · salud de la plataforma\nUso, errores y velocidad. Las alarmas avisan por correo (SNS).", width: 24, height: 2 })],
+    [
+      new cloudwatch.GraphWidget({ title: "API · peticiones y errores 5xx", width: 12, left: [api.metricCount(porCincoMinutos)], right: [api.metricServerError(porCincoMinutos)] }),
+      new cloudwatch.GraphWidget({ title: "API · latencia p90 (ms)", width: 12, left: [api.metricLatency({ period: Duration.minutes(5), statistic: "p90" })] }),
+    ],
+    [
+      new cloudwatch.GraphWidget({ title: "Lambdas clave · invocaciones", width: 12, left: Object.entries(lambdasClave).map(([nombre, fn]) => fn.metricInvocations({ ...porCincoMinutos, label: nombre })) }),
+      new cloudwatch.GraphWidget({ title: "Lambdas clave · errores", width: 12, left: Object.entries(lambdasClave).map(([nombre, fn]) => fn.metricErrors({ ...porCincoMinutos, label: nombre })) }),
+    ],
+    [new cloudwatch.AlarmStatusWidget({ title: "Estado de las alarmas", width: 24, alarms: [alarmaApi] })],
+  ],
+});
+
+// Control de costos (AWS Budgets): presupuesto mensual de USD 5 para toda la cuenta.
+// Avisa por correo al 85 % del gasto real y si el pronóstico del mes pasa del 100 %.
+if (process.env.CORREO_ALERTAS) {
+  new budgets.CfnBudget(pilaAlarmas, "PresupuestoMensual", {
+    budget: { budgetType: "COST", timeUnit: "MONTHLY", budgetLimit: { amount: 5, unit: "USD" } },
+    notificationsWithSubscribers: [
+      { notification: { notificationType: "ACTUAL", comparisonOperator: "GREATER_THAN", threshold: 85, thresholdType: "PERCENTAGE" },
+        subscribers: [{ subscriptionType: "EMAIL", address: process.env.CORREO_ALERTAS }] },
+      { notification: { notificationType: "FORECASTED", comparisonOperator: "GREATER_THAN", threshold: 100, thresholdType: "PERCENTAGE" },
+        subscribers: [{ subscriptionType: "EMAIL", address: process.env.CORREO_ALERTAS }] },
+    ],
+  });
 }
 
 // =====================================================================

@@ -84,7 +84,7 @@ export default function Equipo() {
               </span>
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <span className={`etiqueta-rol${persona.rol === 'colaborador' ? ' etiqueta-rol--colaborador' : ''}`} title={QUE_HACE[persona.rol]}>
-                  {persona.rol === 'administrador' ? 'Administrador' : 'Colaborador'}
+                  {persona.rol === 'administrador' ? 'Dueño' : 'Empleado'}
                 </span>
                 {persona.rol === 'colaborador' && persona.estado !== 'retirado' && persona.sub !== yo && (
                   <button className="boton boton--fantasma" type="button" disabled={ocupado === persona.sub} onClick={() => retirar(persona)}>

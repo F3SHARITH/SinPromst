@@ -28,13 +28,13 @@ import { responder, responderError, registrar, leerCuerpoJson } from "../compart
 import { esPlataforma, subDelUsuario } from "../compartido/negocio";
 import { CORREO_VALIDO, UsuarioYaExiste, crearMiembro } from "../compartido/usuarios";
 import { dominioRecibeCorreos, esCorreoDePrueba } from "../compartido/correo";
+import { VERSION_TERMINOS } from "../compartido/terminos"; // una sola fuente para toda la API
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const sns = new SNSClient({});
 const TIPOS = ["tienda", "minimercado", "cadena", "otro"];
 const NOMBRE_TIPO: Record<string, string> = { tienda: "Tienda de barrio", minimercado: "Minimercado", cadena: "Cadena", otro: "Otro" };
 const SESENTA_DIAS = 60 * 24 * 60 * 60;
-const VERSION_TERMINOS = "2026-12-13"; // la misma de amplify/functions/cuenta/handler.ts
 
 // Recorta y limpia un texto; devuelve "" si no viene
 const texto = (valor: unknown, maximo: number) => String(valor ?? "").trim().slice(0, maximo);

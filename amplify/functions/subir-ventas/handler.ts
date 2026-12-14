@@ -20,6 +20,7 @@ import { responder, responderError, registrar, leerCuerpoJson } from "../compart
 import { esAdministrador } from "../compartido/roles";
 import { negocioDelUsuario } from "../compartido/negocio";
 import { olvidarCache } from "../compartido/cache";
+import { exigirTerminos } from "../compartido/terminos";
 import { COLUMNAS, DIAS, Fila, aCsv, agregarVentas, escribirTabla, hoyColombia, leerTabla } from "../compartido/archivos-negocio";
 
 const s3 = new S3Client({});
@@ -29,6 +30,7 @@ const TIPOS = ["ventas", "productos", "clientes"] as const;
 type Tipo = typeof TIPOS[number];
 const CANALES = ["local", "whatsapp", "telegram", "domicilio"];
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,20}$/;
+const MEDIOS_PAGO = ["efectivo", "nequi", "daviplata", "tarjeta", "transferencia"]; // los mismos de la Caja
 
 type Revision = { limpia?: Fila; error?: string };
 type Entrada = Record<string, unknown>;
@@ -37,7 +39,7 @@ const entero = (valor: unknown) => (/^\d+$/.test(String(valor ?? "").trim()) ? N
 const leer = (fila: Entrada) => (campo: string) => String(fila[campo] ?? "").trim();
 
 // ---------- 2a. Una fila de VENTAS ----------
-function revisarVenta(fila: Entrada, productos: Set<string>, clientes: Set<string>): Revision {
+export function revisarVenta(fila: Entrada, productos: Set<string>, clientes: Set<string>): Revision {
   const texto = leer(fila);
 
   const ventaId = texto("venta_id");
@@ -70,30 +72,70 @@ function revisarVenta(fila: Entrada, productos: Set<string>, clientes: Set<strin
 
   const canal = texto("canal").toLowerCase() || "local";
   if (!CANALES.includes(canal)) return { error: "El canal debe ser local, whatsapp, telegram o domicilio" };
+  const medioPago = texto("medio_pago").toLowerCase();
+  if (medioPago && !MEDIOS_PAGO.includes(medioPago)) return { error: `medio_pago debe ser: ${MEDIOS_PAGO.join(", ")} (o vacío)` };
 
   return {
     limpia: {
       venta_id: ventaId, fecha, dia_semana: diaCalculado, cliente_id: clienteId, producto_id: productoId,
-      cantidad: String(cantidad), precio_unitario: String(precio), total: String(total), canal,
+      cantidad: String(cantidad), precio_unitario: String(precio), total: String(total), canal, medio_pago: medioPago,
     },
   };
 }
 
-// ---------- 2b. Una fila de PRODUCTOS ----------
+// ---------- 2b. Una fila de PRODUCTOS (o SERVICIOS) ----------
+// Plantilla avanzada: además de lo básico, datos que un negocio real necesita para
+// controlar su inventario (código de barras, mínimo, proveedor, vencimiento, IVA…).
+// Solo son obligatorios: producto_id, nombre, costo, precio e inventario_actual (este último no en servicios).
+const UNIDADES = ["unidad", "kg", "g", "lb", "l", "ml", "paquete", "caja", "docena", "metro", "hora", "sesion"];
+const IVAS = ["0", "5", "19"]; // tarifas de IVA en Colombia
 function revisarProducto(fila: Entrada): Revision {
   const texto = leer(fila);
+  // 1. Lo básico
   const id = texto("producto_id");
   if (!ID_VALIDO.test(id)) return { error: "producto_id debe tener letras o números (máx. 20), por ejemplo P001" };
   const nombre = texto("nombre").slice(0, 80);
   if (nombre.length < 2) return { error: "Escribe el nombre del producto" };
+  const tipo = (texto("tipo").toLowerCase() || "producto").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (!["producto", "servicio"].includes(tipo)) return { error: 'tipo debe ser "producto" o "servicio"' };
   const categoria = texto("categoria").slice(0, 40) || "General";
   const costo = entero(fila.costo);
   const precio = entero(fila.precio);
   if (!(precio >= 1 && precio <= 10_000_000)) return { error: "El precio debe ser un número entero en pesos (sin puntos)" };
   if (!(costo >= 0 && costo <= precio)) return { error: "El costo debe ser un número entero y no puede ser mayor que el precio" };
-  const inventario = entero(fila.inventario_actual);
-  if (!(inventario >= 0 && inventario <= 1_000_000)) return { error: "inventario_actual debe ser un número entero (0 o más)" };
-  return { limpia: { producto_id: id, nombre, categoria, costo: String(costo), precio: String(precio), inventario_actual: String(inventario) } };
+
+  // 2. Existencias: un servicio no tiene; un producto sí (0 o más)
+  let inventario = "";
+  if (tipo === "producto") {
+    const cantidad = entero(fila.inventario_actual);
+    if (!(cantidad >= 0 && cantidad <= 1_000_000)) return { error: "inventario_actual debe ser un número entero (0 o más)" };
+    inventario = String(cantidad);
+  }
+  const minimo = texto("stock_minimo") === "" ? 5 : entero(fila.stock_minimo);
+  if (!(minimo >= 0 && minimo <= 1_000_000)) return { error: "stock_minimo debe ser un número entero (0 o más)" };
+
+  // 3. Lo opcional (si viene, se revisa)
+  const codigoBarras = texto("codigo_barras").replace(/\s/g, "");
+  if (codigoBarras && !/^\d{8,14}$/.test(codigoBarras)) return { error: "codigo_barras debe tener entre 8 y 14 números" };
+  const unidad = (texto("unidad_medida").toLowerCase() || (tipo === "servicio" ? "sesion" : "unidad")).replace("sesión", "sesion");
+  if (!UNIDADES.includes(unidad)) return { error: `unidad_medida debe ser una de: ${UNIDADES.join(", ")}` };
+  const iva = texto("iva_porcentaje").replace("%", "") || "0";
+  if (!IVAS.includes(iva)) return { error: "iva_porcentaje debe ser 0, 5 o 19" };
+  const vence = texto("fecha_vencimiento");
+  if (vence && !/^\d{4}-\d{2}-\d{2}$/.test(vence)) return { error: "fecha_vencimiento debe ser AAAA-MM-DD (por ejemplo 2027-03-31)" };
+  const duracion = texto("duracion_minutos");
+  if (duracion && !(entero(duracion) >= 1 && entero(duracion) <= 1440)) return { error: "duracion_minutos debe ser un número de 1 a 1440" };
+
+  return {
+    limpia: {
+      producto_id: id, nombre, categoria, costo: String(costo), precio: String(precio), inventario_actual: inventario,
+      activo: "si", // cargar un producto lo deja activo (si estaba retirado, vuelve)
+      tipo, codigo_barras: codigoBarras, subcategoria: texto("subcategoria").slice(0, 40), marca: texto("marca").slice(0, 40),
+      presentacion: texto("presentacion").slice(0, 40), unidad_medida: unidad, iva_porcentaje: iva, stock_minimo: String(minimo),
+      proveedor: texto("proveedor").slice(0, 60), fecha_vencimiento: vence, ubicacion: texto("ubicacion").slice(0, 40),
+      duracion_minutos: duracion, descripcion: texto("descripcion").slice(0, 200),
+    },
+  };
 }
 
 // ---------- 2c. Una fila de CLIENTES ----------
@@ -132,6 +174,11 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
   }
   const modo = String(datos.modo ?? "");
   if (!["validar", "confirmar"].includes(modo)) return responderError(400, "El modo debe ser validar o confirmar");
+  // Revisar el archivo se puede siempre; GUARDARLO exige haber aceptado los términos
+  if (modo === "confirmar") {
+    const bloqueo = await exigirTerminos(evento, miembro);
+    if (bloqueo) return bloqueo;
+  }
   const tipo = String(datos.tipo ?? "ventas") as Tipo; // sin "tipo" = ventas (como antes)
   if (!TIPOS.includes(tipo)) return responderError(400, "El tipo debe ser ventas, productos o clientes");
   const filas = Array.isArray(datos.filas) ? (datos.filas as Entrada[]) : [];

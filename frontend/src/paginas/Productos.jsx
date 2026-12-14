@@ -38,8 +38,10 @@ export default function Productos() {
     const texto = sinTildes(buscar.trim())
     return activos.filter((p) => !texto || sinTildes(`${p.nombre} ${p.producto_id} ${p.categoria}`).includes(texto))
   }, [activos, buscar])
-  const pocos = activos.filter((p) => p.inventario_actual <= 5).length
-  const valorInventario = activos.reduce((suma, p) => suma + (p.costo ?? 0) * p.inventario_actual, 0)
+  // "Pocos" = en o por debajo de su mínimo (stock_minimo); los servicios no cuentan
+  const conExistencias = activos.filter((p) => p.tipo !== 'servicio')
+  const pocos = conExistencias.filter((p) => p.inventario_actual <= (p.stock_minimo ?? 5)).length
+  const valorInventario = conExistencias.reduce((suma, p) => suma + (p.costo ?? 0) * p.inventario_actual, 0)
 
   // Retirar o reactivar un producto (PUT /productos/{id} con activo: false / true)
   async function cambiarActivo(producto, activo) {
@@ -58,7 +60,8 @@ export default function Productos() {
     setGuardando(true)
     try {
       const { producto, aviso } = await editarProducto(editando.producto_id, {
-        precio: Number(editando.precio), inventario_actual: Number(editando.inventario_actual),
+        precio: Number(editando.precio),
+        ...(editando.inventario_actual === null ? {} : { inventario_actual: Number(editando.inventario_actual) }),
       })
       setProductos((lista) => lista.map((p) => (p.producto_id === producto.producto_id ? producto : p)))
       setEditando(null)
@@ -88,7 +91,7 @@ export default function Productos() {
           <h1 className="pagina__titulo">Productos</h1>
           <p className="pagina__bajada">
             {productos ? `${activos.length} productos · ${formatearPesos(valorInventario)} en inventario (a costo)` : 'Tu inventario'}
-            {pocos > 0 && <> · <strong style={{ color: 'var(--naranja-texto)' }}>{pocos} con 5 o menos</strong></>}
+            {pocos > 0 && <> · <strong style={{ color: 'var(--naranja-texto)' }}>{pocos} en su mínimo o menos</strong></>}
           </p>
         </div>
         <Link className="boton" to="/app/cargar-datos?tipo=productos">
@@ -124,8 +127,10 @@ export default function Productos() {
                   </td>
                   <td>
                     <label className="sr-only" htmlFor="ed-inventario">Existencias</label>
-                    <input id="ed-inventario" type="number" min="0" style={{ width: 90 }} value={editando.inventario_actual}
-                      onChange={(e) => setEditando({ ...editando, inventario_actual: e.target.value })} />
+                    {editando.inventario_actual === null ? 'Servicio' : (
+                      <input id="ed-inventario" type="number" min="0" style={{ width: 90 }} value={editando.inventario_actual}
+                        onChange={(e) => setEditando({ ...editando, inventario_actual: e.target.value })} />
+                    )}
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="boton boton--principal" type="button" disabled={guardando} onClick={guardar}>{guardando ? '…' : 'Guardar'}</button>{' '}
@@ -139,7 +144,9 @@ export default function Productos() {
                   <td>{p.categoria}</td>
                   <td>{formatearPesos(p.costo ?? 0)}</td>
                   <td>{formatearPesos(p.precio)}</td>
-                  <td><span className={p.inventario_actual <= 5 ? 'tono-naranja' : ''} style={{ fontWeight: p.inventario_actual <= 5 ? 600 : 400 }}>{p.inventario_actual}</span></td>
+                  <td>{p.tipo === 'servicio' ? <span className="campo__ayuda">Servicio</span> : (
+                    <span className={p.inventario_actual <= (p.stock_minimo ?? 5) ? 'tono-naranja' : ''} style={{ fontWeight: p.inventario_actual <= (p.stock_minimo ?? 5) ? 600 : 400 }}>{p.inventario_actual}</span>
+                  )}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="boton-icono" type="button" aria-label={`Editar ${p.nombre}`} title="Editar"
                       onClick={() => setEditando({ producto_id: p.producto_id, precio: p.precio, inventario_actual: p.inventario_actual })}>
