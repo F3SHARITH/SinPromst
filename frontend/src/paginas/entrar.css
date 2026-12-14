@@ -84,11 +84,12 @@
   cursor: pointer;
 }
 .entrar__olvido:hover { color: var(--verde-600); }
-.entrar__caja { width: 100%; max-width: 400px; }
+.entrar__caja { width: 100%; max-width: 500px; }
 .entrar__caja h1 { font-size: var(--texto-xl); margin-bottom: 6px; }
 .entrar__bajada { color: var(--tinta-suave); margin: 0 0 20px; }
 
-.entrar__demo { display: grid; gap: 10px; }
+.entrar__demo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.entrar__demo .boton { width: 100%; min-width: 0; justify-content: center; gap: 8px; padding-inline: 10px; text-align: center; }
 
 .entrar__separador {
   display: flex;
@@ -103,6 +104,24 @@
 
 .entrar__formulario { display: grid; gap: 14px; }
 .entrar__nota { margin-top: 18px; font-size: var(--texto-xs); color: var(--tinta-tenue); }
+.entrar__registro { display: grid; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--borde); }
+.entrar__registro .entrar__nota, .entrar__nota--invitacion { margin: 0; }
+.entrar__registro .boton { width: 100%; justify-content: center; }
+
+.entrar__panel--registro { padding-top: 84px; }
+.registro__caja { width: 100%; max-width: 620px; }
+.registro__encabezado { margin-bottom: 18px; }
+.registro__encabezado h1 { margin-bottom: 6px; font-size: var(--texto-xl); }
+.registro__encabezado p { margin: 0; color: var(--tinta-suave); }
+.registro__tarjeta { padding: 24px; }
+.registro__tarjeta .solicitud { display: grid; gap: 16px; }
+.registro__tarjeta .solicitud__fila { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.registro__tarjeta .solicitud .campo { align-content: start; }
+.registro__tarjeta .solicitud .campo textarea { width: 100%; min-height: 88px; resize: vertical; }
+.registro__tarjeta .solicitud--lista { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 24px 8px; color: var(--verde-700); }
+.registro__tarjeta .solicitud--lista h3 { color: var(--tinta); }
+.registro__tarjeta .solicitud--lista p { margin: 0; color: var(--tinta-suave); }
+.registro__tarjeta .campo__ayuda { max-width: 38ch; }
 
 @media (max-width: 860px) {
   .entrar { grid-template-columns: minmax(0, 1fr); }
@@ -110,5 +129,12 @@
   .entrar__cifra { font-size: var(--texto-2xl); }
   .entrar__lista { display: none; }
   .entrar__panel { padding-top: 76px; }
+  .entrar__panel--registro { padding-top: 76px; }
   .entrar__volver { top: 16px; left: 20px; }
+}
+
+@media (max-width: 520px) {
+  .entrar__demo { grid-template-columns: minmax(0, 1fr); }
+  .registro__tarjeta { padding: 18px; }
+  .registro__tarjeta .solicitud__fila { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }

@@ -23,7 +23,6 @@ import accionesEjemplo from '../../datos/acciones.json'
 import { useSesion } from '../../sesion/SesionContexto'
 import { useAparecer, useContador } from '../../hooks/animaciones'
 import EscenaProducto from './EscenaProducto'
-import FormularioSolicitud from './FormularioSolicitud'
 import { pesos } from './iconos'
 import './publico.css'
 
@@ -143,7 +142,7 @@ export default function InicioPublico() {
             <a href="#para-quien">Para quién</a>
             <a href="#aws">AWS</a>
           </nav>
-          <Link className="boton" to={usuario ? '/app' : '/entrar'}>{usuario ? 'Ir a mi negocio' : 'Entrar'}</Link>
+          <Link className="boton publico__entrar" to={usuario ? '/app' : '/entrar'}>{usuario ? 'Ir a mi negocio' : 'Entrar'}</Link>
         </div>
       </header>
 
@@ -293,17 +292,24 @@ export default function InicioPublico() {
               </div>
             ) : (
               <>
-                <div>
-                  <h2 className="seccion__titulo">Mira qué harías hoy en la tienda de demo</h2>
-                  <p className="seccion__texto">Entra con un clic y recorre la app como administrador. Si te sirve para tu negocio, déjanos tus datos y te creamos la cuenta.</p>
-                  <button className="boton boton--principal boton--grande" type="button" disabled={Boolean(abriendo)} onClick={() => probar('administrador', 'solicitar')}>
+                <div className="solicitud__demo">
+                  <span className="solicitud__etiqueta"><IconBuildingStore size={16} aria-hidden="true" /> Demo interactiva</span>
+                  <h2 className="seccion__titulo">Explora VendeMás en una tienda de prueba</h2>
+                  <p className="seccion__texto">Recorre las herramientas como administrador y descubre cómo pueden ayudarte en el día a día.</p>
+                  <button className="boton boton--principal boton--grande solicitud__demo-boton" type="button" disabled={Boolean(abriendo)} onClick={() => probar('administrador', 'solicitar')}>
                     {abriendo === 'administrador' ? 'Abriendo…' : 'Probar la demo'} <IconArrowRight size={18} stroke={1.75} aria-hidden="true" />
                   </button>
+                  <span className="solicitud__nota-demo">Entra con un clic, sin crear una cuenta.</span>
                   {errorDemo?.seccion === 'solicitar' && <p className="aviso aviso--error" role="alert">{errorDemo.mensaje}</p>}
                 </div>
-                <div className="tarjeta">
-                  <h3 className="solicitud__titulo">Quiero VendeMás para mi negocio</h3>
-                  <FormularioSolicitud />
+                <div className="tarjeta solicitud__acceso">
+                  <span className="solicitud__etiqueta"><IconBuildingSkyscraper size={16} aria-hidden="true" /> Para tu negocio</span>
+                  <h3 className="solicitud__titulo">Empieza a usar VendeMás en tu negocio</h3>
+                  <p className="seccion__texto">Crea tu cuenta y cuéntanos sobre tu negocio. Verificaremos tu correo antes de empezar.</p>
+                  <Link className="boton boton--principal solicitud__boton" to="/registro">
+                    Crear mi cuenta <IconArrowRight size={18} stroke={1.75} aria-hidden="true" />
+                  </Link>
+                  <p className="solicitud__ya-cuenta">¿Ya tienes cuenta? <Link to="/entrar">Entra aquí</Link>.</p>
                 </div>
               </>
             )}
@@ -312,14 +318,30 @@ export default function InicioPublico() {
       </main>
 
       <footer className="publico__pie">
-        <div className="wrap publico__pie-interior">
-          <span>VendeMás · Equipo SinPromst · Hackathon AWS desde Cero 2026</span>
-          <span style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-            <Link to="/terminos">Términos</Link>
-            <Link to="/privacidad">Política de datos</Link>
-            <Link to="/pqr">PQR</Link>
-            <a href="https://github.com/F3SHARITH/SinPromst">Repositorio</a>
-          </span>
+        <div className="wrap">
+          <div className="publico__pie-grilla">
+            <div className="publico__pie-marca">
+              <Link className="publico__pie-logo" to="/">Vende<span>Más</span></Link>
+              <p>Información clara para tomar mejores decisiones en tu negocio.</p>
+            </div>
+            <nav className="publico__pie-grupo" aria-label="Explora VendeMás">
+              <h2>Explora</h2>
+              <Link to="/#como-funciona">Cómo funciona</Link>
+              <Link to="/#solicitar">Probar VendeMás</Link>
+              <Link to="/entrar">Iniciar sesión</Link>
+            </nav>
+            <nav className="publico__pie-grupo" aria-label="Información y ayuda">
+              <h2>Información</h2>
+              <Link to="/terminos">Términos de uso</Link>
+              <Link to="/privacidad">Política de datos</Link>
+              <Link to="/pqr">Ayuda y PQR</Link>
+              <a href="https://github.com/F3SHARITH/SinPromst" target="_blank" rel="noreferrer">Repositorio <span aria-hidden="true">↗</span></a>
+            </nav>
+          </div>
+          <div className="publico__pie-base">
+            <span>© {new Date().getFullYear()} VendeMás · Equipo SinPromst</span>
+            <span>Proyecto desarrollado para Hackathon AWS desde Cero.</span>
+          </div>
         </div>
       </footer>
     </div>

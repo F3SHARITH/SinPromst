@@ -222,10 +222,12 @@ export default function FormularioSolicitud() {
             <option value="otro">Otro</option>
           </select>
         ))}
-        {campo('sedes', 'Sedes', <input id="sol-sedes" type="number" min="1" max="500" value={datos.sedes} onChange={cambiar('sedes')} />)}
       </div>
       <div className="solicitud__fila">
+        {campo('sedes', 'Sedes', <input id="sol-sedes" type="number" min="1" max="500" value={datos.sedes} onChange={cambiar('sedes')} />)}
         {campo('celular', 'Celular', <input id="sol-celular" type="tel" inputMode="numeric" autoComplete="tel-national" value={datos.celular} onChange={cambiar('celular')} placeholder="3001234567" />)}
+      </div>
+      <div className="solicitud__fila">
         {campo('ciudad', 'Ciudad o municipio', <><input id="sol-ciudad" list="sol-ciudades" autoComplete="address-level2" value={datos.ciudad} onChange={cambiar('ciudad')} placeholder="Ej: Medellín" /><datalist id="sol-ciudades">{CIUDADES.map((c) => <option key={c} value={c} />)}</datalist></>)}
         {campo('direccion', 'Dirección del negocio', <input id="sol-direccion" autoComplete="street-address" value={datos.direccion} onChange={cambiar('direccion')} placeholder="Calle 10 # 5-20, barrio Centro" />)}
       </div>

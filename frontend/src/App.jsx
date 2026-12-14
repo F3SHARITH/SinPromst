@@ -19,6 +19,7 @@ import InicioPublico from './paginas/publico/InicioPublico'
 
 // Se descargan solo cuando se necesitan
 const Entrar = lazy(() => import('./paginas/Entrar'))
+const Registro = lazy(() => import('./paginas/Registro'))
 const Terminos = lazy(() => import('./paginas/publico/Legal').then((m) => ({ default: m.Terminos })))
 const Privacidad = lazy(() => import('./paginas/publico/Legal').then((m) => ({ default: m.Privacidad })))
 const Layout = lazy(() => import('./diseno/Layout'))
@@ -60,6 +61,7 @@ export default function App() {
               <Route path="/terminos" element={<Terminos />} />
               <Route path="/privacidad" element={<Privacidad />} />
               <Route path="/entrar" element={<Entrar />} />
+              <Route path="/registro" element={<Registro />} />
               <Route path="/pqr" element={<PqrPublica />} />
 
               <Route path="/app" element={<RequiereSesion><Layout /></RequiereSesion>}>

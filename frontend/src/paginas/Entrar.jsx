@@ -285,10 +285,11 @@ export default function Entrar() {
               </button>
             </form>
 
-            <p className="entrar__nota">
-              ¿Aún no tienes cuenta? <Link to="/#solicitar">Crea tu negocio</Link> en un minuto: te enviamos un código al correo y entras de una vez.
-              Si te invitaron como empleado, entra con la clave temporal que te llegó al correo.
-            </p>
+            <div className="entrar__registro">
+              <p className="entrar__nota">¿Aún no tienes cuenta?</p>
+              <Link className="boton" to="/registro">Crear mi negocio <IconArrowRight size={18} stroke={1.75} aria-hidden="true" /></Link>
+            </div>
+            <p className="entrar__nota entrar__nota--invitacion">Si te invitaron como empleado, entra con la clave temporal que te llegó al correo.</p>
             <p className="entrar__nota">
               <Link to="/terminos">Términos de uso</Link> · <Link to="/privacidad">Política de datos</Link>
             </p>
