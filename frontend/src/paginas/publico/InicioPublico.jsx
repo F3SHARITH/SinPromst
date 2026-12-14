@@ -279,8 +279,8 @@ export default function InicioPublico() {
             ) : (
               <>
                 <div>
-                  <h2 className="seccion__titulo">Solicita acceso para tu negocio</h2>
-                  <p className="seccion__texto">Completa el formulario y revisa tu correo para saber cómo entrar.</p>
+                  <h2 className="seccion__titulo">Crea tu negocio y entra hoy mismo</h2>
+                  <p className="seccion__texto">Escribe tus datos y una contraseña. Te enviamos un código de 6 dígitos al correo y, al escribirlo, entras de una vez a tu negocio.</p>
                   <Link className="hero__enlace" to="/entrar">Entrar</Link>
                 </div>
                 <div className="tarjeta">

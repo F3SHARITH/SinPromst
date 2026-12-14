@@ -15,7 +15,7 @@ import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import {
   IconArrowLeft, IconArrowRight, IconBolt, IconCash, IconEye, IconEyeOff,
-  IconFileSpreadsheet, IconShieldCheck, IconUserCheck,
+  IconFileSpreadsheet, IconShieldCheck, IconUserCheck, IconLayoutDashboard,
 } from '@tabler/icons-react'
 import { useSesion } from '../sesion/SesionContexto'
 import { cambiarClaveConCodigo, pedirCodigoClave } from '../sesion/cognito'
@@ -31,6 +31,12 @@ function revisarClaveNueva(clave) {
 }
 
 const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i
+// Las 3 cuentas de demostración, una por rol (cada una con su correo y su contraseña)
+const CUENTAS_DEMO = [
+  { rol: 'administrador', texto: 'Dueño del negocio', correo: 'demo-admin@vendemas.example', Icono: IconShieldCheck },
+  { rol: 'colaborador', texto: 'Empleado', correo: 'demo-colaborador@vendemas.example', Icono: IconUserCheck },
+  { rol: 'plataforma', texto: 'Admin VendeMás', correo: 'demo-vendemas@vendemas.example', Icono: IconLayoutDashboard },
+]
 const DOMINIO_DEMO = '@vendemas.example' // las cuentas demo no tienen correo real
 
 // Campo de contraseña con botón de ojo para mostrar u ocultar lo que se escribe
@@ -83,7 +89,7 @@ export default function Entrar() {
       if (resultado?.reto === 'NUEVA_CLAVE') return setReto(resultado) // 4. primer ingreso
       navegar(ubicacion.state?.desde ?? '/app', { replace: true, viewTransition: true })
     } catch (error) {
-      if (tipo === 'administrador' || tipo === 'colaborador') setErrorDemo(error.message)
+      if (CUENTAS_DEMO.some((c) => c.rol === tipo)) setErrorDemo(error.message)
       else setErrores({ general: error.message })
     } finally {
       setOcupado('')
@@ -252,16 +258,17 @@ export default function Entrar() {
             <details className="entrar__jurado">
               <summary>Ver demo (jurado)</summary>
               <div className="entrar__demo">
-                <button className="boton" type="button" disabled={Boolean(ocupado)}
-                  onClick={() => intentar('administrador', () => entrarDemo('administrador'))}>
-                  <IconShieldCheck size={18} stroke={1.75} aria-hidden="true" />
-                  {ocupado === 'administrador' ? 'Abriendo…' : 'Demo como dueño'}
-                </button>
-                <button className="boton" type="button" disabled={Boolean(ocupado)}
-                  onClick={() => intentar('colaborador', () => entrarDemo('colaborador'))}>
-                  <IconUserCheck size={18} stroke={1.75} aria-hidden="true" />
-                  {ocupado === 'colaborador' ? 'Abriendo…' : 'Demo como empleado'}
-                </button>
+                {/* Un botón por rol, con su correo. La contraseña está cifrada en AWS (SSM): no llega aquí */}
+                {CUENTAS_DEMO.map(({ rol, texto, correo, Icono }) => (
+                  <button key={rol} className="boton entrar__demo-boton" type="button" disabled={Boolean(ocupado)}
+                    onClick={() => intentar(rol, () => entrarDemo(rol))}>
+                    <span className="entrar__demo-rol">
+                      <Icono size={18} stroke={1.75} aria-hidden="true" />
+                      {ocupado === rol ? 'Abriendo…' : texto}
+                    </span>
+                    <span className="entrar__demo-correo">{correo}</span>
+                  </button>
+                ))}
                 {errorDemo && <p className="aviso aviso--error" role="alert">{errorDemo}</p>}
               </div>
             </details>
@@ -304,6 +311,7 @@ export default function Entrar() {
             </form>
 
             <p className="entrar__nota">
+              ¿Aún no tienes cuenta? <Link to="/#solicitar">Crea tu negocio</Link> en un minuto: te enviamos un código al correo y entras de una vez.
               Si te invitaron como empleado, entra con la clave temporal que te llegó al correo.
             </p>
             <p className="entrar__nota">

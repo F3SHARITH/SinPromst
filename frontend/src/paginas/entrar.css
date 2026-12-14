@@ -112,6 +112,10 @@
 .entrar__demo .boton { padding: 8px 10px; line-height: 1.25; text-align: center; }
 .entrar__demo .boton svg { flex-shrink: 0; }
 .entrar__demo .aviso { grid-column: 1 / -1; margin: 0; }
+/* Cada botón de demo: el rol arriba y su correo debajo, en pequeño */
+.entrar__demo-boton { flex-direction: column; gap: 2px; }
+.entrar__demo-rol { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.entrar__demo-correo { font-size: var(--texto-xs); font-weight: 400; color: var(--tinta-tenue); overflow-wrap: anywhere; }
 
 .entrar__formulario { display: grid; gap: clamp(10px, 1.6dvh, 14px); }
 .entrar__nota { margin: 6px 0 0; font-size: var(--texto-xs); line-height: 1.35; color: var(--tinta-tenue); }

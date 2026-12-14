@@ -32,7 +32,7 @@ function ProductoInventario({ producto }) {
     <li className="tarjeta" style={{ overflowWrap: 'anywhere' }}>
       <h3>{producto.nombre}</h3>
       <p className="campo__ayuda" style={{ margin: '4px 0 0' }}>
-        {producto.presentacion || 'Sin presentación'} · {producto.codigo}
+        {[producto.presentacion, producto.codigo].filter(Boolean).join(' · ')}
       </p>
       <dl style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', margin: '12px 0 0' }}>
         <div>
