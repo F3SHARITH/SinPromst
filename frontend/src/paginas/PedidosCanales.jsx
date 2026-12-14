@@ -61,6 +61,14 @@ export default function PedidosCanales() {
         {p.canal === 'whatsapp' ? <p className="pedidos-canales__detalle">{p.detalle}</p> : <>
           <ul>{p.items?.map((i) => <li key={i.producto_id}>{i.cantidad} × {i.nombre} · ${Number(i.total).toLocaleString('es-CO')}</li>)}</ul>
           <strong>Total estimado: ${Number(p.total).toLocaleString('es-CO')}</strong>
+          <div className="pedidos-canales__entrega">
+            {p.metodo_pago && <p><strong>Pago:</strong> {p.metodo_pago}</p>}
+            {p.metodo_entrega && <p><strong>Entrega:</strong> {p.metodo_entrega === 'local' ? 'Recoger en el local' : 'Domicilio'}</p>}
+            {p.metodo_entrega === 'domicilio' && p.direccion_entrega && <p><strong>Dirección:</strong> {p.direccion_entrega}</p>}
+            {p.metodo_entrega === 'domicilio' && p.tiempo_estimado_minutos && <p><strong>Tiempo estimado:</strong> {p.tiempo_estimado_minutos} minutos</p>}
+            {p.metodo_entrega === 'local' && p.direccion_tienda && <p><strong>Recogida en:</strong> {p.direccion_tienda}</p>}
+            {p.metodo_entrega === 'local' && p.contacto_tienda && <p><strong>Contacto de la tienda:</strong> {p.contacto_tienda}</p>}
+          </div>
         </>}
         {esAdministrador && p.estado === 'pendiente' && <div className="telegram__acciones">
           <button className="boton boton--principal" type="button" disabled={ocupado} onClick={() => cambiar(p.id, p.canal === 'whatsapp' ? 'atendido' : 'confirmado')}>{p.canal === 'whatsapp' ? 'Marcar atendido' : 'Confirmar'}</button>
