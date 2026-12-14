@@ -317,6 +317,7 @@ export default function InicioPublico() {
           <span style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
             <Link to="/terminos">Términos</Link>
             <Link to="/privacidad">Política de datos</Link>
+            <Link to="/pqr">PQR</Link>
             <a href="https://github.com/F3SHARITH/SinPromst">Repositorio</a>
           </span>
         </div>

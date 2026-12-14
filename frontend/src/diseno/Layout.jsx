@@ -16,7 +16,7 @@ import ModalTerminos from './ModalTerminos'
 
 // Cómo se llama cada rol en pantalla (por dentro siguen los grupos de Cognito de siempre)
 const NOMBRE_ROL = { plataforma: 'Admin VendeMás', administrador: 'Dueño del negocio', colaborador: 'Empleado' }
-const TITULO_GRUPO = { administracion: 'Solo el dueño', plataforma: 'Admin VendeMás' }
+const TITULO_GRUPO = { administracion: 'Solo el dueño', plataforma: 'Admin VendeMás', ayuda: 'Ayuda' }
 
 function EtiquetaRol({ rol }) {
   return (

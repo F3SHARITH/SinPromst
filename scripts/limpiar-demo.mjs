@@ -5,6 +5,7 @@
 // Qué borra:
 //   1. Las marcas de "acción hecha" DE LA DEMO (claves "demo#..."). Las de los negocios reales no se tocan.
 //   2. Las solicitudes de prueba (las que usan un correo @vendemas.example)
+//   3. Las PQR de prueba (correos de dominios .example, reservados para pruebas)
 // Qué NO toca: las ventas, la caché, los datos del negocio ni el historial
 // del asistente (ese se borra solo a los 7 días).
 // =====================================================================
@@ -43,4 +44,13 @@ for (const item of dePrueba) {
   await dynamo.send(new DeleteCommand({ TableName: tablaSolicitudes, Key: { id: item.id } }));
 }
 console.log(`Solicitudes de prueba borradas: ${dePrueba.length}`);
+
+// 3. PQR de prueba (y su captura en S3 se queda: es diminuta y no es pública)
+const tablaPqr = await buscarTabla("TablaPqr");
+const pqr = await dynamo.send(new ScanCommand({ TableName: tablaPqr }));
+const pqrDePrueba = (pqr.Items ?? []).filter((p) => String(p.correo).endsWith(".example"));
+for (const item of pqrDePrueba) {
+  await dynamo.send(new DeleteCommand({ TableName: tablaPqr, Key: { radicado: item.radicado } }));
+}
+console.log(`PQR de prueba borradas: ${pqrDePrueba.length}`);
 console.log("Listo: la demo quedó como nueva.");
