@@ -109,8 +109,15 @@ async function guardarConfig(evento, miembro) {
     return json(200, { ...negocio, es_ejemplo: false, modo_demo: true, aviso: "Modo demo: tus cambios se ven en esta pantalla, pero no se guardan para los demás visitantes." });
   }
   await guardarNegocio(miembro.negocioId, negocio);
-  registrar("info", "negocio_guardado", { preguntas: negocio.preguntas_frecuentes.length });
+  registrar("info", "negocio_guardado", { preguntas: negocio.preguntas_frecuentes.length, respuestas_personalizadas: negocio.respuestas_personalizadas.length });
   return json(200, { ...negocio, es_ejemplo: false, configurado: true });
+}
+
+async function leerNegocioConTelegram(miembro) {
+  const negocio = await leerNegocio(miembro.negocioId);
+  const telegram = await configuracionTelegram(miembro.negocioId);
+  const username = String(telegram?.bot?.username ?? "").trim().replace(/^@/, "");
+  return json(200, { ...negocio, telegram_bot: username ? `@${username}` : null, es_demo: miembro.esDemo });
 }
 
 const parametroTelegram = (negocioId) => `/vendemas/telegram/${negocioId}`;
@@ -284,9 +291,16 @@ async function procesarTelegram(evento) {
       return json(200, { ok: true });
     }
     const coincidencias = productos.filter((p) => sinAcentos(p.nombre).includes(buscar) || buscar.includes(sinAcentos(p.nombre)));
-    respuesta = coincidencias.length
-      ? coincidencias.slice(0, 8).map((p) => `${p.nombre}: ${inventarioDisponible(p) ? `${p.inventario_actual} disponibles · $${Number(p.precio).toLocaleString("es-CO")}` : "agotado"}`).join("\n")
-      : "No identifiqué el producto. Escribe su nombre como aparece en la tienda o usa /ayuda.";
+    if (coincidencias.length) {
+      respuesta = coincidencias.slice(0, 8)
+        .map((p) => `${p.nombre}: ${inventarioDisponible(p) ? `${p.inventario_actual} disponibles · $${Number(p.precio).toLocaleString("es-CO")}` : "agotado"}`)
+        .join("\n");
+    } else {
+      const resultado = await atender(texto, "telegram", negocioId);
+      respuesta = resultado.decision === "respondio_solo"
+        ? resultado.respuesta
+        : "Te comunico con una persona de la tienda.";
+    }
   }
   await enviarTelegram(cfg.token, m.chat.id, respuesta);
   return json(200, { ok: true });
@@ -351,7 +365,7 @@ export const handler = async (evento) => {
       case "DELETE /asistente/telegram": return await gestionarTelegram(evento, miembro);
       case "GET /asistente/pedidos": return await pedidoTelegram(evento, miembro);
       case "POST /asistente/pedidos/{id}/estado": return await cambiarEstadoPedido(evento, miembro);
-      case "GET /negocio": return json(200, { ...await leerNegocio(miembro.negocioId), es_demo: miembro.esDemo });
+      case "GET /negocio": return await leerNegocioConTelegram(miembro);
       case "PUT /negocio": return await guardarConfig(evento, miembro);
       default: return json(404, { error: "Ruta no encontrada" });
     }

@@ -99,13 +99,15 @@ const adn = await pedir("GET", "/adn");
 revisar("GET /adn responde 200", adn.codigo === 200, `(llegó ${adn.codigo})`);
 revisar("GET /adn trae 'hallazgos'", Array.isArray(adn.cuerpo?.hallazgos));
 
-// 5. POST /analizar-chat → 200 con texto, 400 sin texto o con texto muy largo
+// 5. POST /analizar-chat → texto real y validación del tamaño de imágenes
 const chat = await pedir("POST", "/analizar-chat", { texto: "Cliente: ¿cuánto vale el aceite?\nTienda: 32.000" });
-revisar("POST /analizar-chat con texto responde 200", chat.codigo === 200, `(llegó ${chat.codigo})`);
+revisar("POST /analizar-chat con texto responde 200 y fuente texto", chat.codigo === 200 && chat.cuerpo?.fuente === "texto", `(llegó ${chat.codigo}, fuente=${chat.cuerpo?.fuente})`);
 const vacio = await pedir("POST", "/analizar-chat", { texto: "" });
 revisar("POST /analizar-chat vacío responde 400", vacio.codigo === 400, `(llegó ${vacio.codigo})`);
-const largo = await pedir("POST", "/analizar-chat", { texto: "a".repeat(5001) });
-revisar("POST /analizar-chat con más de 5000 caracteres responde 400", largo.codigo === 400, `(llegó ${largo.codigo})`);
+const imagenGrande = await pedir("POST", "/analizar-chat", {
+  imagenes: [{ tipo: "image/png", base64: Buffer.alloc(3 * 1024 * 1024 + 1).toString("base64") }],
+});
+revisar("POST /analizar-chat con imagen de más de 3 MB responde 400", imagenGrande.codigo === 400, `(llegó ${imagenGrande.codigo})`);
 const noJson = await pedir("POST", "/analizar-chat", "esto no es json");
 revisar("POST /analizar-chat con algo que no es JSON responde 400", noJson.codigo === 400, `(llegó ${noJson.codigo})`);
 
@@ -216,7 +218,13 @@ tokenActual = tokenGuardado;
 
 // 12. Reportes, clientes y subir ventas
 const clientes = await pedir("GET", "/clientes");
-revisar("GET /clientes trae perdidos y mejores", clientes.codigo === 200 && Array.isArray(clientes.cuerpo?.perdidos) && Array.isArray(clientes.cuerpo?.mejores), `(llegó ${clientes.codigo})`);
+revisar("GET /clientes trae las cuatro listas", clientes.codigo === 200 && ["perdidos", "mejores", "frecuentes", "grandes"].every((k) => Array.isArray(clientes.cuerpo?.[k])), `(llegó ${clientes.codigo})`);
+tokenActual = tokenColaborador;
+const clientesColab = await pedir("GET", "/clientes");
+const montosOcultos = clientesColab.cuerpo?.frecuentes?.every((f) => !("total_90d" in f))
+  && clientesColab.cuerpo?.grandes?.every((g) => !("compra_mayor" in g) && !("ticket_promedio" in g) && !("total_90d" in g));
+revisar("GET /clientes oculta montos privados al colaborador", clientesColab.codigo === 200 && montosOcultos, `(llegó ${clientesColab.codigo})`);
+tokenActual = tokenGuardado;
 const ventas30 = await pedir("GET", "/reportes/ventas");
 revisar("GET /reportes/ventas trae los días con ventas", ventas30.codigo === 200 && ventas30.cuerpo?.dias?.length > 0, `(llegó ${ventas30.codigo})`);
 const filasPrueba = [
