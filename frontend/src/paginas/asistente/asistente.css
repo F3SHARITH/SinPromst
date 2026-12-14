@@ -5,6 +5,9 @@
 
 .campo__ayuda { font-size: var(--texto-xs); color: var(--tinta-tenue); }
 
+.asistente__encabezado { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+.asistente__encabezado .pagina__bajada { margin: 0; }
+.asistente__sin-bot { color: var(--tinta-suave); font-size: var(--texto-sm); margin: 0; }
 .numeros-asistente { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
 .numeros-asistente .tarjeta { display: grid; gap: 2px; }
 .numeros-asistente span { font-size: var(--texto-sm); color: var(--tinta-suave); }
@@ -54,6 +57,12 @@
 /* ---------- Respuestas automáticas ---------- */
 .config { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .config__formulario { display: grid; gap: 16px; }
+.config__campos { min-width: 0; border: 0; margin: 0; padding: 0; display: grid; gap: 20px; }
+.config__seccion { display: grid; gap: 10px; }
+.config__seccion + .config__seccion { border-top: 1px solid var(--borde); padding-top: 16px; }
+.config__seccion h2 { font-size: var(--texto-lg); }
+.config__seccion summary { color: var(--verde-700); cursor: pointer; min-height: var(--alto-control); padding: 8px 0; }
+.config__seccion details[open] .frecuentes { margin-top: 6px; }
 .tono { border: 0; margin: 0; padding: 0; display: flex; gap: 10px; flex-wrap: wrap; }
 .tono legend { font-size: var(--texto-sm); font-weight: 500; margin-bottom: 6px; }
 .tono__opcion { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: var(--radio-boton); border: 1px solid var(--borde-fuerte); cursor: pointer; font-size: var(--texto-sm); }
@@ -61,7 +70,9 @@
 .frecuentes { display: grid; gap: 8px; }
 .frecuentes__titulo { margin: 0; font-size: var(--texto-sm); font-weight: 500; }
 .frecuentes__fila { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; }
-.frecuentes__fila input { min-height: 40px; padding: 0 10px; border-radius: var(--radio-boton); border: 1px solid var(--borde-fuerte); font: var(--texto-sm) var(--fuente-texto); min-width: 0; }
+.frecuentes__fila :is(input, textarea) { min-height: var(--alto-control); padding: 8px 10px; border-radius: var(--radio-boton); border: 1px solid var(--borde-fuerte); font: var(--texto-sm) var(--fuente-texto); min-width: 0; width: 100%; }
+.frecuentes__fila textarea { resize: vertical; }
+.frecuentes__fila .boton { align-self: start; }
 .config__vista { position: sticky; top: 90px; display: grid; gap: 10px; }
 .config__vista-titulo { margin: 0; font-size: var(--texto-sm); font-weight: 500; color: var(--tinta-suave); }
 .telefono__chat--previa { height: auto; border-radius: 20px; }
@@ -111,7 +122,8 @@
   .numeros-asistente { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .numeros-asistente .tarjeta:last-child { grid-column: 1 / -1; }
   .frecuentes__fila { grid-template-columns: minmax(0, 1fr) auto; }
-  .frecuentes__fila input:nth-child(2) { grid-column: 1; }
+  .frecuentes__fila textarea { grid-column: 1; }
+  .frecuentes__fila .boton { grid-column: 2; grid-row: 1 / span 2; }
   .telefono__chat { height: 360px; }
   .telegram__encabezado { align-items: flex-start; }
 }

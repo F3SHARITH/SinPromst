@@ -194,7 +194,7 @@
 /* ---------- 4. Formulario de solicitud ---------- */
 .solicitud__titulo { font-size: var(--texto-lg); margin-bottom: 16px; }
 .solicitud { display: grid; gap: 14px; }
-.solicitud__fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.solicitud__fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: start; } /* start: un campo con ayuda debajo no estira al vecino */
 .solicitud--lista { justify-items: center; text-align: center; padding: 24px 8px; color: var(--verde-700); }
 .solicitud--lista h3 { color: var(--tinta); }
 .solicitud--lista p { margin: 0; color: var(--tinta-suave); }
