@@ -159,6 +159,8 @@ revisar("PQR pública · un archivo que no es imagen se rechaza (400)", capturaF
 
 // 8. Permisos de las rutas de administrador nuevas
 tokenActual = tokenColaborador;
+const resumenColab = await pedir("GET", "/pqr/resumen");
+revisar("PQR · el empleado NO ve el resumen de PQR del Admin (403)", resumenColab.codigo === 403, `(llegó ${resumenColab.codigo})`);
 const pqrTodasColab = await pedir("GET", "/pqr");
 revisar("PQR · el empleado NO ve las PQR de todos (403)", pqrTodasColab.codigo === 403, `(llegó ${pqrTodasColab.codigo})`);
 const pqrDemo = await pedir("POST", "/pqr", { tipo: "falla", modulo: "caja", descripcion: "Prueba automática desde la demo: no se guarda." });

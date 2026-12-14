@@ -25,6 +25,7 @@ import * as apigwv2 from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
+import * as budgets from "aws-cdk-lib/aws-budgets";
 import { SnsAction } from "aws-cdk-lib/aws-cloudwatch-actions";
 import * as sns from "aws-cdk-lib/aws-sns";
 import * as subs from "aws-cdk-lib/aws-sns-subscriptions";
@@ -472,11 +473,18 @@ lambdaEquipo.addToRolePolicy(new iam.PolicyStatement({
 // =====================================================================
 const pilaApi = backend.createStack("vendemas-api");
 
+// Desde qué páginas se puede llamar a la API con el navegador (CORS). Antes era "*" (cualquiera).
+// Solo la página pública de Amplify Hosting y el computador de desarrollo. Se puede cambiar al
+// desplegar con ORIGENES_PERMITIDOS="https://a.com,https://b.com" (sin tocar el código).
+// Las cajas externas y Telegram no usan navegador: CORS no las afecta.
+const ORIGENES_PERMITIDOS = (process.env.ORIGENES_PERMITIDOS
+  ?? "https://main.d2i5vkwjn22ek7.amplifyapp.com,http://localhost:5173,http://localhost:4173")
+  .split(",").map((origen) => origen.trim()).filter(Boolean);
+
 const api = new apigwv2.HttpApi(pilaApi, "ApiVendeMas", {
   apiName: "vendemas-api",
   corsPreflight: {
-    // TODO (T6): cambiar "*" por la URL pública de Amplify cuando exista
-    allowOrigins: ["*"],
+    allowOrigins: ORIGENES_PERMITIDOS,
     allowMethods: [apigwv2.CorsHttpMethod.GET, apigwv2.CorsHttpMethod.POST, apigwv2.CorsHttpMethod.PUT, apigwv2.CorsHttpMethod.DELETE],
     allowHeaders: ["content-type", "authorization"], // authorization = el token de Cognito
   },
@@ -560,6 +568,7 @@ ruta("/integracion/ventas", apigwv2.HttpMethod.POST, "RutaIntegracionVentas", la
 ruta("/pqr", apigwv2.HttpMethod.POST, "RutaPqrCrear", lambdaPqr);
 ruta("/pqr/mias", apigwv2.HttpMethod.GET, "RutaPqrMias", lambdaPqr);
 ruta("/pqr", apigwv2.HttpMethod.GET, "RutaPqrTodas", lambdaPqr);
+ruta("/pqr/resumen", apigwv2.HttpMethod.GET, "RutaPqrResumen", lambdaPqr);
 ruta("/pqr/{radicado}/estado", apigwv2.HttpMethod.POST, "RutaPqrEstado", lambdaPqr);
 ruta("/pqr/publica", apigwv2.HttpMethod.POST, "RutaPqrPublica", lambdaPqr, true);
 ruta("/pqr/consulta", apigwv2.HttpMethod.POST, "RutaPqrConsultar", lambdaPqr, true);
@@ -636,6 +645,41 @@ for (const [nombre, fn] of [["asistente", lambdaAsistente], ["analizar-chat", la
     evaluationPeriods: 1,
     treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
   }).addAlarmAction(new SnsAction(temaAlertas));
+}
+
+// Tablero de CloudWatch "VendeMas": la salud de la plataforma en una sola pantalla
+// (se abre en la consola de AWS → CloudWatch → Paneles). Sirve para mostrar en el video y para
+// ver de un vistazo si algo falla: uso, errores y velocidad de la API y de las Lambdas clave.
+const lambdasClave = { Caja: lambdaCaja, Acciones: lambdaAcciones, Asistente: lambdaAsistente, "Cargar datos": lambdaSubir, PQR: lambdaPqr, Integración: lambdaIntegracion };
+const porCincoMinutos = { period: Duration.minutes(5), statistic: "Sum" };
+new cloudwatch.Dashboard(pilaAlarmas, "TableroVendeMas", {
+  dashboardName: "VendeMas",
+  widgets: [
+    [new cloudwatch.TextWidget({ markdown: "# VendeMás · salud de la plataforma\nUso, errores y velocidad. Las alarmas avisan por correo (SNS).", width: 24, height: 2 })],
+    [
+      new cloudwatch.GraphWidget({ title: "API · peticiones y errores 5xx", width: 12, left: [api.metricCount(porCincoMinutos)], right: [api.metricServerError(porCincoMinutos)] }),
+      new cloudwatch.GraphWidget({ title: "API · latencia p90 (ms)", width: 12, left: [api.metricLatency({ period: Duration.minutes(5), statistic: "p90" })] }),
+    ],
+    [
+      new cloudwatch.GraphWidget({ title: "Lambdas clave · invocaciones", width: 12, left: Object.entries(lambdasClave).map(([nombre, fn]) => fn.metricInvocations({ ...porCincoMinutos, label: nombre })) }),
+      new cloudwatch.GraphWidget({ title: "Lambdas clave · errores", width: 12, left: Object.entries(lambdasClave).map(([nombre, fn]) => fn.metricErrors({ ...porCincoMinutos, label: nombre })) }),
+    ],
+    [new cloudwatch.AlarmStatusWidget({ title: "Estado de las alarmas", width: 24, alarms: [alarmaApi] })],
+  ],
+});
+
+// Control de costos (AWS Budgets): presupuesto mensual de USD 5 para toda la cuenta.
+// Avisa por correo al 85 % del gasto real y si el pronóstico del mes pasa del 100 %.
+if (process.env.CORREO_ALERTAS) {
+  new budgets.CfnBudget(pilaAlarmas, "PresupuestoMensual", {
+    budget: { budgetType: "COST", timeUnit: "MONTHLY", budgetLimit: { amount: 5, unit: "USD" } },
+    notificationsWithSubscribers: [
+      { notification: { notificationType: "ACTUAL", comparisonOperator: "GREATER_THAN", threshold: 85, thresholdType: "PERCENTAGE" },
+        subscribers: [{ subscriptionType: "EMAIL", address: process.env.CORREO_ALERTAS }] },
+      { notification: { notificationType: "FORECASTED", comparisonOperator: "GREATER_THAN", threshold: 100, thresholdType: "PERCENTAGE" },
+        subscribers: [{ subscriptionType: "EMAIL", address: process.env.CORREO_ALERTAS }] },
+    ],
+  });
 }
 
 // =====================================================================
