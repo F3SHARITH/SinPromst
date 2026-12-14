@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------
 // Arriba: números del asistente (de GET /asistente/estadisticas).
 // Pestañas fijas (sin moverse solas):
-//   Simulador · Respuestas automáticas (solo administrador) · Cómo usarlo
+//   Simulador · Respuestas automáticas (solo administrador) · Telegram · Cómo usarlo
 // =====================================================================
 
 import { useCallback, useEffect, useState } from 'react'
@@ -40,14 +40,13 @@ export default function Asistente() {
     ['simulador', 'Simulador'],
     ...(esAdministrador ? [['respuestas', 'Respuestas automáticas']] : []),
     ...(esAdministrador ? [['telegram', 'Telegram y pedidos']] : []),
-    ...(esColaborador ? [['pedidos-telegram', 'Pedidos de Telegram']] : []),
     ['guia', 'Cómo usarlo'],
   ]
 
   return (
     <>
       <h1 className="pagina__titulo">Asistente de ventas</h1>
-      <p className="pagina__bajada">Responde preguntas de clientes y revisa los pedidos recibidos por tus canales conectados.</p>
+      <p className="pagina__bajada">Responde preguntas de clientes y configura los canales de atención de tu negocio.</p>
 
       {/* Números del asistente (últimos 7 días) */}
       <div className="numeros-asistente">
@@ -82,7 +81,6 @@ export default function Asistente() {
           {pestana === 'simulador' && <Simulador bienvenida={negocio.bienvenida} onRespuesta={cargarEstadisticas} />}
           {pestana === 'respuestas' && esAdministrador && <RespuestasAutomaticas negocio={negocio} onGuardado={setNegocio} />}
           {pestana === 'telegram' && esAdministrador && <Telegram />}
-          {pestana === 'pedidos-telegram' && esColaborador && <Telegram soloLectura />}
           {pestana === 'guia' && <ComoUsarlo esAdministrador={esAdministrador} />}
         </div>
       )}

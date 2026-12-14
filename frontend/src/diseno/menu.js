@@ -15,7 +15,7 @@
 
 import {
   IconBolt, IconBrandWhatsapp, IconBuildingStore, IconBuildingWarehouse, IconCash, IconChartDots, IconFileSpreadsheet,
-  IconHelpCircle, IconHome, IconInbox, IconLayoutDashboard, IconMessageReport, IconPackage, IconPlugConnected, IconUsers, IconUsersGroup,
+  IconHelpCircle, IconHome, IconInbox, IconLayoutDashboard, IconMessageReport, IconPackage, IconPlugConnected, IconShoppingBag, IconUsers, IconUsersGroup,
 } from '@tabler/icons-react'
 
 const NEGOCIO = ['administrador', 'colaborador']
@@ -27,11 +27,12 @@ export const MODULOS = [
   { ruta: '/app/caja', etiqueta: 'Caja', icono: IconCash, roles: NEGOCIO, grupo: 'negocio', enBarra: true },
   { ruta: '/app/acciones', etiqueta: 'Acciones', icono: IconBolt, roles: NEGOCIO, grupo: 'negocio', enBarra: true },
   { ruta: '/app/asistente', etiqueta: 'Asistente', icono: IconBrandWhatsapp, roles: NEGOCIO, grupo: 'negocio', enBarra: true },
+  { ruta: '/app/pedidos', etiqueta: 'Pedidos', icono: IconShoppingBag, roles: NEGOCIO, grupo: 'negocio' },
   { ruta: '/app/clientes', etiqueta: 'Clientes', icono: IconUsers, roles: NEGOCIO, grupo: 'negocio' },
   { ruta: '/app/inventario', etiqueta: 'Inventario', icono: IconBuildingWarehouse, roles: EMPLEADO, grupo: 'negocio' },
   { ruta: '/app/adn', etiqueta: 'ADN de ventas', icono: IconChartDots, roles: DUENO, grupo: 'negocio' },
   { ruta: '/app/productos', etiqueta: 'Productos', icono: IconPackage, roles: DUENO, grupo: 'administracion' },
-  { ruta: '/app/cargar-datos', etiqueta: 'Cargar datos', icono: IconFileSpreadsheet, roles: DUENO, grupo: 'administracion' },
+  { ruta: '/app/cargar-datos', etiqueta: 'Cargar datos', icono: IconFileSpreadsheet, roles: DUENO, grupo: 'administracion', oculto: true },
   { ruta: '/app/conectar-caja', etiqueta: 'Conectar mi caja', icono: IconPlugConnected, roles: DUENO, grupo: 'administracion' },
   { ruta: '/app/negocio', etiqueta: 'Mi negocio', icono: IconBuildingStore, roles: DUENO, grupo: 'administracion' },
   { ruta: '/app/equipo', etiqueta: 'Equipo', icono: IconUsersGroup, roles: DUENO, grupo: 'administracion' },
@@ -46,7 +47,7 @@ export const MODULOS = [
 
 // Módulos que puede ver un rol
 export function modulosPara(rol) {
-  return MODULOS.filter((modulo) => modulo.roles.includes(rol))
+  return MODULOS.filter((modulo) => !modulo.oculto && modulo.roles.includes(rol))
 }
 
 // ¿Puede este rol abrir esta ruta? (para el "portero" de cada pantalla)

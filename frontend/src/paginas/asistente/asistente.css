@@ -68,6 +68,8 @@
 
 /* ---------- Guía ---------- */
 .guia { display: grid; gap: 20px; }
+.guia-canales { margin-bottom: 0; }
+.guia-canales .pestana { display: inline-flex; align-items: center; gap: 7px; }
 .guia__pasos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; }
 .guia__paso { position: relative; display: grid; gap: 8px; align-content: start; color: var(--verde-700); }
 .guia__paso h3 { font-size: var(--texto-md); color: var(--tinta); }
@@ -88,12 +90,10 @@
 .telegram { display: grid; gap: 20px; }
 .telegram__encabezado, .telegram__estado, .telegram__pedido-titulo { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .telegram__encabezado h2, .telegram__lista h3 { margin: 0 0 4px; font-size: var(--texto-lg); }
-.telegram__encabezado p, .telegram__instrucciones p { margin: 0; color: var(--tinta-suave); font-size: var(--texto-sm); }
+.telegram__encabezado p { margin: 0; color: var(--tinta-suave); font-size: var(--texto-sm); }
 .telegram__conexion { display: grid; gap: 12px; max-width: 620px; }
 .telegram__conexion input { min-height: var(--alto-control); padding: 0 12px; border: 1px solid var(--borde-fuerte); border-radius: var(--radio-boton); font: var(--texto-sm) var(--fuente-texto); }
 .telegram__estado { justify-content: flex-start; }
-.telegram__instrucciones { display: grid; gap: 7px; padding: 16px; border-radius: var(--radio-tarjeta); background: var(--fondo); }
-.telegram__instrucciones code { padding: 2px 5px; border-radius: 4px; background: var(--superficie); }
 .telegram__lista { display: grid; gap: 12px; }
 .telegram__pedido { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--borde); border-radius: var(--radio-tarjeta); background: var(--superficie); }
 .telegram__pedido small { color: var(--tinta-suave); }
@@ -102,6 +102,10 @@
 .telegram__estado-pedido--confirmado, .telegram__estado-pedido--atendido { background: var(--verde-100); color: var(--verde-700); }
 .telegram__estado-pedido--rechazado { background: var(--fondo); color: var(--tinta-suave); }
 .telegram__acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.pedidos-canales { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.pedidos-canales .boton { display: inline-flex; align-items: center; gap: 7px; }
+.pedidos-canales__lista { display: grid; gap: 12px; }
+.pedidos-canales__detalle { margin: 0; padding: 10px 12px; border-radius: var(--radio-boton); background: var(--fondo); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 960px) {
   .simulador, .config, .guia__reglas { grid-template-columns: minmax(0, 1fr); }

@@ -5,7 +5,7 @@
 // 2. "Editar": cambiar precio o existencias de un producto (PUT /productos/{id})
 // 3. "Retirar": el producto sale de la Caja y no se puede vender, pero NO se borra:
 //    sus ventas viejas siguen mostrando su nombre. Se puede "Reactivar" cuando quieras.
-// 4. Para cargar muchos de una vez: Cargar datos → Productos
+// 4. Para cargar muchos de una vez: botón "Cargar desde Excel" en esta pantalla
 // Cada venta de la Caja descuenta las existencias sola.
 // =====================================================================
 
@@ -86,7 +86,7 @@ export default function Productos() {
 
   return (
     <>
-      <div className="acciones-cabeza">
+      <div className="productos-cabeza">
         <div>
           <h1 className="pagina__titulo">Productos</h1>
           <p className="pagina__bajada">

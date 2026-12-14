@@ -119,6 +119,18 @@
 .caja-recibo { display: grid; justify-items: center; gap: 16px; max-width: 420px; margin: 0 auto; }
 .caja-recibo .tiquete { width: 100%; }
 
+.productos-cabeza {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.productos-cabeza > div { min-width: 0; }
+.productos-cabeza .pagina__titulo { margin: 0; }
+.productos-cabeza .pagina__bajada { margin: 4px 0 0; }
+.productos-cabeza > .boton { grid-column: 2; grid-row: 1; }
+
 /* Barra con el total: solo en el celular */
 .caja-resumen-movil { display: none; }
 
@@ -148,6 +160,11 @@
     cursor: pointer;
   }
   .caja-resumen-movil strong { font-size: var(--texto-md); }
+}
+
+@media (max-width: 520px) {
+  .productos-cabeza { grid-template-columns: minmax(0, 1fr); }
+  .productos-cabeza > .boton { grid-column: 1; grid-row: auto; justify-self: end; }
 }
 
 @media (prefers-reduced-motion: reduce) {

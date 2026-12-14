@@ -25,6 +25,7 @@ const Privacidad = lazy(() => import('./paginas/publico/Legal').then((m) => ({ d
 const Layout = lazy(() => import('./diseno/Layout'))
 const Inicio = lazy(() => import('./paginas/Inicio'))
 const Caja = lazy(() => import('./paginas/Caja'))
+const PedidosCanales = lazy(() => import('./paginas/PedidosCanales'))
 const AccionesHoy = lazy(() => import('./paginas/AccionesHoy'))
 const Asistente = lazy(() => import('./paginas/asistente/Asistente'))
 const Adn = lazy(() => import('./paginas/Adn'))
@@ -67,6 +68,7 @@ export default function App() {
               <Route path="/app" element={<RequiereSesion><Layout /></RequiereSesion>}>
                 <Route index element={<InicioSegunRol>{pantalla('/app', Inicio)}</InicioSegunRol>} />
                 <Route path="caja" element={pantalla('/app/caja', Caja)} />
+                <Route path="pedidos" element={pantalla('/app/pedidos', PedidosCanales)} />
                 <Route path="acciones" element={pantalla('/app/acciones', AccionesHoy)} />
                 <Route path="asistente" element={pantalla('/app/asistente', Asistente)} />
                 <Route path="clientes" element={pantalla('/app/clientes', Clientes)} />
