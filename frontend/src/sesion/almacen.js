@@ -39,7 +39,9 @@ export function datosDelToken(idToken) {
       correo: datos.email ?? "",
       grupos,
       // plataforma = equipo VendeMás; si alguien tuviera varios grupos, gana el de más permisos
-      rol: grupos.includes("plataforma") ? "plataforma" : grupos.includes("administradores") ? "administrador" : "colaborador",
+      // Sin grupo = cuenta recién creada que aún no tiene negocio: NO es empleado (rol null)
+      rol: grupos.includes("plataforma") ? "plataforma" : grupos.includes("administradores") ? "administrador"
+        : grupos.includes("colaboradores") ? "colaborador" : null,
       venceEn: (datos.exp ?? 0) * 1000, // milisegundos
     };
   } catch {
