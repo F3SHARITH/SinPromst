@@ -349,6 +349,14 @@ try {
     }
     const aprobarEjemplo = await pedir(jurado, "POST", "/solicitudes/demo-s-2/aprobar");
     revisar("Jurado · aprueba una solicitud de ejemplo: crea un negocio de ejemplo sin cuentas ni correos", aprobarEjemplo.codigo === 201 && /^demo-n-/.test(aprobarEjemplo.cuerpo?.negocio_id ?? ""), `(llegó ${aprobarEjemplo.codigo}: ${JSON.stringify(aprobarEjemplo.cuerpo)})`);
+    // Uso de la plataforma: solo conteos por empresa (sin montos ni nombres de personas)
+    const uso = await pedir(jurado, "GET", "/plataforma/uso");
+    const usoEjemplo = uso.cuerpo?.empresas?.find((e) => e.negocio_id === "demo-n-esquina");
+    const sinPrivados = !JSON.stringify(uso.cuerpo ?? {}).match(/total_ventas|abierto_por|@/);
+    revisar("Jurado · Uso de la plataforma: conteos por empresa (Caja, Asistente, Acciones, ADN) sin datos privados", uso.codigo === 200 && uso.cuerpo?.totales?.empresas >= 5 && usoEjemplo?.caja?.ventas_7d > 0 && sinPrivados, `(llegó ${uso.codigo}: ${JSON.stringify(uso.cuerpo?.totales)})`);
+    const usoDueno = await pedir(admin, "GET", "/plataforma/uso");
+    const usoEmpleado = await pedir(colab, "GET", "/plataforma/uso");
+    revisar("Uso de la plataforma · el Dueño y el Empleado NO lo ven (403)", usoDueno.codigo === 403 && usoEmpleado.codigo === 403, `(dueño ${usoDueno.codigo}, empleado ${usoEmpleado.codigo})`);
     const pqrJurado = (await pedir(jurado, "GET", "/pqr")).cuerpo?.pqr ?? [];
     const pqrEjemplo = pqrJurado.find((p) => p.radicado === "PQR-DEMO-0001");
     const pqrReal = pqrJurado.find((p) => p.demo !== true);

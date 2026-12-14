@@ -1,0 +1,14 @@
+.tabla-contenedor {
+  position: relative;
+  max-width: 100%;
+  padding: 0;
+  overflow-x: auto;
+}
+
+.tabla { width: 100%; border-collapse: collapse; font-size: var(--texto-sm); }
+.tabla th { text-align: left; font-weight: 500; color: var(--tinta-suave); padding: 12px 16px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+.tabla td { padding: 12px 16px; border-bottom: 1px solid var(--borde); vertical-align: middle; }
+.tabla tr:last-child td { border-bottom: 0; }
+.tabla tbody tr { transition: background-color var(--dur-rapida); }
+.tabla tbody tr:hover { background: var(--fondo); }
+.tabla .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

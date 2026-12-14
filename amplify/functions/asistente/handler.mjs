@@ -15,12 +15,13 @@
 
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, PutCommand, ScanCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { SSMClient, GetParameterCommand, PutParameterCommand, DeleteParameterCommand } from "@aws-sdk/client-ssm";
 import { esAdministrador, gruposDelUsuario, GRUPO_COLABORADOR } from "../compartido/roles";
-import { negocioDelUsuario } from "../compartido/negocio";
+import { negocioDelUsuario, nombreDelNegocio } from "../compartido/negocio";
 import { responderMensaje } from "./agente.mjs";
 import { guardarNegocio, leerNegocio, validarNegocio } from "./negocio.mjs";
+import { agregarAlCarrito, inventarioDisponible, opcionesDeProducto, productosParecidos, promptSugerencias, resumenCarrito, sinAcentos } from "./telegram.mjs";
 import { estaActivo, leerTabla } from "../compartido/archivos-negocio";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -178,8 +179,6 @@ async function gestionarTelegram(evento, miembro) {
   return json(200, { conectado: true, bot: cfg.bot });
 }
 
-const sinAcentos = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-const inventarioDisponible = (p) => Number(p.inventario_actual) > 0;
 async function enviarTelegram(token, chatId, texto) {
   return telegramApi(token, "sendMessage", { chat_id: chatId, text: texto });
 }
@@ -230,6 +229,42 @@ async function cambiarEstadoPedido(evento, miembro) {
   }
 }
 
+const claveSesionTelegram = (chatId) => `chat#${chatId}`;
+const expiraEnTreintaDias = () => Math.floor(Date.now() / 1000) + 30 * 86400;
+
+async function leerSesionTelegram(negocioId, chatId) {
+  const r = await dynamo.send(new GetCommand({
+    TableName: process.env.TABLA_PEDIDOS_TELEGRAM,
+    Key: { negocio: negocioId, orden: claveSesionTelegram(chatId) },
+  }));
+  return r.Item ?? null;
+}
+
+async function guardarSesionTelegram(sesion) {
+  await dynamo.send(new PutCommand({
+    TableName: process.env.TABLA_PEDIDOS_TELEGRAM,
+    Item: { ...sesion, expira: expiraEnTreintaDias(), actualizado: new Date().toISOString() },
+  }));
+}
+
+async function crearPedidoTelegram(negocioId, sesion, mensaje) {
+  const id = randomUUID(); const fecha = new Date().toISOString();
+  const items = sesion.carrito.map((x) => ({ ...x }));
+  const total = items.reduce((suma, x) => suma + x.total, 0);
+  await dynamo.send(new PutCommand({
+    TableName: process.env.TABLA_PEDIDOS_TELEGRAM,
+    Item: {
+      negocio: negocioId, orden: `pedido#${id}`, id, fecha, estado: "pendiente", canal: "telegram",
+      cliente: mensaje.from?.first_name ?? "Cliente de Telegram", chat_id: String(mensaje.chat.id), items, total,
+      expira: expiraEnTreintaDias(),
+    },
+    ConditionExpression: "attribute_not_exists(orden)",
+  }));
+  sesion.estado = "libre"; sesion.carrito = []; sesion.pendiente = null; sesion.sugerencias = [];
+  registrar("info", "pedido_telegram_recibido", { negocio: negocioId, pedido: id, unidades: items.length });
+  return `¡Listo! Recibimos tu pedido #${id.slice(0, 8)} por ${items.length} producto(s), con un total estimado de $${total.toLocaleString("es-CO")}. La tienda debe confirmarlo; te avisaremos por aquí.`;
+}
+
 async function procesarTelegram(evento) {
   const negocioId = evento.pathParameters?.negocio;
   if (!/^(demo|n-[a-z0-9]{8})$/.test(negocioId ?? "")) return json(404, { error: "Webhook inválido" });
@@ -238,10 +273,9 @@ async function procesarTelegram(evento) {
   if (!cfg || firma !== cfg.secret) return json(401, { error: "Webhook no autorizado" });
   const update = cuerpoJson(evento);
   if (!update.update_id) return json(200, { ok: true });
-  const updateOrden = `update#${update.update_id}`;
   try {
     await dynamo.send(new PutCommand({ TableName: process.env.TABLA_PEDIDOS_TELEGRAM, Item: {
-      negocio: negocioId, orden: updateOrden, expira: Math.floor(Date.now() / 1000) + 30 * 86400,
+      negocio: negocioId, orden: `update#${update.update_id}`, expira: expiraEnTreintaDias(),
     }, ConditionExpression: "attribute_not_exists(orden)" }));
   } catch (e) {
     if (e.name === "ConditionalCheckFailedException") return json(200, { ok: true, duplicado: true });
@@ -249,60 +283,172 @@ async function procesarTelegram(evento) {
   }
   const m = update.message;
   if (!m?.text || m.chat?.type !== "private") return json(200, { ok: true });
+
+  const chatId = String(m.chat.id);
   const texto = m.text.trim();
-  // Solo los productos activos: un producto retirado no se ofrece ni se puede pedir
+  const existente = await leerSesionTelegram(negocioId, chatId);
+  const primeraVez = !existente;
+  const sesion = existente ?? {
+    negocio: negocioId, orden: claveSesionTelegram(chatId), tipo: "sesion_telegram",
+    chat_id: chatId, cliente: m.from?.first_name ?? "Cliente de Telegram", estado: "libre", carrito: [],
+    tienda: await nombreDelNegocio(negocioId),
+  };
+  sesion.carrito ??= [];
   const productos = (await leerTabla("productos", negocioId)).filter(estaActivo);
-  let respuesta;
+  const ayuda = `Hola, ${sesion.cliente}. Para consultar existencias, escribe el nombre de un producto. Para armar un pedido, escribe /pedido y te guío paso a paso. Puedes añadir varios productos, revisar el total y escribir “finalizar” cuando termines. La tienda confirmará la compra. Escribe /cancelar para detener el pedido.`;
+  const bienvenida = `¡Hola! 👋 Te damos la bienvenida a ${sesion.tienda}. Estoy aquí para ayudarte con los productos y tus pedidos.`;
+  let respuesta = "";
+
   if (/^\/(start|ayuda)(@\w+)?\b/i.test(texto)) {
-    respuesta = "¡Hola! Consulta inventario escribiendo el nombre del producto. Para pedir: /pedido cantidad nombre exacto, cantidad nombre exacto (ejemplo: /pedido 2 Arroz 1 kg, 1 Leche 1 L). Tu pedido quedará pendiente de confirmación.";
-  } else if (/^\/pedido\b/i.test(texto)) {
-    const partes = texto.replace(/^\/pedido\b/i, "").trim().split(",").map((x) => x.trim()).filter(Boolean);
-    const items = [];
-    const errores = [];
-    for (const parte of partes) {
-      const match = parte.match(/^(\d+)\s+(.+)$/);
-      if (!match) { errores.push(`Formato inválido: ${parte}`); continue; }
-      const cantidad = Number(match[1]);
-      const nombre = sinAcentos(match[2]);
-      const candidatos = productos.filter((p) => sinAcentos(p.nombre) === nombre);
-      const p = candidatos[0];
-      if (!p) errores.push(`No encontré “${match[2]}”. Escribe el nombre tal como aparece en el inventario.`);
-      else if (!inventarioDisponible(p)) errores.push(`${p.nombre} está agotado.`);
-      else if (cantidad > Number(p.inventario_actual)) errores.push(`Solo quedan ${p.inventario_actual} de ${p.nombre}.`);
-      else items.push({ producto_id: p.producto_id, nombre: p.nombre, cantidad, precio_unitario: Number(p.precio), total: cantidad * Number(p.precio) });
-    }
-    if (!partes.length) errores.push("Indica los productos así: /pedido cantidad nombre exacto, cantidad nombre exacto (ejemplo: /pedido 2 Arroz 1 kg, 1 Leche 1 L)");
-    if (errores.length) respuesta = `${errores.join("\n")}\nCorrige el pedido y vuelve a enviarlo.`;
-    else {
-      const id = randomUUID(); const fecha = new Date().toISOString();
-      const total = items.reduce((s, x) => s + x.total, 0);
-      await dynamo.send(new PutCommand({ TableName: process.env.TABLA_PEDIDOS_TELEGRAM, Item: {
-        negocio: negocioId, orden: `pedido#${id}`, id, fecha, estado: "pendiente", canal: "telegram",
-        cliente: m.from?.first_name ?? "Cliente de Telegram", chat_id: String(m.chat.id), items, total,
-        expira: Math.floor(Date.now() / 1000) + 30 * 86400,
-      }, ConditionExpression: "attribute_not_exists(orden)" }));
-      respuesta = `Recibimos tu pedido #${id.slice(0, 8)}. Total estimado: $${total.toLocaleString("es-CO")}. Está pendiente de confirmación de la tienda; te avisaremos cuando lo revisen.`;
-      registrar("info", "pedido_telegram_recibido", { negocio: negocioId, pedido: id, unidades: items.length });
-    }
-  } else {
-    const buscar = sinAcentos(texto.replace(/[¿?¡!.,]/g, " "));
-    if (buscar.length < 2) {
-      await enviarTelegram(cfg.token, m.chat.id, "Escribe el nombre del producto para consultar su disponibilidad, o usa /ayuda.");
-      return json(200, { ok: true });
-    }
-    const coincidencias = productos.filter((p) => sinAcentos(p.nombre).includes(buscar) || buscar.includes(sinAcentos(p.nombre)));
-    if (coincidencias.length) {
-      respuesta = coincidencias.slice(0, 8)
-        .map((p) => `${p.nombre}: ${inventarioDisponible(p) ? `${p.inventario_actual} disponibles · $${Number(p.precio).toLocaleString("es-CO")}` : "agotado"}`)
-        .join("\n");
+    respuesta = ayuda;
+  } else if (/^\/cancelar(@\w+)?\b/i.test(texto)) {
+    sesion.estado = "libre"; sesion.carrito = []; sesion.pendiente = null; sesion.sugerencias = [];
+    respuesta = "Listo, cancelé el pedido en preparación. No se registró ninguna compra. Cuando quieras, puedes empezar de nuevo con /pedido.";
+  } else if (sesion.estado === "sugerencia") {
+    const sinEleccion = /^(0|no|ninguna|ninguno|omitir|paso)$/i.test(texto);
+    const indice = Number(texto);
+    const producto = Number.isInteger(indice) && indice > 0 ? sesion.sugerencias?.[indice - 1] : null;
+    if (sinEleccion) {
+      sesion.estado = sesion.modo_pedido ? "producto" : "libre";
+      sesion.pendiente = null; sesion.sugerencias = [];
+      respuesta = sesion.modo_pedido ? "De acuerdo, no agregué esa opción. ¿Qué otro producto te gustaría pedir?" : "Entendido. No agregué ningún producto. Puedes consultar otro producto cuando quieras.";
+    } else if (!producto) {
+      sesion.estado = "producto"; sesion.pendiente = null; sesion.sugerencias = [];
+      sesion.modo_pedido = true;
+      respuesta = "No reconocí esa opción. Puedes escribir el nombre de otro producto o enviar 0 para no elegir ninguno.";
     } else {
-      const resultado = await atender(texto, "telegram", negocioId);
-      respuesta = resultado.decision === "respondio_solo"
-        ? resultado.respuesta
-        : "Te comunico con una persona de la tienda.";
+      sesion.pendiente = { producto_id: producto.producto_id, nombre: producto.nombre, cantidad: sesion.pendiente?.cantidad ?? null };
+      sesion.sugerencias = []; sesion.estado = "cantidad"; sesion.modo_pedido = true;
+      respuesta = `Elegiste ${producto.nombre}, con ${producto.inventario_actual} disponibles a $${Number(producto.precio).toLocaleString("es-CO")}. ¿Cuántas unidades deseas agregar?`;
+      if (sesion.pendiente.cantidad) {
+        const cantidad = Number(sesion.pendiente.cantidad);
+        if (cantidad <= Number(producto.inventario_actual)) {
+          agregarAlCarrito(sesion, producto, cantidad); sesion.pendiente = null; sesion.estado = "mas";
+          respuesta = `Agregué ${cantidad} × ${producto.nombre}.\n\n${resumenCarrito(sesion)}\n\n¿Quieres añadir otro producto? Escribe su nombre o “finalizar”.`;
+        } else respuesta += ` Solo hay ${producto.inventario_actual}; indica una cantidad menor o igual.`;
+      }
+    }
+  } else if (sesion.estado === "cantidad") {
+    const cantidad = Number(texto.match(/^\s*(\d+)\b/)?.[1]);
+    const producto = productos.find((p) => p.producto_id === sesion.pendiente?.producto_id);
+    if (!Number.isInteger(cantidad) || cantidad < 1) respuesta = `Escribe cuántas unidades deseas de ${sesion.pendiente?.nombre ?? "este producto"}, usando un número entero.`;
+    else if (!producto || !inventarioDisponible(producto)) {
+      sesion.estado = "producto"; sesion.pendiente = null;
+      respuesta = "Ese producto se agotó mientras preparábamos tu pedido. Dime qué otro producto te interesa.";
+    } else if (cantidad > Number(producto.inventario_actual)) {
+      respuesta = `Por ahora solo hay ${producto.inventario_actual} de ${producto.nombre}. ¿Qué cantidad deseas pedir?`;
+    } else {
+      agregarAlCarrito(sesion, producto, cantidad); sesion.pendiente = null; sesion.estado = "mas";
+      respuesta = `Agregué ${cantidad} × ${producto.nombre}.\n\n${resumenCarrito(sesion)}\n\n¿Quieres añadir otro producto? Escribe su nombre o “finalizar”.`;
+    }
+  } else if (sesion.estado === "mas" && /^(finalizar|terminar|listo|confirmar pedido|no|no gracias)$/i.test(texto)) {
+    respuesta = sesion.carrito.length
+      ? await crearPedidoTelegram(negocioId, sesion, m)
+      : "Tu lista está vacía. Escribe el nombre de un producto para empezar o /cancelar para salir.";
+  } else {
+    const comandoPedido = texto.match(/^\/pedido(?:@\w+)?\s*(.*)$/i);
+    const intencionPedido = /\b(quiero|quisiera|deseo|me gustaria|me gustaría)\b.*\b(pedir|pedido|comprar)\b/i.test(texto);
+    const inicioPedido = Boolean(comandoPedido) || intencionPedido;
+    if (inicioPedido && sesion.estado !== "producto" && sesion.estado !== "mas") {
+      sesion.estado = "producto"; sesion.modo_pedido = true; sesion.pendiente = null; sesion.sugerencias = [];
+      sesion.carrito = [];
+      const despuesDeVerbo = texto.match(/\b(?:pedir|comprar)\s+(.+)$/i)?.[1]
+        ?? texto.match(/\bpedido\s+(?:de\s+)?(.+)$/i)?.[1] ?? "";
+      const entrada = (comandoPedido?.[1] || despuesDeVerbo).trim();
+      if (!entrada) respuesta = "¡Claro! ¿Qué producto te gustaría pedir? Puedes enviarme el nombre tal como lo conoces.";
+      else {
+        const conCantidad = entrada.match(/^(\d+)\s+(.+)$/);
+        const consulta = conCantidad ? conCantidad[2] : entrada;
+        const cantidad = conCantidad ? Number(conCantidad[1]) : null;
+        const opciones = opcionesDeProducto(consulta, productos);
+        if (opciones.producto) {
+          const p = opciones.producto;
+          if (cantidad && cantidad <= Number(p.inventario_actual)) {
+            agregarAlCarrito(sesion, p, cantidad); sesion.estado = "mas";
+            respuesta = `Agregué ${cantidad} × ${p.nombre}.\n\n${resumenCarrito(sesion)}\n\n¿Quieres añadir otro producto? Escribe su nombre o “finalizar”.`;
+          } else {
+            sesion.estado = "cantidad"; sesion.pendiente = { producto_id: p.producto_id, nombre: p.nombre, cantidad };
+            respuesta = cantidad
+              ? `Solo hay ${p.inventario_actual} de ${p.nombre}. ¿Qué cantidad deseas pedir?`
+              : `${p.nombre} sí está disponible: ${p.inventario_actual} unidades a $${Number(p.precio).toLocaleString("es-CO")}. ¿Cuántas deseas?`;
+          }
+        } else {
+          sesion.sugerencias = opciones.sugerencias ?? [];
+          sesion.estado = sesion.sugerencias.length ? "sugerencia" : "producto";
+          sesion.modo_pedido = true;
+          sesion.pendiente = sesion.sugerencias.length ? { consulta, cantidad } : null;
+          respuesta = opciones.agotado
+            ? `${opciones.agotado.nombre} está agotado por ahora.\n\n${promptSugerencias(consulta, sesion.sugerencias)}`
+            : promptSugerencias(consulta, sesion.sugerencias);
+        }
+      }
+    } else if (sesion.estado === "mas" && inicioPedido && !comandoPedido?.[1] && !/\b(?:pedir|comprar)\s+\S+/i.test(texto)) {
+      sesion.estado = "producto"; sesion.modo_pedido = true;
+      respuesta = "Perfecto, ¿qué otro producto te gustaría agregar?";
+    } else if (sesion.estado === "mas" && comandoPedido && !comandoPedido[1].trim()) {
+      sesion.estado = "producto"; sesion.modo_pedido = true;
+      respuesta = "Perfecto, ¿qué otro producto te gustaría agregar?";
+    } else if (sesion.estado === "mas" && /^(si|sí|otro|otra|agregar|añadir|añadir otro)$/i.test(texto)) {
+      sesion.estado = "producto"; sesion.modo_pedido = true;
+      respuesta = "¿Qué otro producto te gustaría agregar?";
+    } else if (sesion.estado === "producto" || sesion.estado === "mas") {
+      const textoProducto = comandoPedido ? comandoPedido[1].trim()
+        : intencionPedido ? texto.match(/\b(?:pedir|comprar)\s+(.+)$/i)?.[1] ?? texto : texto;
+      if (!textoProducto) respuesta = "¿Qué producto te gustaría agregar?";
+      else {
+        const entrada = textoProducto.match(/^(\d+)\s+(.+)$/);
+        const consulta = entrada ? entrada[2] : textoProducto;
+        const cantidad = entrada ? Number(entrada[1]) : null;
+        const opciones = opcionesDeProducto(consulta, productos);
+        if (opciones.producto) {
+          const p = opciones.producto;
+          if (cantidad && cantidad <= Number(p.inventario_actual)) {
+            agregarAlCarrito(sesion, p, cantidad); sesion.estado = "mas";
+            respuesta = `Agregué ${cantidad} × ${p.nombre}.\n\n${resumenCarrito(sesion)}\n\n¿Quieres añadir otro producto? Escribe su nombre o “finalizar”.`;
+          } else {
+            sesion.estado = "cantidad"; sesion.pendiente = { producto_id: p.producto_id, nombre: p.nombre, cantidad };
+            respuesta = cantidad
+              ? `Solo hay ${p.inventario_actual} de ${p.nombre}. ¿Qué cantidad deseas pedir?`
+              : `${p.nombre} sí está disponible: ${p.inventario_actual} unidades a $${Number(p.precio).toLocaleString("es-CO")}. ¿Cuántas deseas?`;
+          }
+        } else {
+        sesion.sugerencias = opciones.sugerencias ?? [];
+        sesion.estado = sesion.sugerencias.length ? "sugerencia" : "producto";
+        sesion.modo_pedido = true;
+        sesion.pendiente = sesion.sugerencias.length ? { consulta, cantidad } : null;
+          respuesta = opciones.agotado
+            ? `${opciones.agotado.nombre} está agotado por ahora.\n\n${promptSugerencias(consulta, sesion.sugerencias)}`
+            : promptSugerencias(consulta, sesion.sugerencias);
+        }
+      }
+    } else {
+      const buscar = sinAcentos(texto.replace(/[¿?¡!.,]/g, " ")).trim();
+      const saludo = /^(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|que tal)$/i.test(buscar);
+      const coincidencias = productos.filter((p) => sinAcentos(p.nombre).includes(buscar) || buscar.includes(sinAcentos(p.nombre)));
+      if (saludo) respuesta = ayuda;
+      else if (buscar.length >= 2 && coincidencias.some(inventarioDisponible)) {
+        respuesta = `${coincidencias.filter(inventarioDisponible).slice(0, 8).map((p) => `${p.nombre}: ${p.inventario_actual} disponibles · $${Number(p.precio).toLocaleString("es-CO")}`).join("\n")}\n\nPara pedir, escribe /pedido y te acompaño paso a paso.`;
+      } else if (buscar.length >= 2 && coincidencias.length) {
+        const sugerencias = productosParecidos(texto, productos);
+        sesion.estado = sugerencias.length ? "sugerencia" : "libre"; sesion.modo_pedido = false;
+        sesion.pendiente = sugerencias.length ? { consulta: texto, cantidad: null } : null; sesion.sugerencias = sugerencias;
+        respuesta = `${coincidencias[0].nombre} está agotado por ahora.\n\n${promptSugerencias(texto, sugerencias)}`;
+      } else if (buscar.length >= 2) {
+        const sugerencias = productosParecidos(texto, productos);
+        if (sugerencias.length) {
+          sesion.estado = "sugerencia"; sesion.modo_pedido = false; sesion.pendiente = { consulta: texto, cantidad: null }; sesion.sugerencias = sugerencias;
+          respuesta = promptSugerencias(texto, sugerencias);
+        } else {
+          const resultado = await atender(texto, "telegram", negocioId);
+          respuesta = resultado.decision === "respondio_solo" ? resultado.respuesta : "Puedo ayudarte a consultar productos y preparar un pedido. Escribe /pedido para empezar.";
+        }
+      } else respuesta = ayuda;
     }
   }
-  await enviarTelegram(cfg.token, m.chat.id, respuesta);
+
+  const mensajeFinal = `${primeraVez ? `${bienvenida}\n\n` : ""}${respuesta}`;
+  await guardarSesionTelegram(sesion);
+  await enviarTelegram(cfg.token, m.chat.id, mensajeFinal);
   return json(200, { ok: true });
 }
 
