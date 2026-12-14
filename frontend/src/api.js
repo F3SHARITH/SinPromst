@@ -36,6 +36,10 @@ async function pedir(ruta, opciones = {}) {
     window.location.assign('/entrar?sesion=vencida')
     throw new Error('Tu sesión venció. Vuelve a entrar.')
   }
+  // La API exige los términos para guardar: se avisa al Layout para que muestre el aviso otra vez
+  if (respuesta.status === 403 && datos.codigo === 'TERMINOS_PENDIENTES') {
+    window.dispatchEvent(new CustomEvent('vendemas:terminos-pendientes'))
+  }
   if (!respuesta.ok) {
     const mensaje = respuesta.status === 403 ? 'Tu rol no tiene acceso a esta acción.' : 'Algo salió mal, intenta de nuevo.'
     const error = new Error(datos.error || mensaje)
@@ -204,6 +208,7 @@ export const borrarLlaveIntegracion = () => pedir('/integracion/llave', { method
 export const enviarPqr = (datos) => pedir('/pqr', enviarJson('POST', datos))
 export const obtenerMisPqr = () => pedir('/pqr/mias')
 export const obtenerTodasPqr = () => pedir('/pqr')
+export const obtenerResumenPqr = () => pedir('/pqr/resumen') // { recibidas, en_revision, vencidas, por_atender }
 export const cambiarEstadoPqr = (radicado, estado, respuesta) =>
   pedir(`/pqr/${encodeURIComponent(radicado)}/estado`, enviarJson('POST', { estado, respuesta }))
 
