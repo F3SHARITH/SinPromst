@@ -559,13 +559,3 @@ h1, h2, h3 {
   text-decoration: underline; text-underline-offset: 3px;
 }
 .enlace-boton:hover { color: var(--verde-600); }
-
-/* ---------- Chips (filtros y preguntas de ejemplo): compartidos por varias pantallas ---------- */
-.chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.chip {
-  min-height: 36px; padding: 0 14px; border-radius: var(--radio-etiqueta); border: 1px solid var(--borde-fuerte);
-  background: var(--superficie); color: var(--tinta-suave); font: 500 var(--texto-sm) var(--fuente-texto); cursor: pointer;
-  transition: background-color var(--dur-rapida), color var(--dur-rapida), transform var(--dur-rapida) var(--curva-salida);
-}
-.chip:active { transform: scale(0.96); }
-.chip--activo { background: var(--verde-600); border-color: var(--verde-600); color: #fff; }

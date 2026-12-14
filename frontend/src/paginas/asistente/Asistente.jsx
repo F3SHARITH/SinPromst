@@ -7,7 +7,6 @@
 // =====================================================================
 
 import { useCallback, useEffect, useState } from 'react'
-import { IconBrandTelegram } from '@tabler/icons-react'
 import { obtenerEstadisticasAsistente, obtenerNegocio } from '../../api'
 import { useSesion } from '../../sesion/SesionContexto'
 import Simulador from './Simulador'
@@ -27,30 +26,15 @@ export default function Asistente() {
   const [negocio, setNegocio] = useState(null)
   const [estadisticas, setEstadisticas] = useState(null)
   const [error, setError] = useState('')
-  const [intento, setIntento] = useState(0)
 
   const cargarEstadisticas = useCallback(() => {
     obtenerEstadisticasAsistente().then(setEstadisticas).catch(() => {})
   }, [])
 
   useEffect(() => {
-    let activo = true
-    obtenerNegocio()
-      .then((datos) => { if (activo) setNegocio(datos) })
-      .catch((e) => { if (activo) setError(e?.estado ? e.message : 'No pudimos cargar la configuración del asistente.') })
-    return () => { activo = false }
-  }, [intento])
-
-  useEffect(() => {
+    obtenerNegocio().then(setNegocio).catch((e) => setError(e.message))
     cargarEstadisticas()
   }, [cargarEstadisticas])
-
-  const actualizarBot = useCallback((telegram_bot) => {
-    setNegocio((actual) => actual && actual.telegram_bot !== telegram_bot ? { ...actual, telegram_bot } : actual)
-  }, [])
-
-  const usuarioTelegram = String(negocio?.telegram_bot ?? '').trim().replace(/^@/, '')
-  const enlaceBot = /^[A-Za-z0-9_]+$/.test(usuarioTelegram) ? `https://t.me/${usuarioTelegram}` : null
 
   const pestanas = [
     ['simulador', 'Simulador'],
@@ -62,21 +46,8 @@ export default function Asistente() {
 
   return (
     <>
-      <div className="asistente__encabezado">
-        <div>
-          <h1 className="pagina__titulo">Asistente de ventas</h1>
-          <p className="pagina__bajada">Responde preguntas de clientes y revisa los pedidos recibidos por tus canales conectados.</p>
-        </div>
-        {enlaceBot && (
-          <a className="boton boton--principal" href={enlaceBot} target="_blank" rel="noreferrer">
-            <IconBrandTelegram size={18} stroke={1.75} aria-hidden="true" /> Probar asistente
-          </a>
-        )}
-        {negocio && !enlaceBot && esAdministrador && (
-          <button className="boton" type="button" onClick={() => setPestana('telegram')}>Conecta tu bot en la pestaña Telegram</button>
-        )}
-        {negocio && !enlaceBot && esColaborador && <p className="asistente__sin-bot">Pídele al dueño que conecte el bot</p>}
-      </div>
+      <h1 className="pagina__titulo">Asistente de ventas</h1>
+      <p className="pagina__bajada">Responde preguntas de clientes y revisa los pedidos recibidos por tus canales conectados.</p>
 
       {/* Números del asistente (últimos 7 días) */}
       <div className="numeros-asistente">
@@ -103,21 +74,14 @@ export default function Asistente() {
         ))}
       </div>
 
-      {error && (
-        <div className="tarjeta">
-          <p className="aviso aviso--error" role="alert">{error}</p>
-          <button className="boton" type="button" onClick={() => { setError(''); setIntento((n) => n + 1) }}>Reintentar carga</button>
-        </div>
-      )}
-      {!negocio && !error && <div className="esqueleto" role="status" aria-label="Cargando asistente" style={{ height: 420, borderRadius: 16 }} />}
+      {error && <p className="aviso aviso--error" role="alert">{error}</p>}
+      {!negocio && !error && <div className="esqueleto" style={{ height: 420, borderRadius: 16 }} />}
 
       {negocio && (
         <div className="entrada" key={pestana} role="tabpanel">
           {pestana === 'simulador' && <Simulador bienvenida={negocio.bienvenida} onRespuesta={cargarEstadisticas} />}
-          {pestana === 'respuestas' && esAdministrador && (
-            <RespuestasAutomaticas negocio={negocio} onGuardado={(guardado) => setNegocio((actual) => ({ ...actual, ...guardado }))} />
-          )}
-          {pestana === 'telegram' && esAdministrador && <Telegram onBotCambiado={actualizarBot} />}
+          {pestana === 'respuestas' && esAdministrador && <RespuestasAutomaticas negocio={negocio} onGuardado={setNegocio} />}
+          {pestana === 'telegram' && esAdministrador && <Telegram />}
           {pestana === 'pedidos-telegram' && esColaborador && <Telegram soloLectura />}
           {pestana === 'guia' && <ComoUsarlo esAdministrador={esAdministrador} />}
         </div>

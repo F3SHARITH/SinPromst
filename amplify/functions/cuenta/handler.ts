@@ -12,7 +12,7 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, DeleteCommand, GetCommand, QueryCommand, ScanCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { responder, responderError, registrar, leerCuerpoJson } from "../compartido/respuestas";
 import { esAdministrador } from "../compartido/roles";
-import { Miembro, negocioDelUsuario, negocioSuspendido, nombreDelNegocio, olvidarMiembro, rolDelUsuario, subDelUsuario, esAdminDemo } from "../compartido/negocio";
+import { Miembro, negocioDelUsuario, negocioSuspendido, nombreDelNegocio, olvidarMiembro, rolDelUsuario, subDelUsuario } from "../compartido/negocio";
 import { borrarArchivosDelNegocio, leerTabla, resumenVentas } from "../compartido/archivos-negocio";
 import { borrarCajaDelNegocio } from "../caja/turnos";
 // La versión vigente de los términos vive en compartido/terminos.ts (una sola fuente para toda la API).
@@ -31,15 +31,13 @@ async function yo(evento: APIGatewayProxyEventV2WithJWTAuthorizer) {
 
   // La aceptación de términos se guarda por usuario (también para el equipo VendeMás)
   const fila = (await dynamo.send(new GetCommand({ TableName: process.env.TABLA_MIEMBROS, Key: { sub } }))).Item;
-  // Las cuentas demo (dueño, empleado y Admin del jurado) son compartidas: aceptan por visita
-  const cuentaDemo = Boolean(miembro?.esDemo) || esAdminDemo(evento);
-  const aceptada = cuentaDemo ? false : fila?.acepto_terminos_version === VERSION_TERMINOS;
+  const aceptada = miembro?.esDemo ? false : fila?.acepto_terminos_version === VERSION_TERMINOS;
 
   return responder(200, {
     rol,
     negocio_id: miembro?.negocioId ?? null,
     negocio_nombre: miembro ? await nombreDelNegocio(miembro.negocioId) : null,
-    es_demo: cuentaDemo,
+    es_demo: miembro?.esDemo ?? false,
     // Tiene negocio pero el Admin VendeMás lo suspendió (la pantalla muestra el aviso)
     negocio_suspendido: !miembro && Boolean(fila?.negocio_id) && (await negocioSuspendido(String(fila?.negocio_id))),
     terminos: { version_vigente: VERSION_TERMINOS, aceptada },
@@ -52,7 +50,7 @@ async function aceptarTerminos(evento: APIGatewayProxyEventV2WithJWTAuthorizer) 
   if (datos.version !== VERSION_TERMINOS) return responderError(400, "Esa no es la versión vigente de los términos");
   const miembro = await negocioDelUsuario(evento);
   // Las cuentas demo son compartidas: la aceptación vale solo para esa visita (no se guarda)
-  if (miembro?.esDemo || esAdminDemo(evento)) return responder(200, { aceptada: true, modo_demo: true });
+  if (miembro?.esDemo) return responder(200, { aceptada: true, modo_demo: true });
 
   const sub = subDelUsuario(evento);
   const fecha = new Date().toISOString();

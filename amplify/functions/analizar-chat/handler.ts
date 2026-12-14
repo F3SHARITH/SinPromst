@@ -49,21 +49,15 @@ function extraerObjetoJson(texto: string): unknown {
 function validarAnalisis(valor: unknown): Analisis | null {
   if (!valor || typeof valor !== "object" || Array.isArray(valor)) return null;
   const r = valor as Record<string, unknown>;
-  // La IA no siempre escribe igual: "true" como texto, "Precio" con mayúscula o
-  // "tiempo de respuesta" con espacios. Lo normalizamos en vez de botar todo el análisis.
-  const seVendio = typeof r.se_vendio === "boolean" ? r.se_vendio
-    : r.se_vendio === "true" ? true : r.se_vendio === "false" ? false : null;
-  if (seVendio === null) return null;
+  if (typeof r.se_vendio !== "boolean") return null;
   if (typeof r.motivo !== "string" || !r.motivo.trim()) return null;
-  const objecionLimpia = String(r.objecion ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .trim().toLowerCase().replace(/[\s-]+/g, "_");
-  const objecion = OBJECIONES.has(objecionLimpia) ? objecionLimpia : "otra"; // una objeción rara cuenta como "otra"
+  if (typeof r.objecion !== "string" || !OBJECIONES.has(r.objecion)) return null;
   if (typeof r.respuesta_sugerida !== "string" || !r.respuesta_sugerida.trim()) return null;
   if (typeof r.consejo !== "string" || !r.consejo.trim()) return null;
   return {
-    se_vendio: seVendio,
+    se_vendio: r.se_vendio,
     motivo: r.motivo.trim().slice(0, 700),
-    objecion: objecion as Analisis["objecion"],
+    objecion: r.objecion,
     respuesta_sugerida: r.respuesta_sugerida.trim().slice(0, 700),
     consejo: r.consejo.trim().slice(0, 700),
   };
@@ -146,8 +140,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (evento) => {
       if (!texto.trim()) return responderError(400, "No encontramos texto legible en las imágenes");
     }
 
-    // Un reintento: si la IA respondió incompleto una vez, casi siempre acierta la segunda
-    const resultado = (await analizar(texto)) ?? (await analizar(texto));
+    const resultado = await analizar(texto);
     if (!resultado) throw new Error("Bedrock no devolvió un análisis completo");
     registrar("info", "chat_analizado", { fuente, caracteres: texto.length });
     return responder(200, { ...resultado, fuente });

@@ -5,24 +5,11 @@
 
 | | |
 |---|---|
-| 🌐 **Demo en línea** | **https://main.d2i5vkwjn22ek7.amplifyapp.com** · en "Entrar" abre **Ver demo (jurado)**: un botón por rol, sin escribir contraseña (ver [Cuentas del jurado](#cuentas-del-jurado)) |
+| 🌐 **Demo en línea** | **https://main.d2i5vkwjn22ek7.amplifyapp.com** · entra con "Probar como administrador" o "Probar como colaborador" (sin contraseña) |
 | 🎬 **Video** | _Se agrega al grabarlo (máximo 5 minutos)_ |
 | 🧪 **Datos** | **Cada negocio, sus datos**: un negocio nuevo entra vacío y carga los suyos (Excel o Caja). La tienda de demo es de prueba y está marcada "Demo" |
 
 ---
-
-
-## Cuentas del jurado
-
-Cada rol tiene **su propio correo y su contraseña** (cuentas de Cognito). En la página de **Entrar → Ver demo (jurado)** hay un botón por rol que entra sin escribir nada: la contraseña está cifrada en AWS SSM y la usa la Lambda `demo-entrar`, nunca llega al navegador. Las contraseñas para escribirlas a mano van en el formulario de entrega (no en este repositorio, que es público).
-
-| Rol | Correo | Qué ve |
-|---|---|---|
-| **Dueño del negocio** | `demo-admin@vendemas.example` | Tienda Doña Carmen (demo): Inicio, Caja, Acciones, Asistente, Clientes, ADN, Productos, Cargar datos, Conectar mi caja, Mi negocio, Equipo y PQR |
-| **Empleado** | `demo-colaborador@vendemas.example` | Caja, Inventario, Clientes (sin montos), Acciones, Asistente y PQR |
-| **Admin VendeMás** | `demo-vendemas@vendemas.example` | Consola de la plataforma: **Panel de control** (negocios, alarmas de CloudWatch y gasto de AWS Budgets), **Solicitudes**, **Negocios** (suspender/reactivar) y **PQR** |
-
-**Datos de ejemplo del Admin:** negocios, solicitudes y PQR inventados, marcados "(demo)", que `npm run limpiar-demo` deja como nuevos. La cuenta Admin del jurado es un Admin real (grupo `plataforma`), pero como su acceso es público **la API solo le deja cambiar datos de ejemplo** y le oculta los datos de contacto de los negocios y PQR reales (403 si intenta tocarlos). El Admin del equipo conserva el control total.
 
 ## 1. El problema
 
@@ -204,8 +191,7 @@ npm install
 #    (CORREO_ALERTAS es opcional: recibe los correos de las alarmas)
 CORREO_ALERTAS=tu-correo@ejemplo.com npx ampx sandbox --once
 
-# 3. Crear las 3 cuentas demo, una por rol (claves al azar, cifradas en SSM y copiadas
-#    en ACCESOS-JURADO.local.md, que está en .gitignore y NO se sube)
+# 3. Crear las 2 cuentas demo (claves al azar, guardadas cifradas en SSM)
 #    y copiar la tienda de demo a su carpeta por negocio
 npm run usuarios-demo
 npm run migrar-demo
@@ -216,7 +202,7 @@ npm run migrar-demo
 npm run unitarias
 npm run probar
 npm run probar-real   # crea un negocio temporal, lo prueba todo y lo borra al final
-npm run limpiar-demo   # deja la demo como nueva y siembra los datos de ejemplo del Admin
+npm run limpiar-demo   # deja la demo como nueva después de probar
 
 # 5. Correr la app: crea frontend/.env.local con VITE_API_URL, VITE_COGNITO_CLIENT_ID
 #    y VITE_COGNITO_REGION (salen de amplify_outputs.json)

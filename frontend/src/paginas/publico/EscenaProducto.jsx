@@ -76,7 +76,7 @@ export default function EscenaProducto({ acciones }) {
           <IconBrandWhatsapp size={16} stroke={1.75} aria-hidden="true" /> Asistente de tu negocio
         </div>
         <div className="escena__chat">
-          <p className={`burbuja burbuja--cliente${pasoChat >= 1 ? ' entra' : ''}`}>¿Hacen domicilio?</p>
+          <p className={`burbuja burbuja--cliente${pasoChat >= 1 ? ' entra' : ''}`}>¿Hacen domicilio? 🛵</p>
           {pasoChat === 2 && <p className="burbuja burbuja--cliente escribiendo"><span /><span /><span /></p>}
           <p className={`burbuja burbuja--negocio${pasoChat >= 3 ? ' entra' : ''}`}>¡Sí! Te lo llevamos hoy. ¿Qué necesitas?</p>
           <p className={`escena__etiqueta${pasoChat >= 3 ? ' entra' : ''}`}>

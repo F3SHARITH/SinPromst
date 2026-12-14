@@ -52,17 +52,6 @@ export function esPlataforma(evento: APIGatewayProxyEventV2WithJWTAuthorizer): b
   return rolDelUsuario(evento) === "plataforma";
 }
 
-// Admin VendeMás de DEMOSTRACIÓN: la cuenta del jurado (demo-vendemas@vendemas.example).
-// Es un Admin real (grupo "plataforma"), pero su acceso es público (botón en el login), así que
-// ve todo con los datos de contacto reales ocultos y solo cambia datos de ejemplo (demo: true).
-// Nadie más puede tener un correo @vendemas.example: ese dominio no recibe el código de registro.
-export const DOMINIO_DEMO = "@vendemas.example";
-export const TEXTO_OCULTO = "Oculto en la cuenta demo";
-export function esAdminDemo(evento: APIGatewayProxyEventV2WithJWTAuthorizer): boolean {
-  const correo = String(evento.requestContext?.authorizer?.jwt?.claims?.email ?? "").toLowerCase();
-  return esPlataforma(evento) && correo.endsWith(DOMINIO_DEMO);
-}
-
 export function subDelUsuario(evento: APIGatewayProxyEventV2WithJWTAuthorizer): string {
   return String(evento.requestContext?.authorizer?.jwt?.claims?.sub ?? "");
 }

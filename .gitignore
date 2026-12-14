@@ -7,7 +7,6 @@
 credentials
 credentials.*
 token.json
-*.local.md
 .aws/
 
 # ===== Dependencias y archivos generados =====
