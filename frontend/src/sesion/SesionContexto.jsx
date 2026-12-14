@@ -49,7 +49,9 @@ export function ProveedorSesion({ children }) {
       setUsuario(await cognito.renovarSesion())
     },
     async entrarDemo(rol) {
-      setUsuario(await cognito.entrarComoDemo(rol))
+      const nuevo = await cognito.entrarComoDemo(rol)
+      setUsuario(nuevo)
+      return nuevo // quien llama necesita su rol para saber a dónde ir
     },
     marcarTerminosDemo(version) {
       sessionStorage.setItem(CLAVE_TERMINOS_DEMO, version)
