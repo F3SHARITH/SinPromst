@@ -12,7 +12,7 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, DeleteCommand, GetCommand, QueryCommand, ScanCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { responder, responderError, registrar, leerCuerpoJson } from "../compartido/respuestas";
 import { esAdministrador } from "../compartido/roles";
-import { Miembro, negocioDelUsuario, nombreDelNegocio, olvidarMiembro, rolDelUsuario, subDelUsuario } from "../compartido/negocio";
+import { Miembro, negocioDelUsuario, negocioSuspendido, nombreDelNegocio, olvidarMiembro, rolDelUsuario, subDelUsuario } from "../compartido/negocio";
 import { borrarArchivosDelNegocio, leerTabla, resumenVentas } from "../compartido/archivos-negocio";
 import { borrarCajaDelNegocio } from "../caja/turnos";
 // La versión vigente de los términos vive en compartido/terminos.ts (una sola fuente para toda la API).
@@ -38,6 +38,8 @@ async function yo(evento: APIGatewayProxyEventV2WithJWTAuthorizer) {
     negocio_id: miembro?.negocioId ?? null,
     negocio_nombre: miembro ? await nombreDelNegocio(miembro.negocioId) : null,
     es_demo: miembro?.esDemo ?? false,
+    // Tiene negocio pero el Admin VendeMás lo suspendió (la pantalla muestra el aviso)
+    negocio_suspendido: !miembro && Boolean(fila?.negocio_id) && (await negocioSuspendido(String(fila?.negocio_id))),
     terminos: { version_vigente: VERSION_TERMINOS, aceptada },
   });
 }

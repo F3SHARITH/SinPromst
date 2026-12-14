@@ -18,7 +18,7 @@ import {
   AdminGetUserCommand, AdminSetUserPasswordCommand, InitiateAuthCommand,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { DynamoDBClient, ListTablesCommand } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, DeleteCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, DeleteCommand, PutCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
 
 const salidas = JSON.parse(readFileSync("amplify_outputs.json", "utf8"));
 const url = salidas.custom.api_url.replace(/\/$/, "");
@@ -247,11 +247,12 @@ try {
   const accionesPlataforma = await pedir(plataforma, "GET", "/acciones");
   revisar("Plataforma · el equipo VendeMás NO ve acciones ni ventas de ningún negocio (403)", accionesPlataforma.codigo === 403, `(llegó ${accionesPlataforma.codigo})`);
   extras.correoDueno = `prueba-dueno-${azar(6)}@sinpromst.example`;
-  await fetch(`${url}/solicitudes`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nombre: "Dueño de prueba", negocio: "Negocio aprobado de prueba", tipo: "minimercado", correo: extras.correoDueno, sedes: 2, acepta_terminos: true }) });
+  await fetch(`${url}/solicitudes`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nombre: "Dueño de prueba", negocio: "Negocio aprobado de prueba", tipo: "minimercado", correo: extras.correoDueno, sedes: 2, acepta_terminos: true, celular: "3001234567", ciudad: "Cali", direccion: "Carrera 5 # 10-20" }) });
   const solicitudes = await pedir(plataforma, "GET", "/solicitudes");
   const mia = solicitudes.cuerpo?.solicitudes?.find((x) => x.correo === extras.correoDueno);
   extras.solicitudId = mia?.id;
   revisar("Plataforma · ve la solicitud nueva como pendiente", solicitudes.codigo === 200 && mia?.estado === "pendiente", `(llegó ${solicitudes.codigo})`);
+  revisar("Requisitos · el Admin ve por qué no entró sola (correo de prueba) y la ciudad", /prueba/i.test(mia?.motivo_revision ?? "") && mia?.ciudad === "Cali", `(${JSON.stringify(mia).slice(0, 220)})`);
   const aprobada = await pedir(plataforma, "POST", `/solicitudes/${mia?.id}/aprobar`);
   extras.negocioAprobado = aprobada.cuerpo?.negocio_id;
   revisar("Plataforma · aprobar crea el negocio y a su dueño (201)", aprobada.codigo === 201 && /^n-[a-z0-9]{8}$/.test(aprobada.cuerpo?.negocio_id ?? ""), `(llegó ${aprobada.codigo}: ${JSON.stringify(aprobada.cuerpo)})`);
@@ -277,6 +278,47 @@ try {
   extras.pqrDePrueba = miPqr.cuerpo?.radicado;
 
   revisar("Plataforma · el negocio aprobado aparece en la lista", negocios.cuerpo?.negocios?.some((n) => n.negocio_id === extras.negocioAprobado && n.nombre === "Negocio aprobado de prueba"));
+  // ---------- 4b. Registro propio con entrada inmediata ----------
+  // Simula a alguien que creó su cuenta (SignUp) y ya escribió el código: correo verificado,
+  // SIN grupo y SIN negocio. Al registrar su negocio debe entrar de una vez como dueño.
+  extras.registro = { correo: `prueba-registro-${azar(6)}@sinpromst.example`, clave: `Pr!${azar(10)}A9` };
+  const creadoReg = await cognito.send(new AdminCreateUserCommand({
+    UserPoolId: salidas.auth.user_pool_id, Username: extras.registro.correo, MessageAction: "SUPPRESS",
+    UserAttributes: [{ Name: "email", Value: extras.registro.correo }, { Name: "email_verified", Value: "true" }],
+  }));
+  extras.registro.sub = creadoReg.User.Attributes.find((a) => a.Name === "sub").Value;
+  await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId: salidas.auth.user_pool_id, Username: extras.registro.correo, Password: extras.registro.clave, Permanent: true }));
+  const sesionReg = await cognito.send(new InitiateAuthCommand({
+    AuthFlow: "USER_PASSWORD_AUTH", ClientId: salidas.auth.user_pool_client_id, AuthParameters: { USERNAME: extras.registro.correo, PASSWORD: extras.registro.clave },
+  }));
+  const datosRegistro = { nombre: "Dueña registrada", negocio: "Negocio registrado solo", tipo: "tienda", sedes: 1, celular: "3001234567", ciudad: "Pereira", direccion: "Calle 1 # 2-3", acepta_terminos: true };
+  const registro = await pedir(sesionReg.AuthenticationResult.IdToken, "POST", "/negocio/registrar", datosRegistro);
+  extras.registro.negocioId = registro.cuerpo?.negocio_id;
+  revisar("Registro · cumple los requisitos y su negocio se crea AL INSTANTE (estado aprobado)", registro.codigo === 201 && registro.cuerpo?.estado === "aprobado" && /^n-/.test(extras.registro.negocioId ?? ""), `(llegó ${registro.codigo}: ${JSON.stringify(registro.cuerpo)})`);
+  // Al renovar la sesión, el token trae el rol de dueño y entra a SU negocio
+  const renovada = await cognito.send(new InitiateAuthCommand({ AuthFlow: "REFRESH_TOKEN_AUTH", ClientId: salidas.auth.user_pool_client_id, AuthParameters: { REFRESH_TOKEN: sesionReg.AuthenticationResult.RefreshToken } }));
+  const duenoReg = renovada.AuthenticationResult.IdToken;
+  const yoReg = await pedir(duenoReg, "GET", "/yo");
+  revisar("Registro · al renovar la sesión entra como dueño de su negocio, con los términos aceptados", yoReg.cuerpo?.rol === "administrador" && yoReg.cuerpo?.negocio_id === extras.registro.negocioId && yoReg.cuerpo?.terminos?.aceptada === true, `(${JSON.stringify(yoReg.cuerpo)})`);
+  const registroOtraVez = await pedir(duenoReg, "POST", "/negocio/registrar", datosRegistro);
+  revisar("Registro · una cuenta que ya tiene negocio no puede crear otro (409)", registroOtraVez.codigo === 409, `(llegó ${registroOtraVez.codigo})`);
+
+  // ---------- 4c. Consola del Admin VendeMás ----------
+  const resumenColab = await pedir(colab, "GET", "/plataforma/resumen");
+  revisar("Admin · el empleado NO ve el Panel de control (403)", resumenColab.codigo === 403, `(llegó ${resumenColab.codigo})`);
+  const panel = await pedir(plataforma, "GET", "/plataforma/resumen");
+  revisar("Admin · el Panel trae negocios, solicitudes y el estado de las alarmas de CloudWatch", panel.codigo === 200 && typeof panel.cuerpo?.negocios?.activos === "number" && panel.cuerpo?.alarmas?.total >= 1, `(llegó ${panel.codigo}: ${JSON.stringify(panel.cuerpo).slice(0, 220)})`);
+  console.log(`   (gasto del mes leído de AWS Budgets: ${panel.cuerpo?.gasto ? `US$ ${panel.cuerpo.gasto.real} de ${panel.cuerpo.gasto.limite}` : "no disponible"})`);
+  const negociosPanel = await pedir(plataforma, "GET", "/plataforma/negocios");
+  const elRegistrado = negociosPanel.cuerpo?.negocios?.find((n) => n.negocio_id === extras.registro.negocioId);
+  revisar("Admin · ve el negocio registrado como 'automático', con su ciudad y 1 persona", elRegistrado?.origen === "automatico" && elRegistrado?.ciudad === "Pereira" && elRegistrado?.personas === 1, `(${JSON.stringify(elRegistrado)})`);
+  const suspendido = await pedir(plataforma, "POST", `/plataforma/negocios/${extras.registro.negocioId}/estado`, { estado: "suspendido" });
+  const bloqueado = await pedir(duenoReg, "GET", "/productos");
+  const yoSuspendido = await pedir(duenoReg, "GET", "/yo");
+  revisar("Admin · suspender bloquea al negocio de inmediato (403) y la pantalla sabe que está suspendido", suspendido.codigo === 200 && bloqueado.codigo === 403 && yoSuspendido.cuerpo?.negocio_suspendido === true, `(suspender ${suspendido.codigo}, productos ${bloqueado.codigo}, yo ${JSON.stringify(yoSuspendido.cuerpo)})`);
+  await pedir(plataforma, "POST", `/plataforma/negocios/${extras.registro.negocioId}/estado`, { estado: "activo" });
+  const desbloqueado = await pedir(duenoReg, "GET", "/productos");
+  revisar("Admin · reactivar lo devuelve a la normalidad (200)", desbloqueado.codigo === 200, `(llegó ${desbloqueado.codigo})`);
 } finally {
   // ---------- 5. Limpieza: no dejar usuarios ni negocios de prueba ----------
   for (const u of Object.values(usuarios)) {
@@ -291,6 +333,15 @@ try {
     await cognito.send(new AdminDeleteUserCommand({ UserPoolId: salidas.auth.user_pool_id, Username: extras.correoDueno })).catch(() => {});
     if (subDueno) await dynamo.send(new DeleteCommand({ TableName: tablaMiembros, Key: { sub: subDueno } })).catch(() => {});
     await dynamo.send(new DeleteCommand({ TableName: tablaNegocios, Key: { negocio_id: extras.negocioAprobado } })).catch(() => {});
+  }
+  if (extras.registro?.sub) {
+    // El negocio que se registró solo: su usuario, su fila, su negocio y su solicitud
+    await cognito.send(new AdminDeleteUserCommand({ UserPoolId: salidas.auth.user_pool_id, Username: extras.registro.correo })).catch(() => {});
+    await dynamo.send(new DeleteCommand({ TableName: tablaMiembros, Key: { sub: extras.registro.sub } })).catch(() => {});
+    if (extras.registro.negocioId) await dynamo.send(new DeleteCommand({ TableName: tablaNegocios, Key: { negocio_id: extras.registro.negocioId } })).catch(() => {});
+    const tablaSol = await buscarTabla("TablaSolicitudes");
+    const suyas = await dynamo.send(new ScanCommand({ TableName: tablaSol, FilterExpression: "correo = :c", ExpressionAttributeValues: { ":c": extras.registro.correo } }));
+    for (const fila of suyas.Items ?? []) await dynamo.send(new DeleteCommand({ TableName: tablaSol, Key: { id: fila.id } })).catch(() => {});
   }
   if (extras.solicitudId) {
     await dynamo.send(new DeleteCommand({ TableName: await buscarTabla("TablaSolicitudes"), Key: { id: extras.solicitudId } })).catch(() => {});

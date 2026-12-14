@@ -225,3 +225,7 @@
 .conectar__tecnico summary { cursor: pointer; font-size: var(--texto-sm); font-weight: 500; min-height: 44px; display: flex; align-items: center; }
 .conectar__tecnico { display: grid; gap: 8px; }
 .conectar__tecnico pre { margin: 0; padding: 12px; overflow-x: auto; font-size: 12px; background: var(--fondo, #f4f6f4); border-radius: var(--radio-boton); }
+
+/* Recibo: el sello PAGADO cae en la esquina del tiquete después de "imprimirse" */
+.caja-recibo__tiquete { position: relative; }
+.caja-recibo__sello { position: absolute; bottom: 6px; right: 10px; font-size: var(--texto-sm); } /* abajo: no tapa el título ni los valores */

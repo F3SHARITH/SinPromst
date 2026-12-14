@@ -1,50 +1,51 @@
 // =====================================================================
-// Negocios.jsx · Pantalla del EQUIPO VENDEMÁS (rol plataforma)
+// Negocios.jsx · Los negocios que usan VendeMás (Admin VendeMás, rol plataforma)
 // ---------------------------------------------------------------------
-// 1. Solicitudes que llegaron desde "Solicitar acceso" del inicio público
-// 2. Aprobar: crea el negocio (vacío) y a su administrador en Cognito;
-//    al dueño le llega un correo con su clave temporal
-// 3. Rechazar
-// 4. Los negocios que ya usan VendeMás
-// Arriba, un resumen para el día del Admin: negocios activos, solicitudes y PQR por atender.
-// El equipo VendeMás NO ve las ventas de ningún negocio: solo los da de alta.
+// 1. Buscar por nombre o ciudad y filtrar por estado
+// 2. Cada negocio: ciudad, personas, cómo entró (automático o manual) y desde cuándo
+// 3. Suspender: nadie de ese negocio puede usar la app (lo bloquea la API en cada
+//    petición). Reactivar lo devuelve a la normalidad.
+// El Admin NO ve las ventas ni los datos privados de ningún negocio.
+// Las solicitudes por aprobar están en su propio módulo: Solicitudes.
 // =====================================================================
 
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
-import { IconBuildingStore, IconCheck, IconInbox, IconX } from '@tabler/icons-react'
-import { aprobarSolicitud, obtenerNegociosPlataforma, obtenerResumenPqr, obtenerSolicitudes, rechazarSolicitud } from '../api'
+import { useEffect, useMemo, useState } from 'react'
+import { IconBuildingStore, IconPlayerPause, IconPlayerPlay, IconSearch } from '@tabler/icons-react'
+import { cambiarEstadoNegocio, obtenerNegociosPlataforma } from '../api'
 import { useAviso } from '../diseno/Avisos'
+import './caja.css' // el buscador (caja-buscar)
+import './admin/admin.css'
 
 const NOMBRE_TIPO = { tienda: 'Tienda de barrio', minimercado: 'Minimercado', cadena: 'Cadena', otro: 'Otro' }
-const ESTADO = { pendiente: 'Pendiente', aprobada: 'Aprobada', rechazada: 'Rechazada' }
 const fecha = (iso) => (iso ? new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
+const sinTildes = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 export default function Negocios() {
   const avisar = useAviso()
-  const [solicitudes, setSolicitudes] = useState(null)
   const [negocios, setNegocios] = useState(null)
-  const [pqr, setPqr] = useState(null) // contadores de PQR
+  const [buscar, setBuscar] = useState('')
+  const [filtro, setFiltro] = useState('todos')
   const [ocupado, setOcupado] = useState('')
   const [error, setError] = useState('')
 
-  function cargar() {
-    obtenerSolicitudes().then((d) => setSolicitudes(d.solicitudes)).catch((e) => setError(e.message))
-    obtenerNegociosPlataforma().then((d) => setNegocios(d.negocios)).catch((e) => setError(e.message))
-    obtenerResumenPqr().then(setPqr).catch(() => setPqr(null))
-  }
-  useEffect(cargar, [])
+  useEffect(() => { obtenerNegociosPlataforma().then((d) => setNegocios(d.negocios)).catch((e) => setError(e.message)) }, [])
 
-  async function revisar(solicitud, aprobar) {
-    const pregunta = aprobar
-      ? `¿Aprobar a "${solicitud.negocio}"? Se creará el negocio y a ${solicitud.correo} le llegará su clave temporal.`
-      : `¿Rechazar la solicitud de "${solicitud.negocio}"?`
+  const visibles = useMemo(() => (negocios ?? [])
+    .filter((n) => filtro === 'todos' || n.estado === filtro)
+    .filter((n) => !buscar.trim() || sinTildes(`${n.nombre} ${n.ciudad}`).includes(sinTildes(buscar.trim()))), [negocios, filtro, buscar])
+
+  // 3. Suspender o reactivar (con confirmación: afecta a todas las personas del negocio)
+  async function cambiarEstado(negocio) {
+    const suspender = negocio.estado !== 'suspendido'
+    const pregunta = suspender
+      ? `¿Suspender "${negocio.nombre}"? Sus ${negocio.personas ?? ''} personas no podrán usar VendeMás hasta que lo reactives.`
+      : `¿Reactivar "${negocio.nombre}"?`
     if (!window.confirm(pregunta)) return
-    setOcupado(solicitud.id)
+    setOcupado(negocio.negocio_id)
     try {
-      const respuesta = aprobar ? await aprobarSolicitud(solicitud.id) : await rechazarSolicitud(solicitud.id)
-      avisar(aprobar ? respuesta.aviso : 'Solicitud rechazada')
-      cargar()
+      const actualizado = await cambiarEstadoNegocio(negocio.negocio_id, suspender ? 'suspendido' : 'activo')
+      setNegocios((lista) => lista.map((n) => (n.negocio_id === negocio.negocio_id ? { ...n, ...actualizado } : n)))
+      avisar(suspender ? `${negocio.nombre} quedó suspendido` : `${negocio.nombre} volvió a estar activo`)
     } catch (e) {
       avisar(e.message)
     } finally {
@@ -52,88 +53,63 @@ export default function Negocios() {
     }
   }
 
-  const pendientes = (solicitudes ?? []).filter((s) => s.estado === 'pendiente')
-  const revisadas = (solicitudes ?? []).filter((s) => s.estado !== 'pendiente')
-  const fila = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, padding: '14px 0', borderBottom: '1px solid var(--borde)', flexWrap: 'wrap' }
-
   return (
     <>
       <h1 className="pagina__titulo">Negocios</h1>
-      <p className="pagina__bajada">Aprueba los negocios que pidieron VendeMás. Cada uno empieza vacío y ve solo sus datos.</p>
+      <p className="pagina__bajada">
+        {negocios ? `${negocios.filter((n) => n.estado === 'activo').length} activos · ${negocios.filter((n) => n.estado === 'suspendido').length} suspendidos` : 'Los negocios que usan VendeMás'}
+      </p>
       {error && <p className="aviso aviso--error" role="alert">{error}</p>}
 
-      {/* 0. Resumen del día: lo que hay que atender */}
-      <section className="resumen-admin" aria-label="Resumen">
-        <div className="tarjeta"><span>Negocios activos</span><strong>{negocios ? negocios.filter((n) => n.estado === 'activo').length : '—'}</strong></div>
-        <div className="tarjeta"><span>Solicitudes pendientes</span><strong>{solicitudes ? pendientes.length : '—'}</strong></div>
-        <Link className="tarjeta resumen-admin__enlace" to="/app/pqr-admin"><span>PQR por atender</span><strong>{pqr ? pqr.por_atender : '—'}</strong></Link>
-        <Link className={`tarjeta resumen-admin__enlace${pqr?.vencidas ? ' resumen-admin--alerta' : ''}`} to="/app/pqr-admin">
-          <span>PQR vencidas</span><strong>{pqr ? pqr.vencidas : '—'}</strong>
-        </Link>
-      </section>
+      <div className="negocios-filtros">
+        <label className="caja-buscar">
+          <IconSearch size={18} stroke={1.75} aria-hidden="true" />
+          <span className="sr-only">Buscar negocio</span>
+          <input type="search" placeholder="Buscar por nombre o ciudad" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+        </label>
+        <div className="pestanas" role="tablist">
+          {[['todos', 'Todos'], ['activo', 'Activos'], ['suspendido', 'Suspendidos']].map(([valor, etiqueta]) => (
+            <button key={valor} type="button" role="tab" aria-selected={filtro === valor} onClick={() => setFiltro(valor)}>{etiqueta}</button>
+          ))}
+        </div>
+      </div>
 
-      {/* 1 a 3. Solicitudes pendientes */}
-      <h2 className="tablero-subtitulo">Solicitudes pendientes {solicitudes && `(${pendientes.length})`}</h2>
-      {!solicitudes && !error && <div className="esqueleto" style={{ height: 120, borderRadius: 12 }} />}
-      {solicitudes && !pendientes.length && (
-        <section className="tarjeta vacio">
-          <IconInbox size={32} stroke={1.5} aria-hidden="true" />
-          <h2>No hay solicitudes pendientes</h2>
-          <p>Cuando un negocio llene "Solicitar acceso" en el inicio, aparecerá aquí.</p>
+      {!negocios && !error && <div className="esqueleto" style={{ height: 200, borderRadius: 12 }} />}
+      {negocios && !negocios.length && (
+        <section className="tarjeta vacio entrada">
+          <IconBuildingStore size={36} stroke={1.5} aria-hidden="true" />
+          <h2>Aún no hay negocios</h2>
+          <p>Cuando un negocio se registre desde la portada, aparecerá aquí.</p>
         </section>
       )}
-      {pendientes.length > 0 && (
-        <ul className="tarjeta escalonado" style={{ listStyle: 'none', margin: 0, display: 'grid' }}>
-          {pendientes.map((s) => (
-            <li key={s.id} style={fila}>
-              <span>
-                <strong style={{ fontWeight: 600 }}>{s.negocio}</strong> · {NOMBRE_TIPO[s.tipo] ?? s.tipo} · {s.sedes} {Number(s.sedes) === 1 ? 'sede' : 'sedes'}
-                <br /><span style={{ color: 'var(--tinta-suave)', fontSize: 'var(--texto-sm)' }}>{s.nombre} · {s.correo} · {fecha(s.recibidaEn)}</span>
-                {s.mensaje && <><br /><span style={{ fontSize: 'var(--texto-sm)' }}>"{s.mensaje}"</span></>}
-              </span>
-              <span style={{ display: 'flex', gap: 8 }}>
-                <button className="boton boton--fantasma" type="button" disabled={Boolean(ocupado)} onClick={() => revisar(s, false)}>
-                  <IconX size={16} stroke={1.75} aria-hidden="true" /> Rechazar
-                </button>
-                <button className="boton boton--principal" type="button" disabled={Boolean(ocupado)} onClick={() => revisar(s, true)}>
-                  <IconCheck size={16} stroke={1.75} aria-hidden="true" /> {ocupado === s.id ? 'Creando…' : 'Aprobar'}
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
 
-      {/* 4. Negocios activos */}
-      <h2 className="tablero-subtitulo" style={{ marginTop: 32 }}>Negocios que usan VendeMás {negocios && `(${negocios.length})`}</h2>
-      {negocios && !negocios.length && <p className="campo__ayuda">Aún no hay negocios aprobados.</p>}
-      {negocios?.length > 0 && (
-        <section className="tarjeta tabla-contenedor">
+      {visibles.length > 0 && (
+        <section className="tarjeta tabla-contenedor entrada">
           <table className="tabla">
-            <thead><tr><th>Negocio</th><th>Tipo</th><th>Sedes</th><th>Estado</th><th>Desde</th></tr></thead>
+            <thead><tr><th>Negocio</th><th>Ciudad</th><th>Personas</th><th>Cómo entró</th><th>Desde</th><th>Estado</th><th><span className="sr-only">Acción</span></th></tr></thead>
             <tbody>
-              {negocios.map((n) => (
-                <tr key={n.negocio_id}>
-                  <td><IconBuildingStore size={16} stroke={1.75} aria-hidden="true" style={{ verticalAlign: '-3px' }} /> {n.nombre}</td>
-                  <td>{NOMBRE_TIPO[n.tipo] ?? n.tipo}</td>
-                  <td>{n.sedes}</td>
-                  <td>{n.estado === 'activo' ? 'Activo' : n.estado}</td>
+              {visibles.map((n) => (
+                <tr key={n.negocio_id} className={n.estado === 'suspendido' ? 'fila-suspendida' : ''}>
+                  <td><strong>{n.nombre}</strong><br /><span className="campo__ayuda">{NOMBRE_TIPO[n.tipo] ?? n.tipo} · {n.sedes} {Number(n.sedes) === 1 ? 'sede' : 'sedes'}</span></td>
+                  <td>{n.ciudad || '—'}</td>
+                  <td>{n.personas ?? '—'}</td>
+                  <td><span className={`etiqueta-origen${n.origen === 'automatico' ? ' etiqueta-origen--auto' : ''}`}>{n.origen === 'automatico' ? 'Automático' : 'Manual'}</span></td>
                   <td>{fecha(n.creadoEn)}</td>
+                  <td><span className={`estado-negocio estado-negocio--${n.estado}`}>{n.estado === 'suspendido' ? 'Suspendido' : 'Activo'}</span></td>
+                  <td>
+                    <button className="boton boton--fantasma" type="button" disabled={ocupado === n.negocio_id} onClick={() => cambiarEstado(n)}>
+                      {n.estado === 'suspendido'
+                        ? <><IconPlayerPlay size={16} stroke={1.75} aria-hidden="true" /> Reactivar</>
+                        : <><IconPlayerPause size={16} stroke={1.75} aria-hidden="true" /> Suspender</>}
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </section>
       )}
-
-      {revisadas.length > 0 && (
-        <details style={{ marginTop: 24 }}>
-          <summary className="campo__ayuda" style={{ cursor: 'pointer' }}>Solicitudes ya revisadas ({revisadas.length})</summary>
-          <ul style={{ listStyle: 'none', padding: 0 }}>
-            {revisadas.map((s) => <li key={s.id} style={fila}><span>{s.negocio} · {s.correo}</span><span>{ESTADO[s.estado] ?? s.estado}</span></li>)}
-          </ul>
-        </details>
-      )}
+      {negocios?.length > 0 && !visibles.length && <p className="campo__ayuda">Ningún negocio coincide con la búsqueda.</p>}
     </>
   )
 }

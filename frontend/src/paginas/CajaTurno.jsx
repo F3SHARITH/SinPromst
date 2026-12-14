@@ -212,6 +212,10 @@ export function ModalCierre({ turno, alCerrar, alCancelar }) {
       <Ventana>
       <div className="modal-fondo" role="dialog" aria-modal="true" aria-labelledby="titulo-cierre">
           <div className="modal entrada">
+            {/* El sello cae sobre el cierre: verde si cuadró, naranja si sobró, rojo si faltó */}
+            <span className={`sello ${d === 0 ? 'sello--verde' : d > 0 ? 'sello--naranja' : 'sello--rojo'}`} style={{ justifySelf: 'center' }}>
+              {d === 0 ? 'Cuadró' : d > 0 ? 'Sobró' : 'Faltó'}
+            </span>
             <h2 id="titulo-cierre">{d === 0 ? 'La caja cuadró' : d > 0 ? `Sobran ${formatearPesos(d)}` : `Faltan ${formatearPesos(-d)}`}</h2>
             <p>Debía haber {formatearPesos(resultado.efectivo_esperado)} en efectivo y se contaron {formatearPesos(resultado.contado)}.</p>
             <ul className="modal__lista">

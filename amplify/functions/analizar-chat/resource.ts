@@ -5,6 +5,8 @@ import { defineFunction } from "@aws-amplify/backend";
 export const analizarChat = defineFunction({
   name: "analizar-chat",
   entry: "./handler.ts",
-  timeoutSeconds: 60, // Textract y Bedrock procesan imágenes y chats largos
+  // Rekognition y Bedrock procesan imágenes y chats largos. 29 s: API Gateway corta a los 30 s,
+  // así que esperar más no serviría (la persona ya habría recibido un error).
+  timeoutSeconds: 29,
   memoryMB: 512,
 });
