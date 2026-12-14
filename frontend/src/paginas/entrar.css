@@ -71,26 +71,6 @@
   min-height: 44px; /* tamaño cómodo para el dedo */
 }
 
-/* Contraseña con botón de ojo dentro del campo */
-.campo-clave { position: relative; }
-.campo-clave input { padding-right: 48px; }
-.campo-clave__ojo {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 44px;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  border: 0;
-  background: none;
-  color: var(--tinta-suave);
-  cursor: pointer;
-  border-radius: var(--radio-boton);
-}
-.campo-clave__ojo:hover { color: var(--tinta); }
-.campo-clave__ojo:focus-visible { outline: 2px solid var(--verde-600); outline-offset: -4px; }
-
 /* Enlaces de texto del formulario ("¿Olvidaste tu contraseña?") */
 .entrar__olvido {
   justify-self: start;

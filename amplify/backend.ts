@@ -75,8 +75,9 @@ const BUCKET_DATOS = "vendemas-datos-279837165025-20261212";
 // =====================================================================
 const { cfnUserPool, cfnUserPoolClient, cfnIdentityPool } = backend.auth.resources.cfnResources;
 
-// 0.1 Sin registro público: solo el administrador crea usuarios
-cfnUserPool.adminCreateUserConfig = { allowAdminCreateUserOnly: true };
+// 0.1 Registro propio permitido (SignUp + código al correo). Una cuenta nueva NO ve nada hasta
+//     que POST /negocio/registrar le crea su negocio (si cumple los requisitos) o el Admin lo aprueba.
+cfnUserPool.adminCreateUserConfig = { allowAdminCreateUserOnly: false };
 
 // 0.2 Formas de iniciar sesión permitidas:
 //     - USER_PASSWORD_AUTH: el formulario de login del frontend (correo + contraseña)
@@ -380,6 +381,18 @@ if (process.env.CORREO_ALERTAS) {
   temaSolicitudes.addSubscription(new subs.EmailSubscription(process.env.CORREO_ALERTAS));
 }
 temaSolicitudes.grantPublish(lambdaSolicitudes); // solo esta Lambda puede publicar
+
+// 2.2d Panel de control del Admin VendeMás: LEER el estado de las alarmas y el gasto del mes.
+//      Solo lectura: no puede cambiar alarmas ni presupuestos.
+lambdaSolicitudes.addToRolePolicy(new iam.PolicyStatement({
+  actions: ["cloudwatch:DescribeAlarms"],
+  resources: ["*"], // listar alarmas no acepta un recurso concreto; el código filtra las "vendemas-"
+}));
+lambdaSolicitudes.addToRolePolicy(new iam.PolicyStatement({
+  actions: ["budgets:ViewBudget"],
+  resources: [`arn:aws:budgets::${cuenta}:budget/*`],
+}));
+backend.solicitudes.addEnvironment("CUENTA_AWS", cuenta);
 backend.solicitudes.addEnvironment("TEMA_SOLICITUDES", temaSolicitudes.topicArn);
 
 // 2.2c PQR: su tabla, las capturas en S3 (SOLO la carpeta pqr/, que Athena no lee) y el
@@ -516,6 +529,11 @@ ruta("/acciones/{id}/hecha", apigwv2.HttpMethod.POST, "RutaMarcarHecha", lambdaH
 // Rutas privadas de administrador (la Lambda revisa el rol y responde 403 al colaborador)
 ruta("/equipo", apigwv2.HttpMethod.GET, "RutaEquipo", lambdaEquipo);
 ruta("/solicitudes", apigwv2.HttpMethod.GET, "RutaSolicitudesListar", lambdaSolicitudes);
+// Registro propio: la cuenta recién verificada crea SU negocio (si cumple los requisitos)
+ruta("/negocio/registrar", apigwv2.HttpMethod.POST, "RutaNegocioRegistrar", lambdaSolicitudes);
+// Consola del Admin VendeMás: Panel de control y suspender/reactivar negocios
+ruta("/plataforma/resumen", apigwv2.HttpMethod.GET, "RutaPlataformaResumen", lambdaSolicitudes);
+ruta("/plataforma/negocios/{id}/estado", apigwv2.HttpMethod.POST, "RutaPlataformaNegocioEstado", lambdaSolicitudes);
 ruta("/asistente/responder", apigwv2.HttpMethod.POST, "RutaAsistenteResponder", lambdaAsistente);
 ruta("/asistente/estadisticas", apigwv2.HttpMethod.GET, "RutaAsistenteEstadisticas", lambdaAsistente);
 ruta("/asistente/telegram", apigwv2.HttpMethod.GET, "RutaTelegramEstado", lambdaAsistente);
@@ -592,6 +610,7 @@ etapa.routeSettings = {
   "DELETE /negocio/datos": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 2 },
   "POST /integracion/ventas": { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
   "POST /pqr/publica": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 3 },
+  "POST /negocio/registrar": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 3 },
   "POST /pqr/consulta": { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
 };
 

@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------
 // RequiereSesion: si no hay sesión, manda al login.
 // SoloRol:        si el rol no puede ver la pantalla, muestra "No tienes acceso".
-// InicioSegunRol: el equipo VendeMás no tiene "Inicio" de negocio: va a Negocios.
+// InicioSegunRol: el Admin VendeMás no tiene "Inicio" de negocio: va a su Panel de control.
 // (La seguridad de verdad está en la API: esto solo ordena la interfaz.)
 // =====================================================================
 
@@ -37,5 +37,5 @@ export function SoloRol({ ruta, children }) {
 
 export function InicioSegunRol({ children }) {
   const { esPlataforma } = useSesion()
-  return esPlataforma ? <Navigate to="/app/negocios" replace /> : children
+  return esPlataforma ? <Navigate to="/app/admin" replace /> : children
 }

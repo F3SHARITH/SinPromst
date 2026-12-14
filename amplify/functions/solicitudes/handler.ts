@@ -6,6 +6,11 @@
 //   POST /solicitudes/{id}/aprobar    (plataforma) crea el negocio y a su administrador
 //   POST /solicitudes/{id}/rechazar   (plataforma) la marca como rechazada
 //   GET  /plataforma/negocios         (plataforma) los negocios que ya usan VendeMás
+//   POST /plataforma/negocios/{id}/estado (plataforma) suspender o reactivar un negocio
+//   GET  /plataforma/resumen          (plataforma) Panel de control: negocios, registros,
+//                                     alarmas de CloudWatch y gasto del mes (AWS Budgets)
+//   POST /negocio/registrar           (cuenta recién creada con SignUp + código) crea SU negocio
+//                                     al instante si cumple los requisitos, o lo deja en revisión
 // "plataforma" = el equipo de VendeMás. Un administrador de un negocio NO ve
 // las solicitudes de otros negocios (eso sería una fuga de datos).
 // El equipo VendeMás tampoco ve las ventas de ningún negocio: solo los da de alta.
@@ -30,8 +35,11 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from "aws-lambda";
 import { randomBytes, randomUUID } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
+import { AdminAddUserToGroupCommand, CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
+import { CloudWatchClient, DescribeAlarmsCommand } from "@aws-sdk/client-cloudwatch";
+import { BudgetsClient, DescribeBudgetsCommand } from "@aws-sdk/client-budgets";
 import { responder, responderError, registrar, leerCuerpoJson } from "../compartido/respuestas";
 import { esPlataforma, subDelUsuario } from "../compartido/negocio";
 import { CORREO_VALIDO, UsuarioYaExiste, crearMiembro } from "../compartido/usuarios";
@@ -40,6 +48,9 @@ import { VERSION_TERMINOS } from "../compartido/terminos"; // una sola fuente pa
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const sns = new SNSClient({});
+const cognito = new CognitoIdentityProviderClient({});
+const cloudwatch = new CloudWatchClient({});
+const presupuestos = new BudgetsClient({ region: "us-east-1" }); // AWS Budgets se consulta en us-east-1
 const TIPOS = ["tienda", "minimercado", "cadena", "otro"];
 const NOMBRE_TIPO: Record<string, string> = { tienda: "Tienda de barrio", minimercado: "Minimercado", cadena: "Cadena", otro: "Otro" };
 const SESENTA_DIAS = 60 * 24 * 60 * 60;
@@ -236,9 +247,18 @@ async function aprobar(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise
 // automática (aprobadoPor = "automatico") y la manual del Admin (aprobadoPor = su sub).
 // Lanza UsuarioYaExiste si ya hay una cuenta con ese correo.
 async function aprobarGuardada(solicitud: Record<string, unknown>, aprobadoPor: string): Promise<string> {
-  // 1. El dueño en Cognito (le llega su clave temporal) unido al negocio nuevo
+  // 1. El dueño unido al negocio nuevo:
+  //    - si se registró solo (ya tiene cuenta y verificó su correo), se le da el rol y el negocio;
+  //    - si llegó por la solicitud sin cuenta, se crea en Cognito y le llega su clave temporal.
   const negocioId = nuevoIdNegocio();
-  await crearMiembro({ correo: String(solicitud.correo), nombre: String(solicitud.nombre), rol: "administrador", negocioId, invitadoPor: aprobadoPor });
+  if (solicitud.autor_sub) {
+    await unirComoDueno({
+      sub: String(solicitud.autor_sub), usuario: String(solicitud.autor_usuario), correo: String(solicitud.correo),
+      nombre: String(solicitud.nombre), negocioId, invitadoPor: aprobadoPor,
+    });
+  } else {
+    await crearMiembro({ correo: String(solicitud.correo), nombre: String(solicitud.nombre), rol: "administrador", negocioId, invitadoPor: aprobadoPor });
+  }
 
   // 2. El negocio (empieza VACÍO: sin productos, clientes ni ventas)
   const fecha = new Date().toISOString();
@@ -247,7 +267,7 @@ async function aprobarGuardada(solicitud: Record<string, unknown>, aprobadoPor: 
     Item: {
       negocio_id: negocioId, nombre: solicitud.negocio, tipo: solicitud.tipo, sedes: solicitud.sedes, estado: "activo",
       ciudad: solicitud.ciudad ?? "", direccion: solicitud.direccion ?? "", celular: solicitud.celular ?? "",
-      creadoEn: fecha, aprobadoPor,
+      creadoEn: fecha, aprobadoPor, origen: aprobadoPor === "automatico" ? "automatico" : "manual",
     },
   }));
 
@@ -279,12 +299,143 @@ async function rechazar(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promis
 async function negocios(): Promise<APIGatewayProxyResultV2> {
   const resultado = await dynamo.send(new ScanCommand({ TableName: process.env.TABLA_NEGOCIOS, Limit: 200 }));
   const lista = (resultado.Items ?? []).sort((a, b) => String(b.creadoEn).localeCompare(String(a.creadoEn)));
-  return responder(200, { negocios: lista });
+  // Cuántas personas tiene cada negocio (índice "porNegocio" de TablaMiembros: solo cuenta)
+  const conPersonas = await Promise.all(lista.map(async (n) => {
+    const r = await dynamo.send(new QueryCommand({
+      TableName: process.env.TABLA_MIEMBROS, IndexName: "porNegocio", Select: "COUNT",
+      KeyConditionExpression: "negocio_id = :n", ExpressionAttributeValues: { ":n": n.negocio_id },
+    })).catch(() => ({ Count: 0 }));
+    return { ...n, personas: r.Count ?? 0 };
+  }));
+  return responder(200, { negocios: conPersonas });
+}
+
+// Une a una persona QUE YA TIENE CUENTA como dueña de un negocio: rol (grupo de Cognito) + fila en
+// TablaMiembros (con la aceptación de términos que hizo al registrarse).
+async function unirComoDueno(datos: { sub: string; usuario: string; correo: string; nombre: string; negocioId: string; invitadoPor: string }) {
+  await cognito.send(new AdminAddUserToGroupCommand({ UserPoolId: process.env.USER_POOL_ID, Username: datos.usuario, GroupName: "administradores" }));
+  await dynamo.send(new PutCommand({
+    TableName: process.env.TABLA_MIEMBROS,
+    Item: {
+      sub: datos.sub, negocio_id: datos.negocioId, rol: "administrador", correo: datos.correo, nombre: datos.nombre,
+      estado: "activo", creadoEn: new Date().toISOString(), invitadoPor: datos.invitadoPor,
+      acepto_terminos_version: VERSION_TERMINOS, acepto_terminos_en: new Date().toISOString(),
+    },
+  }));
+}
+
+// ---------- POST /negocio/registrar ----------
+// La persona ya creó su cuenta (SignUp) y escribió el código del correo (ConfirmSignUp): por eso
+// su correo está VERIFICADO (lo dice el token). Aquí se revisan los demás requisitos y, si cumple,
+// el negocio se crea en este mismo momento: al refrescar su sesión ya entra como dueña.
+async function registrarNegocio(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> {
+  const claims = evento.requestContext?.authorizer?.jwt?.claims ?? {};
+  const sub = subDelUsuario(evento);
+  const usuario = String(claims["cognito:username"] ?? "");
+  const correo = String(claims.email ?? "").toLowerCase();
+  const verificado = String(claims.email_verified) === "true";
+
+  // 1. ¿Ya pertenece a un negocio o ya tiene una solicitud abierta?
+  const miembro = (await dynamo.send(new GetCommand({ TableName: process.env.TABLA_MIEMBROS, Key: { sub } }))).Item;
+  if (miembro?.negocio_id) return responder(409, { error: "Tu cuenta ya tiene un negocio. Entra normalmente.", estado: "ya_tiene_negocio" });
+  const anteriores = await solicitudesDelCorreo(correo);
+  if (anteriores.some((a) => a.estado === "pendiente")) {
+    return responder(200, { estado: "en_revision", mensaje: "Tu negocio está en revisión. Te escribiremos al correo." });
+  }
+
+  // 2. Validar los datos del negocio (el correo es el de la cuenta, no el que escriba el navegador)
+  let datos: Record<string, unknown>;
+  try { datos = leerCuerpoJson(evento); } catch { return responderError(400, "El cuerpo debe ser JSON"); }
+  const { solicitud, errores } = validar({ ...datos, correo });
+  if (Object.keys(errores).length) return responder(400, { error: "Revisa los campos marcados", errores });
+
+  // 3. Requisitos: correo verificado con el código, celular colombiano, ciudad y dirección
+  const requisitos = [
+    { requisito: "correo_real", cumple: verificado, detalle: verificado ? "Correo verificado con código" : "El correo no está verificado" },
+    { requisito: "celular", cumple: true, detalle: "Celular colombiano válido" },
+    { requisito: "ubicacion", cumple: true, detalle: `${solicitud.ciudad} · ${solicitud.direccion}` },
+  ];
+  const item: Record<string, unknown> = {
+    id: randomUUID(), ...solicitud, estado: "pendiente", requisitos, origen: "registro",
+    autor_sub: sub, autor_usuario: usuario, acepto_terminos_version: VERSION_TERMINOS,
+    recibidaEn: new Date().toISOString(), expira: Math.floor(Date.now() / 1000) + SESENTA_DIAS,
+  };
+  await dynamo.send(new PutCommand({ TableName: process.env.TABLA_SOLICITUDES, Item: item }));
+
+  // 4. ¿Cumple? El negocio se crea YA. Si no, queda para el Admin con el motivo.
+  if (requisitos.every((x) => x.cumple)) {
+    const negocioId = await aprobarGuardada(item, "automatico");
+    registrar("info", "negocio_registrado", { negocio: negocioId, tipo: solicitud.tipo });
+    if (!esCorreoDePrueba(correo)) await avisarSolicitudNueva(solicitud, true, "");
+    return responder(201, { estado: "aprobado", negocio_id: negocioId, mensaje: "¡Listo! Tu negocio ya está creado." });
+  }
+  const motivo = requisitos.filter((x) => !x.cumple).map((x) => x.detalle).join(" · ");
+  await dynamo.send(new UpdateCommand({
+    TableName: process.env.TABLA_SOLICITUDES, Key: { id: item.id },
+    UpdateExpression: "SET motivo_revision = :m", ExpressionAttributeValues: { ":m": motivo },
+  }));
+  if (!esCorreoDePrueba(correo)) await avisarSolicitudNueva(solicitud, false, motivo);
+  return responder(201, { estado: "en_revision", mensaje: "Recibimos tu negocio. El equipo VendeMás lo revisará y te escribirá al correo." });
+}
+
+// ---------- POST /plataforma/negocios/{id}/estado ----------
+// Suspender: nadie de ese negocio puede usar la API (lo revisa compartido/negocio.ts).
+async function cambiarEstadoNegocio(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> {
+  const negocioId = String(evento.pathParameters?.id ?? "");
+  const estado = String(leerCuerpoJson(evento).estado ?? "");
+  if (!["activo", "suspendido"].includes(estado)) return responderError(400, "El estado debe ser activo o suspendido");
+  try {
+    const r = await dynamo.send(new UpdateCommand({
+      TableName: process.env.TABLA_NEGOCIOS, Key: { negocio_id: negocioId },
+      UpdateExpression: "SET estado = :e, estadoCambiadoEn = :f", ConditionExpression: "attribute_exists(negocio_id)",
+      ExpressionAttributeValues: { ":e": estado, ":f": new Date().toISOString() }, ReturnValues: "ALL_NEW",
+    }));
+    registrar("info", "negocio_estado", { negocio: negocioId, estado });
+    return responder(200, r.Attributes);
+  } catch (error) {
+    if ((error as Error).name === "ConditionalCheckFailedException") return responderError(404, "Ese negocio no existe");
+    throw error;
+  }
+}
+
+// ---------- GET /plataforma/resumen (Panel de control del Admin VendeMás) ----------
+async function resumenPlataforma(): Promise<APIGatewayProxyResultV2> {
+  const hace7 = new Date(Date.now() - 7 * 86400000).toISOString();
+  const [negocios, solicitudes, alarmas, gasto] = await Promise.all([
+    dynamo.send(new ScanCommand({ TableName: process.env.TABLA_NEGOCIOS, ProjectionExpression: "estado, creadoEn, origen" })).then((r) => r.Items ?? []),
+    dynamo.send(new ScanCommand({ TableName: process.env.TABLA_SOLICITUDES, ProjectionExpression: "estado" })).then((r) => r.Items ?? []),
+    // Las alarmas de VendeMás en CloudWatch (si falla, el panel igual carga)
+    cloudwatch.send(new DescribeAlarmsCommand({ AlarmNamePrefix: "vendemas-", MaxRecords: 100 }))
+      .then((r) => r.MetricAlarms ?? []).catch(() => null),
+    // Gasto del mes contra el presupuesto (AWS Budgets)
+    presupuestos.send(new DescribeBudgetsCommand({ AccountId: process.env.CUENTA_AWS }))
+      .then((r) => r.Budgets?.[0] ?? null).catch(() => null),
+  ]);
+  return responder(200, {
+    negocios: {
+      activos: negocios.filter((n) => n.estado === "activo").length,
+      suspendidos: negocios.filter((n) => n.estado === "suspendido").length,
+      nuevos_7_dias: negocios.filter((n) => String(n.creadoEn) >= hace7).length,
+      automaticos_7_dias: negocios.filter((n) => String(n.creadoEn) >= hace7 && n.origen === "automatico").length,
+    },
+    solicitudes_pendientes: solicitudes.filter((x) => x.estado === "pendiente").length,
+    alarmas: alarmas && {
+      total: alarmas.length,
+      en_alarma: alarmas.filter((a) => a.StateValue === "ALARM").map((a) => a.AlarmName),
+    },
+    gasto: gasto && {
+      real: Number(gasto.CalculatedSpend?.ActualSpend?.Amount ?? 0),
+      pronostico: Number(gasto.CalculatedSpend?.ForecastedSpend?.Amount ?? 0),
+      limite: Number(gasto.BudgetLimit?.Amount ?? 0),
+      moneda: gasto.BudgetLimit?.Unit ?? "USD",
+    },
+  });
 }
 
 export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> => {
   try {
     if (evento.routeKey === "POST /solicitudes") return await crear(evento);
+    if (evento.routeKey === "POST /negocio/registrar") return await registrarNegocio(evento); // cualquier cuenta con sesión
     // Todo lo demás es SOLO del equipo VendeMás
     if (!esPlataforma(evento)) return responderError(403, "Tu rol no tiene acceso a esta acción");
     switch (evento.routeKey) {
@@ -292,6 +443,8 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
       case "POST /solicitudes/{id}/aprobar": return await aprobar(evento);
       case "POST /solicitudes/{id}/rechazar": return await rechazar(evento);
       case "GET /plataforma/negocios": return await negocios();
+      case "POST /plataforma/negocios/{id}/estado": return await cambiarEstadoNegocio(evento);
+      case "GET /plataforma/resumen": return await resumenPlataforma();
       default: return responderError(404, "Ruta no encontrada");
     }
   } catch (error) {

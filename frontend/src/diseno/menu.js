@@ -15,7 +15,7 @@
 
 import {
   IconBolt, IconBrandWhatsapp, IconBuildingStore, IconBuildingWarehouse, IconCash, IconChartDots, IconFileSpreadsheet,
-  IconHelpCircle, IconHome, IconMessageReport, IconPackage, IconPlugConnected, IconUsers, IconUsersGroup,
+  IconHelpCircle, IconHome, IconInbox, IconLayoutDashboard, IconMessageReport, IconPackage, IconPlugConnected, IconUsers, IconUsersGroup,
 } from '@tabler/icons-react'
 
 const NEGOCIO = ['administrador', 'colaborador']
@@ -37,6 +37,9 @@ export const MODULOS = [
   { ruta: '/app/equipo', etiqueta: 'Equipo', icono: IconUsersGroup, roles: DUENO, grupo: 'administracion' },
   // Ayuda y PQR: al final, para dueño y empleado
   { ruta: '/app/pqr', etiqueta: 'Ayuda y PQR', icono: IconHelpCircle, roles: NEGOCIO, grupo: 'ayuda' },
+  // Consola del Admin VendeMás: controla la plataforma (no ve ningún módulo de negocio)
+  { ruta: '/app/admin', etiqueta: 'Panel', icono: IconLayoutDashboard, roles: ['plataforma'], grupo: 'plataforma', enBarra: true, exacta: true },
+  { ruta: '/app/admin/solicitudes', etiqueta: 'Solicitudes', icono: IconInbox, roles: ['plataforma'], grupo: 'plataforma', enBarra: true },
   { ruta: '/app/negocios', etiqueta: 'Negocios', icono: IconBuildingWarehouse, roles: ['plataforma'], grupo: 'plataforma', enBarra: true, exacta: true },
   { ruta: '/app/pqr-admin', etiqueta: 'PQR', icono: IconMessageReport, roles: ['plataforma'], grupo: 'plataforma', enBarra: true },
 ]
