@@ -1,12 +1,12 @@
 {
   "chats_analizados": 200,
-  "resumen": "Cuando respondes rápido, vendes 3 veces más.",
+  "resumen": "Terminó en venta el 59 % de los chats con respuesta en menos de 5 minutos y el 19 % de los que tardaron más de 30 minutos.",
   "hallazgos": [
     {
       "id": "h1",
       "icono": "⚡",
-      "titulo": "Responder rápido vende 3 veces más",
-      "detalle": "Si respondes en menos de 5 minutos, 6 de cada 10 chats terminan en venta. Si tardas más de 30 minutos, solo 2.",
+      "titulo": "Ventas según el tiempo de respuesta",
+      "detalle": "Terminó en venta el 59 % de los chats con respuesta en menos de 5 minutos y el 19 % de los que tardaron más de 30 minutos.",
       "grafica": {
         "tipo": "barras",
         "titulo": "% de chats que terminan en venta",
@@ -31,8 +31,8 @@
     {
       "id": "h3",
       "icono": "📸",
-      "titulo": "Mandar foto del producto ayuda a cerrar",
-      "detalle": "Los chats donde la tienda manda una foto terminan en venta más del doble de veces.",
+      "titulo": "Ventas con y sin foto del producto",
+      "detalle": "Terminó en venta el 59 % de los chats con foto y el 24 % de los chats sin foto.",
       "grafica": {
         "tipo": "barras",
         "titulo": "% de chats que terminan en venta",

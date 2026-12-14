@@ -8,6 +8,7 @@
 // =====================================================================
 
 const CLAVE = "vendemas_sesion";
+const CLAVE_DEMO = "vendemas_practica_demo";
 
 export function leerSesion() {
   try {
@@ -23,6 +24,19 @@ export function guardarSesion(sesion) {
 
 export function borrarSesion() {
   sessionStorage.removeItem(CLAVE);
+  sessionStorage.removeItem(CLAVE_DEMO);
+}
+
+export function leerPracticaDemo() {
+  try {
+    return JSON.parse(sessionStorage.getItem(CLAVE_DEMO)) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export function guardarPracticaDemo(cambios) {
+  sessionStorage.setItem(CLAVE_DEMO, JSON.stringify({ ...leerPracticaDemo(), ...cambios }));
 }
 
 // Lee los datos que trae el token (correo y grupos) sin verificarlo:

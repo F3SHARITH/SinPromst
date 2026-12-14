@@ -110,8 +110,12 @@ export default function Asistente() {
       {!negocio && !error && <div className="esqueleto" role="status" aria-label="Cargando asistente" style={{ height: 420, borderRadius: 16 }} />}
 
       {negocio && (
+        <div className="entrada" role="tabpanel" aria-label="Simulador" hidden={pestana !== 'simulador'}>
+          <Simulador bienvenida={negocio.bienvenida} onRespuesta={cargarEstadisticas} />
+        </div>
+      )}
+      {negocio && pestana !== 'simulador' && (
         <div className="entrada" key={pestana} role="tabpanel">
-          {pestana === 'simulador' && <Simulador bienvenida={negocio.bienvenida} onRespuesta={cargarEstadisticas} />}
           {pestana === 'respuestas' && esAdministrador && (
             <RespuestasAutomaticas negocio={negocio} onGuardado={(guardado) => setNegocio((actual) => ({ ...actual, ...guardado }))} />
           )}
