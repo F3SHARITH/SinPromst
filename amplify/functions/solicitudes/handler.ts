@@ -41,7 +41,7 @@ import { AdminAddUserToGroupCommand, CognitoIdentityProviderClient } from "@aws-
 import { CloudWatchClient, DescribeAlarmsCommand } from "@aws-sdk/client-cloudwatch";
 import { BudgetsClient, DescribeBudgetsCommand } from "@aws-sdk/client-budgets";
 import { responder, responderError, registrar, leerCuerpoJson } from "../compartido/respuestas";
-import { esPlataforma, subDelUsuario } from "../compartido/negocio";
+import { esAdminDemo, esPlataforma, subDelUsuario, TEXTO_OCULTO } from "../compartido/negocio";
 import { CORREO_VALIDO, UsuarioYaExiste, crearMiembro } from "../compartido/usuarios";
 import { dominioRecibeCorreos, esCorreoDePrueba } from "../compartido/correo";
 import { VERSION_TERMINOS } from "../compartido/terminos"; // una sola fuente para toda la API
@@ -185,21 +185,34 @@ async function solicitudesDelCorreo(correo: string) {
 
 // Manda el correo de aviso por SNS. Si falla, NO se pierde la solicitud: queda en la tabla
 // y se ve en la pantalla "Negocios" de la plataforma; solo se anota el error en los logs.
+// Dirección pública de la app, para los enlaces de los avisos por correo
+const PAGINA_VENDEMAS = "https://main.d2i5vkwjn22ek7.amplifyapp.com";
+
 async function avisarSolicitudNueva(solicitud: ReturnType<typeof validar>["solicitud"], aprobada: boolean, motivo: string) {
   if (!process.env.TEMA_SOLICITUDES) return;
+  // SNS solo envía texto plano: se ordena en bloques con títulos para leerlo de un vistazo
+  const raya = "────────────────────────────";
   const lineas = [
-    aprobada ? "Un negocio nuevo cumplió los requisitos y se APROBÓ AUTOMÁTICAMENTE." : "Llegó una solicitud nueva que NECESITA TU REVISIÓN.",
+    "VENDEMÁS · Consola del Admin",
+    raya,
+    aprobada ? "✅ NEGOCIO NUEVO: entró solo (cumplió los requisitos)" : "🟠 SOLICITUD POR REVISAR: no entró sola",
+    raya,
     "",
-    `Negocio: ${solicitud.negocio}`,
-    `Tipo: ${NOMBRE_TIPO[solicitud.tipo] ?? solicitud.tipo} · Sedes: ${solicitud.sedes}`,
-    `Ubicación: ${solicitud.ciudad} · ${solicitud.direccion}`,
-    `Quién la envía: ${solicitud.nombre} (${solicitud.correo} · ${solicitud.celular})`,
+    "EL NEGOCIO",
+    `  Nombre:     ${solicitud.negocio}`,
+    `  Tipo:       ${NOMBRE_TIPO[solicitud.tipo] ?? solicitud.tipo} · ${solicitud.sedes} sede(s)`,
+    `  Ubicación:  ${solicitud.ciudad || "(sin ciudad)"} · ${solicitud.direccion || "(sin dirección)"}`,
+    "",
+    "QUIÉN LO REGISTRA",
+    `  ${solicitud.nombre}`,
+    `  ${solicitud.correo} · ${solicitud.celular || "(sin celular)"}`,
   ];
-  if (!aprobada && motivo) lineas.push(`Por qué no se aprobó sola: ${motivo}`);
-  if (solicitud.mensaje) lineas.push(`Mensaje: ${solicitud.mensaje}`);
-  lineas.push("", aprobada
-    ? "No tienes que hacer nada. Si es falso, recházalo en VendeMás → Negocios."
-    : "Para aprobarla o rechazarla, entra a VendeMás con tu cuenta de Admin VendeMás → Negocios.");
+  if (!aprobada && motivo) lineas.push("", "POR QUÉ NO ENTRÓ SOLA", `  ${motivo}`);
+  if (solicitud.mensaje) lineas.push("", "SU MENSAJE", `  "${solicitud.mensaje}"`);
+  lineas.push("", raya, aprobada
+    ? "No tienes que hacer nada. Si parece falso, suspéndelo en Negocios:"
+    : "Apruébala o recházala en Solicitudes:");
+  lineas.push(`${PAGINA_VENDEMAS}/app/${aprobada ? "negocios" : "admin/solicitudes"}`);
   try {
     await sns.send(new PublishCommand({
       TopicArn: process.env.TEMA_SOLICITUDES,
@@ -212,10 +225,21 @@ async function avisarSolicitudNueva(solicitud: ReturnType<typeof validar>["solic
   }
 }
 
-async function listar(): Promise<APIGatewayProxyResultV2> {
+// La cuenta demo del jurado no ve los datos de contacto de las personas reales
+function ocultarContacto<T extends Record<string, unknown>>(fila: T, campos: string[]): T {
+  const copia: Record<string, unknown> = { ...fila };
+  for (const campo of campos) if (copia[campo]) copia[campo] = TEXTO_OCULTO;
+  return copia as T;
+}
+const NO_ES_DEMO = (fila: Record<string, unknown>) => fila.demo !== true;
+const SOLO_DEMO = "La cuenta demo solo puede cambiar datos de ejemplo. Los negocios reales los atiende el equipo VendeMás.";
+
+async function listar(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> {
   const resultado = await dynamo.send(new ScanCommand({ TableName: process.env.TABLA_SOLICITUDES, Limit: 200 }));
+  const demo = esAdminDemo(evento);
   const lista = (resultado.Items ?? [])
     .map(({ expira, ...resto }) => ({ estado: "pendiente", ...resto } as Record<string, unknown>))
+    .map((s) => (demo && NO_ES_DEMO(s) ? ocultarContacto(s, ["nombre", "correo", "celular", "direccion", "mensaje"]) : s))
     .sort((a, b) => String(b.recibidaEn).localeCompare(String(a.recibidaEn)));
   return responder(200, { solicitudes: lista });
 }
@@ -232,11 +256,15 @@ async function aprobar(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise
   const solicitud = (await dynamo.send(new GetCommand({ TableName: process.env.TABLA_SOLICITUDES, Key: { id } }))).Item;
   if (!solicitud) return responderError(404, "Esa solicitud no existe");
   if (solicitud.estado && solicitud.estado !== "pendiente") return responderError(409, "Esa solicitud ya fue revisada");
+  if (esAdminDemo(evento) && NO_ES_DEMO(solicitud)) return responderError(403, SOLO_DEMO);
 
   // 2. Crear el negocio y a su dueño (la misma función de la aprobación automática)
   try {
     const negocioId = await aprobarGuardada(solicitud, subDelUsuario(evento));
-    return responder(201, { aprobada: true, negocio_id: negocioId, aviso: "Al dueño le llegará un correo con su clave temporal." });
+    const aviso = solicitud.demo
+      ? "Negocio de ejemplo creado: no se crean cuentas ni se envían correos."
+      : "Al dueño le llegará un correo con su clave temporal.";
+    return responder(201, { aprobada: true, negocio_id: negocioId, aviso });
   } catch (error) {
     if (error instanceof UsuarioYaExiste) return responderError(409, "Ya existe un usuario con ese correo");
     throw error;
@@ -250,8 +278,10 @@ async function aprobarGuardada(solicitud: Record<string, unknown>, aprobadoPor: 
   // 1. El dueño unido al negocio nuevo:
   //    - si se registró solo (ya tiene cuenta y verificó su correo), se le da el rol y el negocio;
   //    - si llegó por la solicitud sin cuenta, se crea en Cognito y le llega su clave temporal.
-  const negocioId = nuevoIdNegocio();
-  if (solicitud.autor_sub) {
+  const negocioId = solicitud.demo ? `demo-${nuevoIdNegocio()}` : nuevoIdNegocio();
+  if (solicitud.demo) {
+    // Solicitud de ejemplo: solo se crea el negocio de ejemplo (ninguna cuenta, ningún correo)
+  } else if (solicitud.autor_sub) {
     await unirComoDueno({
       sub: String(solicitud.autor_sub), usuario: String(solicitud.autor_usuario), correo: String(solicitud.correo),
       nombre: String(solicitud.nombre), negocioId, invitadoPor: aprobadoPor,
@@ -268,6 +298,7 @@ async function aprobarGuardada(solicitud: Record<string, unknown>, aprobadoPor: 
       negocio_id: negocioId, nombre: solicitud.negocio, tipo: solicitud.tipo, sedes: solicitud.sedes, estado: "activo",
       ciudad: solicitud.ciudad ?? "", direccion: solicitud.direccion ?? "", celular: solicitud.celular ?? "",
       creadoEn: fecha, aprobadoPor, origen: aprobadoPor === "automatico" ? "automatico" : "manual",
+      ...(solicitud.demo ? { demo: true, personas_demo: 1 } : {}),
     },
   }));
 
@@ -287,6 +318,7 @@ async function rechazar(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promis
   const id = evento.pathParameters?.id ?? "";
   const solicitud = (await dynamo.send(new GetCommand({ TableName: process.env.TABLA_SOLICITUDES, Key: { id } }))).Item;
   if (!solicitud) return responderError(404, "Esa solicitud no existe");
+  if (esAdminDemo(evento) && NO_ES_DEMO(solicitud)) return responderError(403, SOLO_DEMO);
   await dynamo.send(new UpdateCommand({
     TableName: process.env.TABLA_SOLICITUDES,
     Key: { id },
@@ -296,16 +328,20 @@ async function rechazar(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promis
   return responder(200, { rechazada: true });
 }
 
-async function negocios(): Promise<APIGatewayProxyResultV2> {
+async function negocios(evento: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyResultV2> {
+  const demo = esAdminDemo(evento);
   const resultado = await dynamo.send(new ScanCommand({ TableName: process.env.TABLA_NEGOCIOS, Limit: 200 }));
   const lista = (resultado.Items ?? []).sort((a, b) => String(b.creadoEn).localeCompare(String(a.creadoEn)));
   // Cuántas personas tiene cada negocio (índice "porNegocio" de TablaMiembros: solo cuenta)
   const conPersonas = await Promise.all(lista.map(async (n) => {
+    // Los negocios de ejemplo no tienen cuentas reales: traen cuántas personas "tendrían"
+    if (n.demo === true) return { ...n, personas: Number(n.personas_demo ?? 1) };
     const r = await dynamo.send(new QueryCommand({
       TableName: process.env.TABLA_MIEMBROS, IndexName: "porNegocio", Select: "COUNT",
       KeyConditionExpression: "negocio_id = :n", ExpressionAttributeValues: { ":n": n.negocio_id },
     })).catch(() => ({ Count: 0 }));
-    return { ...n, personas: r.Count ?? 0 };
+    const conContacto = demo ? ocultarContacto(n, ["celular", "direccion"]) : n;
+    return { ...conContacto, personas: r.Count ?? 0 };
   }));
   return responder(200, { negocios: conPersonas });
 }
@@ -384,6 +420,11 @@ async function cambiarEstadoNegocio(evento: APIGatewayProxyEventV2WithJWTAuthori
   const negocioId = String(evento.pathParameters?.id ?? "");
   const estado = String(leerCuerpoJson(evento).estado ?? "");
   if (!["activo", "suspendido"].includes(estado)) return responderError(400, "El estado debe ser activo o suspendido");
+  if (esAdminDemo(evento)) {
+    const negocio = (await dynamo.send(new GetCommand({ TableName: process.env.TABLA_NEGOCIOS, Key: { negocio_id: negocioId } }))).Item;
+    if (!negocio) return responderError(404, "Ese negocio no existe");
+    if (NO_ES_DEMO(negocio)) return responderError(403, SOLO_DEMO);
+  }
   try {
     const r = await dynamo.send(new UpdateCommand({
       TableName: process.env.TABLA_NEGOCIOS, Key: { negocio_id: negocioId },
@@ -439,10 +480,10 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
     // Todo lo demás es SOLO del equipo VendeMás
     if (!esPlataforma(evento)) return responderError(403, "Tu rol no tiene acceso a esta acción");
     switch (evento.routeKey) {
-      case "GET /solicitudes": return await listar();
+      case "GET /solicitudes": return await listar(evento);
       case "POST /solicitudes/{id}/aprobar": return await aprobar(evento);
       case "POST /solicitudes/{id}/rechazar": return await rechazar(evento);
-      case "GET /plataforma/negocios": return await negocios();
+      case "GET /plataforma/negocios": return await negocios(evento);
       case "POST /plataforma/negocios/{id}/estado": return await cambiarEstadoNegocio(evento);
       case "GET /plataforma/resumen": return await resumenPlataforma();
       default: return responderError(404, "Ruta no encontrada");

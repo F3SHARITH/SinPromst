@@ -1,5 +1,5 @@
 // =====================================================================
-// demo-entrar · POST /demo/entrar   { "rol": "administrador" | "colaborador" }
+// demo-entrar · POST /demo/entrar   { "rol": "administrador" | "colaborador" | "plataforma" }
 // ---------------------------------------------------------------------
 // Permite que el jurado pruebe la app SIN registrarse y SIN que la
 // contraseña de las cuentas demo llegue al navegador:
@@ -22,6 +22,8 @@ const ssm = new SSMClient({});
 const CUENTAS: Record<string, { correo: string; parametro: string }> = {
   administrador: { correo: "demo-admin@vendemas.example", parametro: "/vendemas/demo/administrador" },
   colaborador: { correo: "demo-colaborador@vendemas.example", parametro: "/vendemas/demo/colaborador" },
+  // Admin VendeMás del jurado: ve la consola completa, pero solo cambia datos de ejemplo (ver esAdminDemo)
+  plataforma: { correo: "demo-vendemas@vendemas.example", parametro: "/vendemas/demo/plataforma" },
 };
 
 // Las contraseñas se guardan en memoria mientras la Lambda siga "despierta",
@@ -46,7 +48,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (evento) => {
     return responderError(400, "El cuerpo debe ser JSON");
   }
   const cuenta = CUENTAS[rol];
-  if (!cuenta) return responderError(400, "El rol debe ser administrador o colaborador");
+  if (!cuenta) return responderError(400, "El rol debe ser administrador, colaborador o plataforma");
 
   try {
     // 2. Buscar la contraseña de la cuenta demo

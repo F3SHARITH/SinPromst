@@ -4,14 +4,15 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .entrar__marca {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 32px;
-  padding: 40px 48px;
+  gap: clamp(16px, 4dvh, 32px);
+  padding: clamp(24px, 5dvh, 40px) clamp(24px, 4vw, 48px);
   background: var(--banda-oscura);
   color: #e9f1ec;
   position: relative;
@@ -42,7 +43,7 @@
 
 .entrar__cifra {
   font-family: var(--fuente-titulo);
-  font-size: var(--texto-3xl);
+  font-size: clamp(var(--texto-2xl), 5vw, var(--texto-3xl));
   line-height: 1;
   margin: 0 0 8px;
   color: #fff;
@@ -61,14 +62,19 @@
   font-size: var(--texto-sm);
 }
 
-.entrar__panel { display: grid; place-items: center; padding: 84px 20px 32px; position: relative; }
+.entrar__panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  place-items: center;
+  gap: clamp(8px, 2dvh, 20px);
+  min-width: 0;
+  padding: clamp(16px, 3dvh, 32px) clamp(16px, 4vw, 48px);
+}
 
 /* "Volver al inicio": arriba a la izquierda del formulario, siempre visible */
 .entrar__volver {
-  position: absolute;
-  top: 24px;
-  left: 24px;
-  min-height: 44px; /* tamaño cómodo para el dedo */
+  justify-self: start;
 }
 
 /* Enlaces de texto del formulario ("¿Olvidaste tu contraseña?") */
@@ -84,6 +90,7 @@
   cursor: pointer;
 }
 .entrar__olvido:hover { color: var(--verde-600); }
+<<<<<<< HEAD
 .entrar__caja { width: 100%; max-width: 500px; }
 .entrar__caja h1 { font-size: var(--texto-xl); margin-bottom: 6px; }
 .entrar__bajada { color: var(--tinta-suave); margin: 0 0 20px; }
@@ -98,10 +105,36 @@
   margin: 24px 0 18px;
   color: var(--tinta-tenue);
   font-size: var(--texto-xs);
-}
-.entrar__separador::before,
-.entrar__separador::after { content: ""; flex: 1; height: 1px; background: var(--borde); }
+=======
+.entrar__caja { width: min(100%, 26rem); }
+.entrar__caja h1 { font-size: clamp(1.5rem, 3.5vw, var(--texto-xl)); margin-bottom: 6px; }
+.entrar__bajada { color: var(--tinta-suave); margin: 0 0 20px; }
 
+.entrar__roles { margin-bottom: 6px; }
+.entrar__roles button[aria-pressed="true"] { background: var(--verde-100); color: var(--verde-700); }
+.entrar__ayuda-rol { margin: 0 0 8px; color: var(--tinta-suave); font-size: var(--texto-sm); }
+.entrar__jurado { margin: 8px 0 12px; background: var(--superficie); border: 1px solid var(--borde-fuerte); border-radius: var(--radio-boton); }
+.entrar__jurado > summary {
+  min-height: var(--alto-control);
+  padding: 10px 12px;
+  color: var(--verde-700);
+  font-weight: 600;
+  cursor: pointer;
+  list-style-position: inside;
+  border-radius: var(--radio-boton);
+>>>>>>> e0a1c7ccc5eac65de931f409719283155d007d41
+}
+.entrar__jurado[open] > summary { border-bottom: 1px solid var(--borde); }
+.entrar__demo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr)); gap: 8px; padding: 8px; }
+.entrar__demo .boton { padding: 8px 10px; line-height: 1.25; text-align: center; }
+.entrar__demo .boton svg { flex-shrink: 0; }
+.entrar__demo .aviso { grid-column: 1 / -1; margin: 0; }
+/* Cada botón de demo: el rol arriba y su correo debajo, en pequeño */
+.entrar__demo-boton { flex-direction: column; gap: 2px; }
+.entrar__demo-rol { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.entrar__demo-correo { font-size: var(--texto-xs); font-weight: 400; color: var(--tinta-tenue); overflow-wrap: anywhere; }
+
+<<<<<<< HEAD
 .entrar__formulario { display: grid; gap: 14px; }
 .entrar__nota { margin-top: 18px; font-size: var(--texto-xs); color: var(--tinta-tenue); }
 .entrar__registro { display: grid; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--borde); }
@@ -131,6 +164,21 @@
   .entrar__panel { padding-top: 76px; }
   .entrar__panel--registro { padding-top: 76px; }
   .entrar__volver { top: 16px; left: 20px; }
+=======
+.entrar__formulario { display: grid; gap: clamp(10px, 1.6dvh, 14px); }
+.entrar__nota { margin: 6px 0 0; font-size: var(--texto-xs); line-height: 1.35; color: var(--tinta-tenue); }
+.entrar__nota a { color: var(--verde-700); }
+
+@media (max-width: 860px) {
+  .entrar { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .entrar__marca { padding: 8px 16px; }
+  .entrar__mensaje, .entrar__lista { display: none; }
+  .entrar__panel { align-items: start; padding: 12px 16px 16px; }
+}
+
+@media (max-height: 720px) {
+  .entrar__panel { align-items: start; gap: 8px; padding-block: 12px; }
+>>>>>>> e0a1c7ccc5eac65de931f409719283155d007d41
 }
 
 @media (max-width: 520px) {
