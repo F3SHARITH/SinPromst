@@ -1,13 +1,16 @@
-// POST /analizar-chat · OCR opcional con Textract y análisis real con Bedrock.
+// POST /analizar-chat · lectura de capturas con Amazon Rekognition (DetectText) y análisis real con Bedrock.
+// Por qué Rekognition y no Textract: en la cuenta del hackathon Textract está bloqueado por la
+// organización (política SCP). Rekognition sí está permitido y es el que se vio en la clase 7.
+// Límite de Rekognition: lee hasta 100 palabras por imagen (suficiente para una captura de chat).
 // Solo conservamos el texto del chat durante esta petición; nunca lo guardamos ni registramos.
 import type { APIGatewayProxyHandlerV2 } from "aws-lambda";
-import { DetectDocumentTextCommand, TextractClient } from "@aws-sdk/client-textract";
+import { DetectTextCommand, RekognitionClient } from "@aws-sdk/client-rekognition";
 // El módulo compartido está escrito en JavaScript y se empaqueta junto a esta Lambda.
 // @ts-expect-error El proyecto no tiene declaraciones TypeScript para el módulo .mjs compartido.
 import { preguntarIA } from "../../../backend/funciones/acciones-de-hoy/bedrock.mjs";
 import { leerCuerpoJson, registrar, responder, responderError } from "../compartido/respuestas";
 
-const textract = new TextractClient({});
+const rekognition = new RekognitionClient({});
 const MAX_CARACTERES = 60_000;
 const MAX_IMAGENES = 4;
 const MAX_BYTES_IMAGENES = 3 * 1024 * 1024;
@@ -84,10 +87,14 @@ function decodificarImagenes(valor: unknown): { imagenes?: { tipo: string; bytes
 async function textoDeImagenes(imagenes: { tipo: string; bytes: Uint8Array }[]): Promise<string> {
   const partes: string[] = [];
   for (const imagen of imagenes) {
-    const resultado = await textract.send(new DetectDocumentTextCommand({ Document: { Bytes: imagen.bytes } }));
-    const lineas = (resultado.Blocks ?? [])
-      .filter((bloque) => bloque.BlockType === "LINE" && bloque.Text?.trim())
-      .map((bloque) => bloque.Text!.trim());
+    // Rekognition devuelve LÍNEAS y PALABRAS con su posición: usamos las líneas, ordenadas
+    // de arriba hacia abajo (y de izquierda a derecha) para que el chat quede en orden
+    const resultado = await rekognition.send(new DetectTextCommand({ Image: { Bytes: imagen.bytes } }));
+    const lineas = (resultado.TextDetections ?? [])
+      .filter((d) => d.Type === "LINE" && d.DetectedText?.trim())
+      .sort((a, b) => (a.Geometry?.BoundingBox?.Top ?? 0) - (b.Geometry?.BoundingBox?.Top ?? 0)
+        || (a.Geometry?.BoundingBox?.Left ?? 0) - (b.Geometry?.BoundingBox?.Left ?? 0))
+      .map((d) => d.DetectedText!.trim());
     if (lineas.length) partes.push(lineas.join("\n"));
   }
   return partes.join("\n\n").slice(0, MAX_CARACTERES);
@@ -138,7 +145,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (evento) => {
     registrar("info", "chat_analizado", { fuente, caracteres: texto.length });
     return responder(200, { ...resultado, fuente });
   } catch (error) {
-    registrar("error", "analizar_chat_fallo", { fuente, servicio: fuente === "imagenes" && !texto ? "textract" : "bedrock", mensaje: error instanceof Error ? error.message : "fallo desconocido" });
+    registrar("error", "analizar_chat_fallo", { fuente, servicio: fuente === "imagenes" && !texto ? "rekognition" : "bedrock", mensaje: error instanceof Error ? error.message : "fallo desconocido" });
     return responderError(502, "No pudimos analizar el chat. Intenta de nuevo.");
   }
 };

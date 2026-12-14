@@ -14,7 +14,7 @@ análisis de conversaciones. Todo corre en AWS y cada negocio ve solo lo suyo.
 |---|---|---|
 | Construido durante el hackathon | ✅ | Historial de commits desde el 11 de diciembre |
 | Usa servicios de AWS de forma central | ✅ | 17 servicios (sección 3) |
-| Inteligencia sobre datos | ✅ | Athena + Glue (consultas por negocio), Bedrock (asistente y análisis), Textract (capturas) |
+| Inteligencia sobre datos | ✅ | Athena + Glue (consultas por negocio), Bedrock (asistente y análisis), Rekognition (capturas) |
 | Demo funcional en línea | ✅ | https://main.d2i5vkwjn22ek7.amplifyapp.com (Amplify Hosting, se publica con cada cambio en `main`) |
 | Repositorio público sin secretos | ✅ | Tokens en SSM `SecureString`; correo solo como variable de despliegue |
 | Video de máximo 5 minutos | ⏳ | Guion en `docs/guion-video.md` (hay que grabarlo el lunes) |
@@ -34,7 +34,7 @@ análisis de conversaciones. Todo corre en AWS y cada negocio ve solo lo suyo.
 ## 3. Servicios de AWS en uso
 
 Amplify Hosting · Amplify Gen 2 (CDK/CloudFormation) · Cognito · API Gateway (HTTP API) · Lambda
-(15 funciones) · DynamoDB (10 tablas) · S3 · Glue Data Catalog · Athena · Bedrock · Textract · SNS ·
+(15 funciones) · DynamoDB (10 tablas) · S3 · Glue Data Catalog · Athena · Bedrock · Rekognition · SNS ·
 CloudWatch (logs y alarmas) · EventBridge · Systems Manager Parameter Store · IAM.
 Se agregan en esta mejora: **AWS Budgets** (alerta de costo) y **CloudWatch Dashboard**.
 
@@ -47,7 +47,7 @@ Se agregan en esta mejora: **AWS Budgets** (alerta de costo) y **CloudWatch Dash
 | 3 | El Admin VendeMás no se entera de una PQR nueva dentro de la app | Bajo | Contador de PQR nuevas en el menú (además del correo) | Sharith |
 | 4 | El panel del Admin solo lista negocios | Bajo | Resumen: negocios activos, solicitudes y PQR pendientes | Sharith |
 | 5 | El Inicio del dueño no dice si la caja está abierta | Bajo | Tarjeta "Caja de hoy" con ventas por medio de pago | Sharith |
-| 6 | README y diagrama no muestran Caja, PQR, Textract ni la integración | Medio (jurado) | Actualizarlos | Sharith |
+| 6 | README y diagrama no muestran Caja, PQR, la lectura de capturas ni la integración | Medio (jurado) | Actualizarlos | Sharith |
 | 7 | Sin control de costos visible | Bajo | Presupuesto mensual con aviso por correo | Sharith |
 | 8 | Inicio público y login todavía con entrada libre | Medio | "Ver demo (jurado)" discreto | **Angel** (tarea 1) |
 | 9 | Inventario del empleado vacío | Medio | Construir la página | **Angel** (tarea 2) |
@@ -64,10 +64,10 @@ Se agregan en esta mejora: **AWS Budgets** (alerta de costo) y **CloudWatch Dash
 
 | Criterio | Antes | Después | Qué cambió |
 |---|---|---|---|
-| Uso de AWS (35 %) | 4,5 | 4,8 | AWS Budgets y tablero "VendeMas" en CloudWatch (como código), CORS cerrado al dominio real, Textract en uso |
+| Uso de AWS (35 %) | 4,5 | 4,8 | AWS Budgets y tablero "VendeMas" en CloudWatch (como código), CORS cerrado al dominio real, Rekognition para leer capturas (Textract está bloqueado en la cuenta) |
 | Impacto (25 %) | 4 | 4,5 | Caja con turnos y arqueo, conexión con la caja de siempre, "Caja de hoy" en el Inicio, PQR con radicado |
 | Innovación (25 %) | 4 | 4,4 | Bot de Telegram con el agente, análisis de capturas con OCR, llave API con huella SHA-256 |
-| Funcional (15 %) | 4 | 4,7 | 167 pruebas automáticas contra AWS en verde (11 unitarias, 91 de API, 65 de punta a punta); términos exigidos por la API |
+| Funcional (15 %) | 4 | 4,7 | 172 pruebas automáticas contra AWS (11 unitarias, 95 de API, 66 de punta a punta); términos exigidos por la API |
 
 **Promedio ponderado estimado: 4,6 / 5.** Lo que falta para cerrar: las tareas de Angel
 (portada con "Ver demo (jurado)" e Inventario), probar el bot con el token real y grabar el video.

@@ -21,7 +21,7 @@ la cadena", para el **Hackathon AWS desde Cero (Código Facilito × AWS), Reto 2
 
 ## 1. Reglas que NO se negocian (requisitos del reto y del equipo)
 
-1. **Todo corre en AWS.** Los servicios nuevos deben ser de AWS (por ejemplo **Amazon Textract**).
+1. **Todo corre en AWS.** Los servicios nuevos deben ser de AWS (por ejemplo **Amazon Rekognition**). Bloqueados en la cuenta del hackathon: Textract, QuickSight, Transcribe, Comprehend y Translate.
    Telegram es solo un canal de mensajería; la lógica y los datos viven en AWS.
 2. **Cero secretos en el código** (tokens, claves, correos personales). Los secretos van en **SSM**
    (`SecureString`) o en variables de despliegue. El repositorio es público.
@@ -87,7 +87,7 @@ Acepta **uno** de estos dos:
 { "texto": "chat pegado o el .txt exportado de WhatsApp (máx. 60.000 caracteres)" }
 { "imagenes": [{ "tipo": "image/png", "base64": "..." }] }
 ```
-- Máximo 4 imágenes, PNG o JPG, máximo 3 MB en total. Las imágenes se leen con **Amazon Textract**
+- Máximo 4 imágenes, PNG o JPG, máximo 3 MB en total. Las imágenes se leen con **Amazon Rekognition** (DetectText)
   y el texto se analiza con **Bedrock**. La respuesta tiene la **misma forma de siempre** (ver `docs/contrato.md`),
   más `fuente`: `"texto"` | `"imagenes"`.
 - **Se elimina la respuesta de ejemplo fija:** si Bedrock falla, responde `502` con un mensaje claro.
@@ -125,10 +125,10 @@ Acepta **uno** de estos dos:
    explicar en pantalla para qué sirve el CSV ("si tu caja exporta CSV, súbelo tal cual").
 4. **Roles en pantalla** (sección 2) y **rutas nuevas** en `App.jsx` y `menu.js` (incluida la página
    *Inventario* del empleado, que construye Angel).
-5. **Infraestructura para los demás:** permiso de **Textract** para `analizar-chat`, tamaño de cuerpo,
+5. **Infraestructura para los demás:** permiso de **Rekognition** para `analizar-chat`, tamaño de cuerpo,
    tablas, rutas y despliegue del backend. Pruebas nuevas en `probar-api` y `probar-negocio-real`.
 
-### 4.2 Harold — inteligencia (Bedrock, Textract, Athena y Telegram)
+### 4.2 Harold — inteligencia (Bedrock, Rekognition, Athena y Telegram)
 Ver [`tareas-harold.md`](./tareas-harold.md): análisis de chat real (texto exportado e imágenes),
 agente del asistente con datos configurables, Telegram respondiendo con el agente, clientes frecuentes
 y grandes compradores en SQL.
@@ -148,7 +148,7 @@ Ver [`tareas-angel.md`](./tareas-angel.md): inicio público y login nuevos (con 
 - [ ] Commit claro en tu rama y PR a `main` antes del **lunes 2:00 p. m.**
 
 ## 6. Ideas extra (solo si sobra tiempo, en este orden)
-1. **Amazon Textract para facturas de proveedor:** subir la foto de la factura y que cargue los productos.
+1. **Amazon Rekognition para facturas de proveedor:** subir la foto de la factura y que cargue los productos.
 2. **Cierre de caja por correo** al dueño con **SNS** (el resumen del turno y la diferencia).
 3. **Alerta de inventario bajo** por SNS cuando un producto baja de su `stock_minimo`.
 4. **Panel del Admin VendeMás:** negocios activos, ventas registradas por día (conteo, sin montos) y errores de las Lambdas (CloudWatch).

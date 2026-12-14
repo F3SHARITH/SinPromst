@@ -182,7 +182,7 @@ También acepta el `.txt` exportado de WhatsApp. Limpia las líneas de cifrado y
 | `texto` no puede estar vacío, o las imágenes deben contener texto legible | `400` con un mensaje claro |
 | Máximo 4 imágenes, tipo `image/png` o `image/jpeg`, 3 MB total | `400` con un mensaje claro |
 | El texto exportado se limpia y se recorta a 60.000 caracteres | — |
-| Textract o Bedrock fallan o Bedrock devuelve datos incompletos | `502` → `{ "error": "No pudimos analizar el chat. Intenta de nuevo." }` |
+| Rekognition o Bedrock fallan o Bedrock devuelve datos incompletos | `502` → `{ "error": "No pudimos analizar el chat. Intenta de nuevo." }` |
 
 **Respuesta `200`:**
 
@@ -264,7 +264,7 @@ Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con
 |---|---|---|
 | `POST /demo/entrar` | 🔓 | `{ "rol": "administrador" \| "colaborador" }` → `{ id_token, refresh_token, expira_en }`. La contraseña demo vive en SSM, nunca en el navegador |
 | `GET /demo/resumen` | 🔓 | → `{ negocio, total_plata_en_juego, calculado_en, acciones: [{ id, tipo, titulo, plata_en_juego }] }`. Solo lee la caché (sin mensajes) |
-| `POST /solicitudes` | 🔓 | `{ nombre, negocio, tipo, correo, sedes, mensaje?, acepta_terminos: true }` → `201 { recibida: true }`. `400` con `errores` por campo (también si no acepta los términos o si el dominio del correo no recibe correos: revisión MX). Avisa al equipo VendeMás por correo (SNS), salvo los correos `.example` de prueba |
+| `POST /solicitudes` | 🔓 | `{ nombre, negocio, tipo, correo, celular, ciudad, direccion, sedes, mensaje?, acepta_terminos: true }` → `201 { recibida, aprobada_automaticamente, mensaje }`. **Aprobación automática** si cumple los requisitos (correo real y propio, celular colombiano, ciudad y dirección): crea el negocio y al dueño le llega su clave temporal. Si no, queda `pendiente` con `motivo_revision`. `200` si ya hay una solicitud abierta con ese correo. `400` con `errores` por campo (también sin términos o si el dominio no recibe correos). Avisa por correo (SNS) al Admin |
 | `GET /solicitudes` | 🏢 | → `{ solicitudes: [{ id, negocio, nombre, correo, tipo, sedes, estado, recibidaEn }] }` |
 | `POST /solicitudes/{id}/aprobar` | 🏢 | → `201 { aprobada, negocio_id }`. Crea el negocio vacío y a su administrador (Cognito le envía la clave temporal). `409` si el correo ya existe |
 | `POST /solicitudes/{id}/rechazar` | 🏢 | → `{ rechazada: true }` |

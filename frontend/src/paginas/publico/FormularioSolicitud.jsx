@@ -15,7 +15,11 @@ import { Link } from 'react-router'
 import { IconCircleCheck, IconSend } from '@tabler/icons-react'
 import { enviarSolicitud } from '../../api'
 
-const VACIO = { nombre: '', negocio: '', tipo: '', correo: '', sedes: '1', mensaje: '', sitio_web: '', acepta_terminos: false }
+const VACIO = { nombre: '', negocio: '', tipo: '', correo: '', celular: '', ciudad: '', direccion: '', sedes: '1', mensaje: '', sitio_web: '', acepta_terminos: false }
+
+// Sugerencias de ciudad (se puede escribir cualquier otra: municipio, corregimiento…)
+const CIUDADES = ['Bogotá', 'Medellín', 'Cali', 'Barranquilla', 'Cartagena', 'Bucaramanga', 'Cúcuta', 'Pereira', 'Manizales',
+  'Ibagué', 'Santa Marta', 'Villavicencio', 'Pasto', 'Montería', 'Neiva', 'Armenia', 'Valledupar', 'Popayán', 'Sincelejo', 'Tunja']
 
 // Errores de escritura frecuentes en los dominios de correo más usados en Colombia
 const DOMINIOS_CORREGIDOS = {
@@ -40,6 +44,10 @@ function validar(datos) {
   if (!datos.tipo) errores.tipo = 'Elige el tipo de negocio'
   const problemaCorreo = revisarCorreo(datos.correo)
   if (problemaCorreo) errores.correo = problemaCorreo
+  const celular = datos.celular.replace(/[\s()-]/g, '').replace(/^\+?57/, '')
+  if (!/^3\d{9}$/.test(celular)) errores.celular = 'Celular de 10 dígitos que empiece por 3'
+  if (datos.ciudad.trim().length < 3) errores.ciudad = 'Escribe la ciudad o municipio'
+  if (datos.direccion.trim().length < 5) errores.direccion = 'Escribe la dirección del negocio'
   const sedes = Number(datos.sedes)
   if (!Number.isInteger(sedes) || sedes < 1 || sedes > 500) errores.sedes = 'Las sedes van de 1 a 500'
   if (!datos.acepta_terminos) errores.acepta_terminos = 'Debes aceptar los términos y la política de datos'
@@ -51,6 +59,7 @@ export default function FormularioSolicitud() {
   const [errores, setErrores] = useState({})
   const [estado, setEstado] = useState('') // "" | "enviando" | "enviada"
   const [errorGeneral, setErrorGeneral] = useState('')
+  const [respuesta, setRespuesta] = useState(null) // { aprobada_automaticamente, mensaje }
 
   const cambiar = (campo) => (evento) => {
     setDatos({ ...datos, [campo]: evento.target.value })
@@ -65,7 +74,7 @@ export default function FormularioSolicitud() {
     setEstado('enviando')
     setErrorGeneral('')
     try {
-      await enviarSolicitud({ ...datos, sedes: Number(datos.sedes) })
+      setRespuesta(await enviarSolicitud({ ...datos, sedes: Number(datos.sedes) }))
       setEstado('enviada')
     } catch (error) {
       setErrores(error.errores ?? {})
@@ -78,8 +87,10 @@ export default function FormularioSolicitud() {
     return (
       <div className="solicitud solicitud--lista entrada" role="status">
         <IconCircleCheck size={40} stroke={1.5} aria-hidden="true" />
-        <h3>Recibimos tu solicitud</h3>
-        <p>Cuando el equipo VendeMás apruebe {datos.negocio}, te llegará a {datos.correo} un correo con tu clave temporal para entrar.</p>
+        {/* Si cumplió los requisitos, el negocio ya está creado; si no, queda en revisión */}
+        <h3>{respuesta?.aprobada_automaticamente ? 'Tu negocio ya está creado' : 'Recibimos tu solicitud'}</h3>
+        <p>{respuesta?.mensaje ?? `Cuando el equipo VendeMás apruebe ${datos.negocio}, te llegará a ${datos.correo} un correo con tu clave temporal para entrar.`}</p>
+        {respuesta?.aprobada_automaticamente && <Link className="boton boton--principal" to="/entrar">Ir a entrar</Link>}
       </div>
     )
   }
@@ -111,6 +122,13 @@ export default function FormularioSolicitud() {
         ))}
         {campo('sedes', 'Sedes', <input id="sol-sedes" type="number" min="1" max="500" value={datos.sedes} onChange={cambiar('sedes')} />)}
       </div>
+      {/* Requisitos para entrar de una vez: celular, ciudad y dirección (además de un correo real) */}
+      <div className="solicitud__fila">
+        {campo('celular', 'Celular', <input id="sol-celular" type="tel" inputMode="numeric" autoComplete="tel-national" value={datos.celular} onChange={cambiar('celular')} placeholder="3001234567" />)}
+        {campo('ciudad', 'Ciudad o municipio', <><input id="sol-ciudad" list="sol-ciudades" autoComplete="address-level2" value={datos.ciudad} onChange={cambiar('ciudad')} placeholder="Ej: Medellín" /><datalist id="sol-ciudades">{CIUDADES.map((c) => <option key={c} value={c} />)}</datalist></>)}
+        {campo('direccion', 'Dirección del negocio', <input id="sol-direccion" autoComplete="street-address" value={datos.direccion} onChange={cambiar('direccion')} placeholder="Calle 10 # 5-20, barrio Centro" />)}
+      </div>
+      <p className="campo__ayuda">Si tu correo es real y llenas todo, tu negocio se crea al instante y te llega la clave al correo.</p>
       {campo('mensaje', '¿Qué te gustaría mejorar? (opcional)', <textarea id="sol-mensaje" rows="3" value={datos.mensaje} onChange={cambiar('mensaje')} placeholder="Respondo tarde los WhatsApp y se me acaban productos" />)}
 
       <label className="casilla">

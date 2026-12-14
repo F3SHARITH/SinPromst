@@ -247,11 +247,12 @@ try {
   const accionesPlataforma = await pedir(plataforma, "GET", "/acciones");
   revisar("Plataforma · el equipo VendeMás NO ve acciones ni ventas de ningún negocio (403)", accionesPlataforma.codigo === 403, `(llegó ${accionesPlataforma.codigo})`);
   extras.correoDueno = `prueba-dueno-${azar(6)}@sinpromst.example`;
-  await fetch(`${url}/solicitudes`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nombre: "Dueño de prueba", negocio: "Negocio aprobado de prueba", tipo: "minimercado", correo: extras.correoDueno, sedes: 2, acepta_terminos: true }) });
+  await fetch(`${url}/solicitudes`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nombre: "Dueño de prueba", negocio: "Negocio aprobado de prueba", tipo: "minimercado", correo: extras.correoDueno, sedes: 2, acepta_terminos: true, celular: "3001234567", ciudad: "Cali", direccion: "Carrera 5 # 10-20" }) });
   const solicitudes = await pedir(plataforma, "GET", "/solicitudes");
   const mia = solicitudes.cuerpo?.solicitudes?.find((x) => x.correo === extras.correoDueno);
   extras.solicitudId = mia?.id;
   revisar("Plataforma · ve la solicitud nueva como pendiente", solicitudes.codigo === 200 && mia?.estado === "pendiente", `(llegó ${solicitudes.codigo})`);
+  revisar("Requisitos · el Admin ve por qué no entró sola (correo de prueba) y la ciudad", /prueba/i.test(mia?.motivo_revision ?? "") && mia?.ciudad === "Cali", `(${JSON.stringify(mia).slice(0, 220)})`);
   const aprobada = await pedir(plataforma, "POST", `/solicitudes/${mia?.id}/aprobar`);
   extras.negocioAprobado = aprobada.cuerpo?.negocio_id;
   revisar("Plataforma · aprobar crea el negocio y a su dueño (201)", aprobada.codigo === 201 && /^n-[a-z0-9]{8}$/.test(aprobada.cuerpo?.negocio_id ?? ""), `(llegó ${aprobada.codigo}: ${JSON.stringify(aprobada.cuerpo)})`);

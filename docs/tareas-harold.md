@@ -1,4 +1,8 @@
-# Tareas de Harold · Inteligencia (Bedrock, Textract, Athena y Telegram)
+# Tareas de Harold · Inteligencia (Bedrock, Rekognition, Athena y Telegram)
+
+> **Corrección (13 de diciembre, noche):** Textract está **bloqueado** en la cuenta del hackathon
+> (política de la organización). Sharith cambió la lectura de capturas a **Amazon Rekognition
+> (DetectText)** en `analizar-chat/handler.ts`. Haz `git pull origin main` antes de seguir.
 
 **Entrega:** PR de la rama `harold` a `main` **antes del lunes 14 a las 2:00 p. m. (Colombia)**.
 Lee primero las secciones 0 a 3 de [`prompt-mejoras-v2.md`](./prompt-mejoras-v2.md): ahí están
@@ -8,7 +12,7 @@ las reglas y los **contratos** que Angel usa para hacer las pantallas mientras t
 `amplify/functions/analizar-chat/*` · `amplify/functions/asistente/*` (menos lo de Telegram que ya
 corrigió Sharith: no lo borres) · `amplify/functions/reportes/*` · `backend/sql/*`.
 **No toques** `amplify/backend.ts`, `package.json` ni nada de `frontend/`: si necesitas algo ahí,
-escríbele a Sharith. Ella ya agrega el permiso de Textract y la librería `@aws-sdk/client-textract`.
+escríbele a Sharith. Ella ya agregó el permiso de Rekognition y la librería `@aws-sdk/client-rekognition`.
 
 ---
 
@@ -35,12 +39,12 @@ notaría: hay que quitarla.
    - máximo 4 imágenes, solo `image/png` o `image/jpeg`, máximo 3 MB en total (si no, `400` claro);
    - si llega el `.txt` exportado de WhatsApp, quita las líneas de sistema
      ("Los mensajes y las llamadas están cifrados…", "<Multimedia omitido>") y corta en 60.000 caracteres.
-2. **Imágenes → texto con Amazon Textract** (`DetectDocumentTextCommand` de `@aws-sdk/client-textract`,
+2. **Imágenes → texto con Amazon Rekognition** (`DetectTextCommand` de `@aws-sdk/client-rekognition`,
    mandando los bytes de cada imagen). Une las líneas (`BlockType === "LINE"`) en orden.
 3. **Texto → análisis con Bedrock**, reutilizando cómo ya llama `asistente/agente.mjs` al modelo
    (`BEDROCK_MODEL` y `BEDROCK_FALLBACK_MODEL`). Pide **JSON** con la misma forma de la respuesta de
    ejemplo (`docs/ejemplos/analizar-chat.json`) y **valida** que venga completa antes de devolverla.
-4. Agrega `fuente: "texto" | "imagenes"` a la respuesta. Si Textract o Bedrock fallan → `502`
+4. Agrega `fuente: "texto" | "imagenes"` a la respuesta. Si Rekognition o Bedrock fallan → `502`
    "No pudimos analizar el chat. Intenta de nuevo." (**nunca** el ejemplo fijo).
 5. Sube `timeoutSeconds` a 60 y `memoryMB` a 512 en `analizar-chat/resource.ts`.
 
@@ -98,7 +102,7 @@ node scripts/probar-api.mjs
 git add -A
 ```
 ```powershell
-git commit -m "feat(ia): analizar chat real con Textract y Bedrock, agente configurable, Telegram con agente y clientes por categorías"
+git commit -m "feat(ia): analizar chat real con Rekognition y Bedrock, agente configurable, Telegram con agente y clientes por categorías"
 ```
 ```powershell
 git push origin harold
@@ -107,7 +111,7 @@ Luego abre el PR de `harold` → `main` en GitHub y avísale a Sharith para desp
 
 ## Mensaje para enviarle (cópialo en WhatsApp)
 > Harold 💪 te quedan 5 tareas para mañana a las 2 p. m. (todas en `docs/tareas-harold.md` del repo, rama main):
-> 1) Analizar chat REAL con Textract + Bedrock (hoy devuelve un ejemplo fijo, el jurado lo notaría) — prioridad alta
+> 1) Analizar chat REAL con Rekognition + Bedrock (hoy devuelve un ejemplo fijo, el jurado lo notaría) — prioridad alta
 > 2) Agente configurable: dirección, cómo llegar, temas prohibidos y respuestas personalizadas — prioridad alta
 > 3) Telegram que responda con el agente (horario, pagos, etc.)
 > 4) Clientes frecuentes y grandes compradores (SQL 06 y 07)
