@@ -30,6 +30,7 @@ import { Miembro, negocioDelUsuario } from "../compartido/negocio";
 import { DIAS, Fila, agregarVentas, escribirTabla, esServicio, estaActivo, hoyColombia, leerTabla } from "../compartido/archivos-negocio";
 import { olvidarCache } from "../compartido/cache";
 import * as turnos from "./turnos";
+import { exigirTerminos } from "../compartido/terminos";
 
 const CANALES = ["local", "whatsapp", "telegram", "domicilio"];
 const entero = (valor: unknown) => (/^\d+$/.test(String(valor ?? "").trim()) ? Number(String(valor).trim()) : NaN);
@@ -221,6 +222,12 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
     // 1. ¿De qué negocio es quien vende?
     const miembro = await negocioDelUsuario(evento);
     if (!miembro) return responderError(403, "Tu usuario no pertenece a ningún negocio");
+
+    // 1b. Para GUARDAR (todo lo que no es GET) hay que haber aceptado los términos
+    if (evento.requestContext.http.method !== "GET") {
+      const bloqueo = await exigirTerminos(evento, miembro);
+      if (bloqueo) return bloqueo;
+    }
 
     // 2. Cada ruta
     switch (evento.routeKey) {

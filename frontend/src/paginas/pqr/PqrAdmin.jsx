@@ -66,6 +66,7 @@ export default function PqrAdmin() {
   function actualizar(nueva) {
     setTodas((actual) => actual.map((p) => (p.radicado === nueva.radicado ? { ...p, ...nueva } : p)))
     avisar(`PQR ${nueva.radicado}: ${ESTADOS_PQR[nueva.estado].etiqueta.toLowerCase()}`)
+    window.dispatchEvent(new CustomEvent('vendemas:pqr-actualizada')) // el contador del menú se actualiza
   }
 
   return (

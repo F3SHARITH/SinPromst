@@ -7,6 +7,8 @@
 //   POST /pqr/consulta              (visitante) estado de una PQR con { radicado, correo }
 //                                   (POST y no GET: el correo no debe ir en la URL, que queda en registros)
 //   GET  /pqr                       (Admin VendeMás) todas las PQR, con enlace a la captura
+//   GET  /pqr/resumen               (Admin VendeMás) solo los contadores: para el aviso del menú
+// El Admin VendeMás NO envía PQR: las RECIBE (correo por SNS + contador en su menú) y las atiende.
 //   POST /pqr/{radicado}/estado     (Admin VendeMás) cambia el estado y escribe la respuesta
 //
 // Cada PQR recibe un RADICADO (PQR-20261213-AB12) y una fecha límite de
@@ -219,6 +221,27 @@ async function listarTodas() {
   return responder(200, { pqr: lista });
 }
 
+// ---------- GET /pqr/resumen (Admin VendeMás) ----------
+// Liviano: solo lee el estado y la fecha límite de cada PQR (sin textos ni capturas)
+async function resumen() {
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
+  const cuenta = { recibidas: 0, en_revision: 0, resueltas: 0, vencidas: 0 };
+  let desde: Record<string, unknown> | undefined;
+  do {
+    const pagina = await dynamo.send(new ScanCommand({
+      TableName: TABLA(), ProjectionExpression: "estado, fecha_limite", ExclusiveStartKey: desde,
+    }));
+    for (const p of pagina.Items ?? []) {
+      if (p.estado === "recibida") cuenta.recibidas++;
+      else if (p.estado === "en_revision") cuenta.en_revision++;
+      else cuenta.resueltas++;
+      if (p.estado !== "resuelta" && String(p.fecha_limite) < hoy) cuenta.vencidas++;
+    }
+    desde = pagina.LastEvaluatedKey;
+  } while (desde);
+  return responder(200, { ...cuenta, por_atender: cuenta.recibidas + cuenta.en_revision });
+}
+
 // ---------- POST /pqr/{radicado}/estado (Admin VendeMás) ----------
 async function cambiarEstado(evento: APIGatewayProxyEventV2WithJWTAuthorizer) {
   const radicado = texto(evento.pathParameters?.radicado, 30).toUpperCase();
@@ -259,6 +282,9 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
       case "GET /pqr":
         if (!esPlataforma(evento)) return responderError(403, "Solo el equipo VendeMás ve todas las PQR");
         return await listarTodas();
+      case "GET /pqr/resumen":
+        if (!esPlataforma(evento)) return responderError(403, "Solo el equipo VendeMás ve el resumen de PQR");
+        return await resumen();
       case "POST /pqr/{radicado}/estado":
         if (!esPlataforma(evento)) return responderError(403, "Solo el equipo VendeMás atiende las PQR");
         return await cambiarEstado(evento);
