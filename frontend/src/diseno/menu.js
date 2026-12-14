@@ -15,7 +15,7 @@
 
 import {
   IconBolt, IconBrandWhatsapp, IconBuildingStore, IconBuildingWarehouse, IconCash, IconChartDots, IconFileSpreadsheet,
-  IconHome, IconPackage, IconPlugConnected, IconUsers, IconUsersGroup,
+  IconHelpCircle, IconHome, IconMessageReport, IconPackage, IconPlugConnected, IconUsers, IconUsersGroup,
 } from '@tabler/icons-react'
 
 const NEGOCIO = ['administrador', 'colaborador']
@@ -35,7 +35,10 @@ export const MODULOS = [
   { ruta: '/app/conectar-caja', etiqueta: 'Conectar mi caja', icono: IconPlugConnected, roles: DUENO, grupo: 'administracion' },
   { ruta: '/app/negocio', etiqueta: 'Mi negocio', icono: IconBuildingStore, roles: DUENO, grupo: 'administracion' },
   { ruta: '/app/equipo', etiqueta: 'Equipo', icono: IconUsersGroup, roles: DUENO, grupo: 'administracion' },
+  // Ayuda y PQR: al final, para dueño y empleado
+  { ruta: '/app/pqr', etiqueta: 'Ayuda y PQR', icono: IconHelpCircle, roles: NEGOCIO, grupo: 'ayuda' },
   { ruta: '/app/negocios', etiqueta: 'Negocios', icono: IconBuildingWarehouse, roles: ['plataforma'], grupo: 'plataforma', enBarra: true, exacta: true },
+  { ruta: '/app/pqr-admin', etiqueta: 'PQR', icono: IconMessageReport, roles: ['plataforma'], grupo: 'plataforma', enBarra: true },
 ]
 
 // Módulos que puede ver un rol

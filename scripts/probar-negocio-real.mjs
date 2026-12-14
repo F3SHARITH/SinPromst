@@ -250,6 +250,22 @@ try {
   const otraVez = await pedir(plataforma, "POST", `/solicitudes/${mia?.id}/aprobar`);
   revisar("Plataforma · no se puede aprobar dos veces (409)", otraVez.codigo === 409, `(llegó ${otraVez.codigo})`);
   const negocios = await pedir(plataforma, "GET", "/plataforma/negocios");
+  // PQR: el dueño real reporta una falla con captura y el Admin VendeMás la atiende
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="; // 1×1 px
+  const miPqr = await pedir(admin, "POST", "/pqr", { tipo: "falla", modulo: "caja", descripcion: "Prueba automática: la caja no abre en el celular.", captura: { base64: png } });
+  revisar("PQR · el dueño envía una falla con captura y recibe radicado", miPqr.codigo === 201 && /^PQR-/.test(miPqr.cuerpo?.radicado ?? ""), `(llegó ${miPqr.codigo}: ${JSON.stringify(miPqr.cuerpo).slice(0, 160)})`);
+  const mias = await pedir(admin, "GET", "/pqr/mias");
+  revisar("PQR · aparece en 'Mis PQR' del dueño", mias.cuerpo?.pqr?.some((p) => p.radicado === miPqr.cuerpo?.radicado));
+  const todasPqr = await pedir(plataforma, "GET", "/pqr");
+  const laMia = todasPqr.cuerpo?.pqr?.find((p) => p.radicado === miPqr.cuerpo?.radicado);
+  revisar("PQR · el Admin VendeMás la ve con el nombre del negocio y un enlace temporal a la captura", laMia?.negocio_nombre === nombreNegocio && /^https:\/\/.+X-Amz-Signature=/.test(laMia?.captura_url ?? ""), `(${JSON.stringify(laMia).slice(0, 200)})`);
+  const sinRespuesta = await pedir(plataforma, "POST", `/pqr/${miPqr.cuerpo?.radicado}/estado`, { estado: "resuelta", respuesta: "" });
+  revisar("PQR · no se puede marcar resuelta sin respuesta (400)", sinRespuesta.codigo === 400, `(llegó ${sinRespuesta.codigo})`);
+  await pedir(plataforma, "POST", `/pqr/${miPqr.cuerpo?.radicado}/estado`, { estado: "resuelta", respuesta: "Ya lo corregimos. Gracias por avisar." });
+  const miasDespues = await pedir(admin, "GET", "/pqr/mias");
+  revisar("PQR · el dueño ve la respuesta y el estado 'resuelta'", miasDespues.cuerpo?.pqr?.find((p) => p.radicado === miPqr.cuerpo?.radicado)?.respuesta === "Ya lo corregimos. Gracias por avisar.");
+  extras.pqrDePrueba = miPqr.cuerpo?.radicado;
+
   revisar("Plataforma · el negocio aprobado aparece en la lista", negocios.cuerpo?.negocios?.some((n) => n.negocio_id === extras.negocioAprobado && n.nombre === "Negocio aprobado de prueba"));
 } finally {
   // ---------- 5. Limpieza: no dejar usuarios ni negocios de prueba ----------
