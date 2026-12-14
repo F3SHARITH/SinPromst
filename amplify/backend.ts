@@ -502,11 +502,12 @@ lambdaEquipo.addToRolePolicy(new iam.PolicyStatement({
 const pilaApi = backend.createStack("vendemas-api");
 
 // Desde qué páginas se puede llamar a la API con el navegador (CORS). Antes era "*" (cualquiera).
-// Solo la página pública de Amplify Hosting y el computador de desarrollo. Se puede cambiar al
-// desplegar con ORIGENES_PERMITIDOS="https://a.com,https://b.com" (sin tocar el código).
+// Solo las páginas de Amplify Hosting (main = la pública; develop = el ambiente de pruebas de la
+// rama Develop) y el computador de desarrollo. Se puede cambiar al desplegar con
+// ORIGENES_PERMITIDOS="https://a.com,https://b.com" (sin tocar el código).
 // Las cajas externas y Telegram no usan navegador: CORS no las afecta.
 const ORIGENES_PERMITIDOS = (process.env.ORIGENES_PERMITIDOS
-  ?? "https://main.d2i5vkwjn22ek7.amplifyapp.com,http://localhost:5173,http://localhost:4173")
+  ?? "https://main.d2i5vkwjn22ek7.amplifyapp.com,https://develop.d2i5vkwjn22ek7.amplifyapp.com,http://localhost:5173,http://localhost:4173")
   .split(",").map((origen) => origen.trim()).filter(Boolean);
 
 const api = new apigwv2.HttpApi(pilaApi, "ApiVendeMas", {
