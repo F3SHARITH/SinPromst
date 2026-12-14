@@ -54,7 +54,7 @@ function Recibo({ venta, alCerrar }) {
           ))}
         </ul>
         <p className="tiquete__total"><span>TOTAL</span><span>{formatearPesos(venta.total)}</span></p>
-        <p className="tiquete__pie">{venta.modo_demo ? 'Modo demo: no se guardó' : `N.º ${venta.venta_id}`}</p>
+        <p className="tiquete__pie">{venta.modo_demo ? 'Modo demo: venta de práctica' : `N.º ${venta.venta_id}`}</p>
       </figure>
       <button className="boton boton--principal" type="button" onClick={alCerrar}>Nueva venta</button>
     </section>
@@ -208,7 +208,7 @@ export default function Caja() {
       <BarraTurno turno={turno} alMovimiento={setMovimiento} alCerrar={() => setCerrando(true)} />
       {movimiento && (
         <ModalMovimiento tipoInicial={movimiento} esDueno={esAdministrador} alCancelar={() => setMovimiento('')}
-          alGuardar={(r) => { setMovimiento(''); setTurno(r.turno); avisar(r.modo_demo ? 'Modo demo: no se guardó.' : 'Movimiento guardado') }} />
+          alGuardar={(r) => { setMovimiento(''); setTurno(r.turno); avisar(r.modo_demo ? 'Movimiento agregado al turno de práctica.' : 'Movimiento guardado') }} />
       )}
       {cerrando && (
         <ModalCierre turno={turno} alCancelar={() => setCerrando(false)}

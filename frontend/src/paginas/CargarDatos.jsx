@@ -17,6 +17,7 @@ import { Link, useSearchParams } from 'react-router'
 import { IconCircleCheck, IconDownload, IconFileSpreadsheet, IconListCheck, IconUpload } from '@tabler/icons-react'
 import { cargarDatos } from '../api'
 import { useAviso } from '../diseno/Avisos'
+import '../estilos/tabla.css'
 import './subir-ventas.css'
 
 const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date())
@@ -165,6 +166,7 @@ export default function CargarDatos() {
   const [estado, setEstado] = useState('') // "" | "leyendo" | "revisando" | "guardando" | "guardado"
   const [error, setError] = useState('')
   const [encima, setEncima] = useState(false)
+  const ocupado = Boolean(estado && estado !== 'guardado')
 
   function empezarDeNuevo() {
     setArchivo(null)
@@ -181,9 +183,8 @@ export default function CargarDatos() {
 
   // 2. Leer el archivo elegido o arrastrado
   async function elegir(nuevo) {
-    if (!nuevo) return
-    setError('')
-    setRevision(null)
+    if (!nuevo || ocupado) return
+    empezarDeNuevo()
     if (!/\.(csv|xlsx)$/i.test(nuevo.name)) return setError('El archivo debe ser .xlsx o .csv')
     if (nuevo.size > 5 * 1024 * 1024) return setError('El archivo pesa más de 5 MB')
     setEstado('leyendo')
@@ -196,8 +197,6 @@ export default function CargarDatos() {
       setFilas(leidas)
     } catch (e) {
       setError(e.message)
-      setArchivo(null)
-      setFilas([])
     } finally {
       setEstado('')
     }
@@ -235,7 +234,7 @@ export default function CargarDatos() {
       {/* 1. Qué se carga */}
       <div className="pestanas" role="tablist" aria-label="Qué quieres cargar">
         {Object.entries(TIPOS).map(([clave, t], i) => (
-          <button key={clave} type="button" role="tab" aria-selected={tipo === clave} onClick={() => cambiarTipo(clave)}>
+          <button key={clave} type="button" role="tab" aria-selected={tipo === clave} disabled={ocupado} onClick={() => cambiarTipo(clave)}>
             {i + 1}. {t.titulo}
           </button>
         ))}
@@ -282,10 +281,14 @@ export default function CargarDatos() {
 
           {/* 2. Zona para soltar el archivo */}
           <label className={`zona-archivo${encima ? ' encima' : ''}${archivo ? ' con-archivo' : ''}`}
-            onDragOver={(e) => { e.preventDefault(); setEncima(true) }}
+            onDragOver={(e) => { e.preventDefault(); if (!ocupado) setEncima(true) }}
             onDragLeave={() => setEncima(false)}
             onDrop={(e) => { e.preventDefault(); setEncima(false); elegir(e.dataTransfer.files[0]) }}>
-            <input type="file" accept=".csv,.xlsx" className="sr-only" onChange={(e) => elegir(e.target.files[0])} />
+            <input type="file" accept=".csv,.xlsx" className="sr-only" disabled={ocupado} onChange={(e) => {
+              const nuevo = e.target.files[0]
+              e.target.value = ''
+              elegir(nuevo)
+            }} />
             {archivo ? <IconFileSpreadsheet size={36} stroke={1.5} aria-hidden="true" /> : <IconUpload size={36} stroke={1.5} aria-hidden="true" />}
             <strong>{estado === 'leyendo' ? 'Leyendo el archivo…' : archivo ? archivo.name : `Arrastra aquí tu archivo de ${titulo.toLowerCase()} o haz clic para elegirlo`}</strong>
             <span>{archivo ? `${filas.length.toLocaleString('es-CO')} filas encontradas · haz clic para cambiarlo` : 'Excel (.xlsx) o CSV · máximo 5.000 filas'}</span>
@@ -294,8 +297,8 @@ export default function CargarDatos() {
 
           {/* Vista previa de las primeras 10 filas */}
           {filas.length > 0 && (
-            <section className="tarjeta tabla-contenedor entrada" style={{ marginTop: 16 }}>
-              <p className="vista-previa__titulo">Vista previa (primeras 10 de {filas.length.toLocaleString('es-CO')})</p>
+            <section className="tarjeta tabla-contenedor entrada" aria-labelledby="vista-previa-archivo" tabIndex={0} style={{ marginTop: 16 }}>
+              <p className="vista-previa__titulo" id="vista-previa-archivo">Vista previa (primeras 10 de {filas.length.toLocaleString('es-CO')})</p>
               <table className="tabla tabla--compacta">
                 <thead><tr><th>#</th>{columnas.map((c) => <th key={c}>{c}</th>)}</tr></thead>
                 <tbody>
@@ -316,13 +319,13 @@ export default function CargarDatos() {
                 <div className={`tarjeta${revision.total_errores ? ' revision--mal' : ''}`}><span>Con errores</span><strong>{revision.total_errores.toLocaleString('es-CO')}</strong></div>
               </div>
               {revision.errores.length > 0 && (
-                <div className="tarjeta tabla-contenedor">
+                <section className="tarjeta tabla-contenedor" aria-label="Errores por fila" tabIndex={0}>
                   <table className="tabla tabla--compacta">
                     <thead><tr><th>Fila</th><th>Qué corregir</th></tr></thead>
                     <tbody>{revision.errores.map((e) => <tr key={e.fila}><td>{e.fila}</td><td>{e.error}</td></tr>)}</tbody>
                   </table>
                   {revision.total_errores > revision.errores.length && <p className="campo__ayuda" style={{ padding: '8px 16px' }}>Se muestran los primeros {revision.errores.length} errores.</p>}
-                </div>
+                </section>
               )}
             </section>
           )}

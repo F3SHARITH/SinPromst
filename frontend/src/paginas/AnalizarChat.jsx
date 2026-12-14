@@ -22,6 +22,11 @@ const NOMBRE_OBJECION = {
   precio: 'Precio', domicilio: 'Domicilio', tiempo_de_respuesta: 'Tiempo de respuesta',
   no_hay_producto: 'No había el producto', otra: 'Otra', ninguna: 'Ninguna',
 }
+const VEREDICTOS = {
+  realizada: { nombre: 'Venta realizada', clase: 'veredicto--venta' },
+  perdida: { nombre: 'Venta perdida', clase: 'veredicto--perdida' },
+  sin_confirmar: { nombre: 'Venta sin confirmar', clase: 'veredicto--pendiente' },
+}
 
 function leerArchivo(archivo, comoImagen = false) {
   return new Promise((resolver, rechazar) => {
@@ -64,6 +69,7 @@ export default function AnalizarChat() {
   const ocupado = leyendo || analizando
   const contenido = modo === 'archivo' ? chatExportado?.texto ?? '' : texto
   const bytesCapturas = capturas.reduce((total, { archivo }) => total + archivo.size, 0)
+  const veredicto = VEREDICTOS[resultado?.estado_venta] ?? VEREDICTOS[resultado?.se_vendio ? 'realizada' : 'sin_confirmar']
 
   useEffect(() => {
     const urls = vistas.current
@@ -268,8 +274,8 @@ export default function AnalizarChat() {
           )}
           {resultado && (
             <article className="tarjeta resultado escalonado">
-              <span className={`veredicto ${resultado.se_vendio ? 'veredicto--venta' : 'veredicto--perdida'}`}>
-                {resultado.se_vendio ? 'Venta realizada' : 'Venta perdida'}
+              <span className={`veredicto ${veredicto.clase}`}>
+                {veredicto.nombre}
               </span>
               {resultado.fuente === 'imagenes' && <span className="campo__ayuda">Análisis de las capturas adjuntas</span>}
               <p className="resultado__motivo">{resultado.motivo}</p>
