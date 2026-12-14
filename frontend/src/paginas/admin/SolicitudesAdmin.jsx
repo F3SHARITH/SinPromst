@@ -19,7 +19,8 @@ const NOMBRE_TIPO = { tienda: 'Tienda de barrio', minimercado: 'Minimercado', ca
 const ESTADO = { pendiente: 'Pendiente', aprobada: 'Aprobada', rechazada: 'Rechazada' }
 const fecha = (iso) => (iso ? new Date(iso).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
 
-export default function SolicitudesAdmin() {
+// incrustado: se muestra dentro de "Empresas clientes" (pestaña Por aprobar), sin su propio título
+export default function SolicitudesAdmin({ incrustado = false }) {
   const avisar = useAviso()
   const [solicitudes, setSolicitudes] = useState(null)
   const [vista, setVista] = useState('pendientes')
@@ -52,8 +53,8 @@ export default function SolicitudesAdmin() {
 
   return (
     <>
-      <h1 className="pagina__titulo">Solicitudes</h1>
-      <p className="pagina__bajada">Los negocios que cumplen los requisitos entran solos. Aquí revisas los que necesitan una persona.</p>
+      {!incrustado && <h1 className="pagina__titulo">Por aprobar</h1>}
+      <p className="pagina__bajada">Las empresas que cumplen los requisitos entran solas. Aquí decides si entran las que no los cumplieron.</p>
       {error && <p className="aviso aviso--error" role="alert">{error}</p>}
 
       <div className="pestanas" role="tablist">

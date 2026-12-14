@@ -66,3 +66,12 @@
 @media (prefers-reduced-motion: reduce) {
   .salud__barra i { animation: none; }
 }
+
+/* ---------- Uso de la plataforma ---------- */
+.uso__de { font: 500 var(--texto-sm) var(--fuente-texto); color: var(--tinta-tenue); }
+.uso__estado { display: inline-flex; align-items: center; gap: 6px; font-size: var(--texto-sm); color: var(--tinta-suave); }
+.uso__estado::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--borde-fuerte); }
+.uso__estado--si { color: var(--verde-700); font-weight: 600; }
+.uso__estado--si::before { background: var(--verde-500); }
+.uso__tabla .numero { font-variant-numeric: tabular-nums; }
+.cifra__etiqueta svg { vertical-align: -3px; }

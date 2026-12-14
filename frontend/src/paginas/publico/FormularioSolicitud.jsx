@@ -53,14 +53,16 @@ function revisarClave(clave) {
   return ''
 }
 
-function validar(datos) {
+function validar(datos, completar = false) {
   const errores = {}
   if (datos.nombre.trim().length < 2) errores.nombre = 'Escribe tu nombre'
-  const problemaCorreo = revisarCorreo(datos.correo)
-  if (problemaCorreo) errores.correo = problemaCorreo
-  const problemaClave = revisarClave(datos.clave)
-  if (problemaClave) errores.clave = problemaClave
-  else if (datos.clave !== datos.repetida) errores.repetida = 'Las dos contraseñas no coinciden'
+  if (!completar) {
+    const problemaCorreo = revisarCorreo(datos.correo)
+    if (problemaCorreo) errores.correo = problemaCorreo
+    const problemaClave = revisarClave(datos.clave)
+    if (problemaClave) errores.clave = problemaClave
+    else if (datos.clave !== datos.repetida) errores.repetida = 'Las dos contraseñas no coinciden'
+  }
   if (datos.negocio.trim().length < 2) errores.negocio = 'Escribe el nombre de tu negocio'
   if (!datos.tipo) errores.tipo = 'Elige el tipo de negocio'
   const sedes = Number(datos.sedes)
@@ -73,12 +75,21 @@ function validar(datos) {
   return errores
 }
 
-export default function FormularioSolicitud() {
+// Los datos del negocio se guardan en esta pestaña (SIN la contraseña) por si la persona tiene que
+// entrar de otra forma y terminar después: así no los escribe dos veces.
+const CLAVE_PENDIENTE = 'vendemas:negocio-pendiente'
+function datosGuardados() {
+  try { return { ...VACIO, ...JSON.parse(sessionStorage.getItem(CLAVE_PENDIENTE) ?? '{}'), clave: '', repetida: '' } } catch { return VACIO }
+}
+
+// completar = true: la persona YA tiene cuenta y entró, pero aún no tiene negocio
+// (por ejemplo, un registro que quedó a medias). Solo se piden los datos del negocio.
+export default function FormularioSolicitud({ completar = false }) {
   const { entrar, renovarSesion, salir } = useSesion()
   const navegar = useNavigate()
-  const [datos, setDatos] = useState(VACIO)
+  const [datos, setDatos] = useState(datosGuardados)
   const [errores, setErrores] = useState({})
-  const [paso, setPaso] = useState('datos') // "datos" | "codigo" | "revision"
+  const [paso, setPaso] = useState('datos') // "datos" | "codigo" | "clave-distinta" | "revision"
   const [codigo, setCodigo] = useState('')
   const [verClave, setVerClave] = useState(false)
   const [ocupado, setOcupado] = useState(false)
@@ -93,10 +104,13 @@ export default function FormularioSolicitud() {
   // Paso 1: crear la cuenta en Cognito (le llega el código al correo)
   async function enviarDatos(evento) {
     evento.preventDefault()
-    const encontrados = validar(datos)
+    const encontrados = validar(datos, completar)
     if (Object.keys(encontrados).length) return setErrores(encontrados)
+    const { clave, repetida, ...sinClave } = datos
+    sessionStorage.setItem(CLAVE_PENDIENTE, JSON.stringify(sinClave))
     setOcupado(true)
     try {
+      if (completar) return await crearNegocio() // ya tiene cuenta: directo a crear el negocio
       await registrarCuenta(datos.correo, datos.clave, datos.nombre)
       setAviso('')
       setPaso('codigo')
@@ -115,26 +129,40 @@ export default function FormularioSolicitud() {
     setErrores({})
     try {
       await confirmarCuenta(datos.correo, codigo)
-      await entrar(datos.correo, datos.clave)
-      const respuesta = await registrarNegocio({
-        nombre: datos.nombre, negocio: datos.negocio, tipo: datos.tipo, sedes: Number(datos.sedes),
-        celular: datos.celular, ciudad: datos.ciudad, direccion: datos.direccion, mensaje: datos.mensaje,
-        acepta_terminos: datos.acepta_terminos,
-      })
-      if (respuesta.estado === 'aprobado') {
-        await renovarSesion() // el token nuevo trae el rol de dueño
-        navegar('/app', { replace: true, viewTransition: true })
-        return
+      try {
+        await entrar(datos.correo, datos.clave)
+      } catch (error) {
+        // El correo quedó verificado, pero la cuenta se había creado ANTES con otra contraseña
+        // (un registro que quedó a medias). Se explica cómo seguir en vez de un error suelto.
+        if (/incorrect/i.test(error.message)) return setPaso('clave-distinta')
+        throw error
       }
-      // Quedó en revisión: se cierra la sesión (aún no tiene negocio) y se explica qué sigue
-      salir()
-      setAviso(respuesta.mensaje)
-      setPaso('revision')
+      await crearNegocio()
     } catch (error) {
       setErrores({ general: error.message })
     } finally {
       setOcupado(false)
     }
+  }
+
+  // Crear el negocio con la sesión abierta: si cumple los requisitos entra de una vez como dueño
+  async function crearNegocio() {
+    const respuesta = await registrarNegocio({
+      nombre: datos.nombre, negocio: datos.negocio, tipo: datos.tipo, sedes: Number(datos.sedes),
+      celular: datos.celular, ciudad: datos.ciudad, direccion: datos.direccion, mensaje: datos.mensaje,
+      acepta_terminos: datos.acepta_terminos,
+    })
+    if (respuesta.estado === 'aprobado') {
+      sessionStorage.removeItem(CLAVE_PENDIENTE)
+      await renovarSesion() // el token nuevo trae el rol de dueño
+      if (completar) window.location.assign('/app') // recarga el perfil con su negocio nuevo
+      else navegar('/app', { replace: true, viewTransition: true })
+      return
+    }
+    // Quedó en revisión: se explica qué sigue (desde la portada se cierra la sesión: aún no tiene negocio)
+    if (!completar) salir()
+    setAviso(respuesta.mensaje)
+    setPaso('revision')
   }
 
   async function pedirOtroCodigo() {
@@ -162,6 +190,22 @@ export default function FormularioSolicitud() {
         <IconCircleCheck size={40} stroke={1.5} aria-hidden="true" />
         <h3>Recibimos tu negocio</h3>
         <p>{aviso}</p>
+      </div>
+    )
+  }
+
+  // El correo quedó verificado, pero la cuenta ya existía con otra contraseña
+  if (paso === 'clave-distinta') {
+    return (
+      <div className="solicitud solicitud--lista entrada" role="status">
+        <IconMailCheck size={40} stroke={1.5} aria-hidden="true" />
+        <h3>Tu correo quedó verificado</h3>
+        <p>
+          Ya habías empezado un registro con <strong>{datos.correo}</strong> usando otra contraseña. Entra con esa
+          contraseña o crea una nueva en <strong>«¿Olvidaste tu contraseña?»</strong>. Al entrar terminas de crear
+          tu negocio: tus datos quedan guardados.
+        </p>
+        <Link className="boton boton--principal" to="/entrar">Ir a entrar <IconArrowRight size={18} stroke={1.75} aria-hidden="true" /></Link>
       </div>
     )
   }
@@ -198,9 +242,9 @@ export default function FormularioSolicitud() {
     <form className="solicitud" onSubmit={enviarDatos} noValidate>
       <div className="solicitud__fila">
         {campo('nombre', 'Tu nombre', <input id="sol-nombre" autoComplete="name" value={datos.nombre} onChange={cambiar('nombre')} placeholder="Tu nombre y apellido" />)}
-        {campo('correo', 'Correo', <input id="sol-correo" type="email" autoComplete="email" value={datos.correo} onChange={cambiar('correo')} placeholder="tu@correo.com" />)}
+        {!completar && campo('correo', 'Correo', <input id="sol-correo" type="email" autoComplete="email" value={datos.correo} onChange={cambiar('correo')} placeholder="tu@correo.com" />)}
       </div>
-      <div className="solicitud__fila">
+      {!completar && <div className="solicitud__fila">
         {campo('clave', 'Contraseña', (
           <div className="campo-clave">
             <input id="sol-clave" type={verClave ? 'text' : 'password'} autoComplete="new-password" value={datos.clave} onChange={cambiar('clave')} />
@@ -210,7 +254,7 @@ export default function FormularioSolicitud() {
           </div>
         ), 'Mínimo 8, con mayúscula, minúscula, número y símbolo')}
         {campo('repetida', 'Repite la contraseña', <input id="sol-repetida" type={verClave ? 'text' : 'password'} autoComplete="new-password" value={datos.repetida} onChange={cambiar('repetida')} />)}
-      </div>
+      </div>}
       <div className="solicitud__fila">
         {campo('negocio', 'Nombre del negocio', <input id="sol-negocio" value={datos.negocio} onChange={cambiar('negocio')} placeholder="Como lo conocen tus clientes" />)}
         {campo('tipo', 'Tipo de negocio', (
@@ -240,7 +284,7 @@ export default function FormularioSolicitud() {
       {errores.general && <p className="aviso aviso--error" role="alert">{errores.general}</p>}
       <button className="boton boton--principal" type="submit" disabled={ocupado}>
         <IconSend size={18} stroke={1.75} aria-hidden="true" />
-        {ocupado ? 'Creando tu cuenta…' : 'Crear mi negocio'}
+        {ocupado ? (completar ? 'Creando tu negocio…' : 'Creando tu cuenta…') : 'Crear mi negocio'}
       </button>
       <p className="campo__ayuda">Te enviamos un código al correo y entras de una vez. ¿Ya tienes cuenta? <Link to="/entrar">Entra aquí</Link>.</p>
     </form>

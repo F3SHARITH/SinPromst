@@ -6,12 +6,14 @@
 // 3. Suspender: nadie de ese negocio puede usar la app (lo bloquea la API en cada
 //    petición). Reactivar lo devuelve a la normalidad.
 // El Admin NO ve las ventas ni los datos privados de ningún negocio.
-// Las solicitudes por aprobar están en su propio módulo: Solicitudes.
+// Pestaña "Por aprobar": las empresas que no cumplieron los requisitos, para decidir a mano.
 // =====================================================================
 
 import { useEffect, useMemo, useState } from 'react'
 import { IconBuildingStore, IconPlayerPause, IconPlayerPlay, IconSearch } from '@tabler/icons-react'
+import { useNavigate } from 'react-router'
 import { cambiarEstadoNegocio, obtenerNegociosPlataforma } from '../api'
+import SolicitudesAdmin from './admin/SolicitudesAdmin'
 import { useAviso } from '../diseno/Avisos'
 import './caja.css' // el buscador (caja-buscar)
 import './admin/admin.css'
@@ -20,8 +22,15 @@ const NOMBRE_TIPO = { tienda: 'Tienda de barrio', minimercado: 'Minimercado', ca
 const fecha = (iso) => (iso ? new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 const sinTildes = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
-export default function Negocios() {
+export default function Negocios({ vistaInicial = 'empresas' }) {
   const avisar = useAviso()
+  const navegar = useNavigate()
+  const [vista, setVista] = useState(vistaInicial)
+  // Cambiar de pestaña también cambia la dirección (así los enlaces del Panel y de los correos sirven)
+  function irA(nueva) {
+    setVista(nueva)
+    navegar(nueva === 'por-aprobar' ? '/app/admin/solicitudes' : '/app/negocios', { replace: true })
+  }
   const [negocios, setNegocios] = useState(null)
   const [buscar, setBuscar] = useState('')
   const [filtro, setFiltro] = useState('todos')
@@ -55,9 +64,14 @@ export default function Negocios() {
 
   return (
     <>
-      <h1 className="pagina__titulo">Negocios</h1>
+      <h1 className="pagina__titulo">Empresas clientes</h1>
+      <div className="pestanas" role="tablist" aria-label="Empresas clientes">
+        <button type="button" role="tab" aria-selected={vista === 'empresas'} onClick={() => irA('empresas')}>Empresas</button>
+        <button type="button" role="tab" aria-selected={vista === 'por-aprobar'} onClick={() => irA('por-aprobar')}>Por aprobar</button>
+      </div>
+      {vista === 'por-aprobar' ? <SolicitudesAdmin incrustado /> : <>
       <p className="pagina__bajada">
-        {negocios ? `${negocios.filter((n) => n.estado === 'activo').length} activos · ${negocios.filter((n) => n.estado === 'suspendido').length} suspendidos` : 'Los negocios que usan VendeMás'}
+        {negocios ? `${negocios.filter((n) => n.estado === 'activo').length} activas · ${negocios.filter((n) => n.estado === 'suspendido').length} suspendidas` : 'Las empresas que usan VendeMás'}
       </p>
       {error && <p className="aviso aviso--error" role="alert">{error}</p>}
 
@@ -110,6 +124,7 @@ export default function Negocios() {
         </section>
       )}
       {negocios?.length > 0 && !visibles.length && <p className="campo__ayuda">Ningún negocio coincide con la búsqueda.</p>}
+      </>}
     </>
   )
 }

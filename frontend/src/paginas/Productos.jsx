@@ -15,6 +15,7 @@ import { IconArchive, IconArrowBackUp, IconFileSpreadsheet, IconPackage, IconPen
 import { editarProducto, obtenerProductos } from '../api'
 import { useAviso } from '../diseno/Avisos'
 import { formatearPesos } from '../formato'
+import '../estilos/tabla.css'
 import './caja.css'
 
 const sinTildes = (texto) => String(texto).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -108,7 +109,7 @@ export default function Productos() {
 
       {!productos && !error && <div className="esqueleto" style={{ height: 300, borderRadius: 12 }} />}
       {productos && (
-        <section className="tarjeta tabla-contenedor entrada">
+        <section className="tarjeta tabla-contenedor entrada" aria-label="Lista de productos" tabIndex={0}>
           <table className="tabla">
             <thead>
               <tr><th>Código</th><th>Producto</th><th>Categoría</th><th>Costo</th><th>Precio</th><th>Existencias</th><th><span className="sr-only">Editar o retirar</span></th></tr>
