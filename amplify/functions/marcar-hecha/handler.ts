@@ -31,11 +31,12 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
   // 3. ¿De qué negocio es? Cada negocio marca SUS acciones
   const miembro = await negocioDelUsuario(evento);
   if (!miembro) return responderError(403, "Tu usuario no pertenece a ningún negocio");
+  const fecha = new Date().toISOString();
+  if (miembro.esDemo) return responder(200, { id, hecha: true, fecha, modo_demo: true });
 
   // 4. Guardar en DynamoDB. La clave lleva el NEGOCIO y el DÍA ("n-ab12cd34#2026-12-13#a1"):
   //    las acciones cambian cada día, así el "a1" de mañana no aparece hecho por error,
   //    y la marca de un negocio nunca aparece en otro. Se borra sola a los 2 días (TTL "expira").
-  const fecha = new Date().toISOString();
   const dia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date());
   try {
     await dynamo.send(new PutCommand({

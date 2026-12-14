@@ -99,6 +99,11 @@ export const handler = async (evento) => {
   if (resultado.error) return resultado.error;
   const cuerpo = structuredClone(resultado.datos);
 
+  if (miembro.esDemo) {
+    for (const accion of cuerpo.acciones) accion.hecha = false;
+    return responderJson(200, { ...cuerpo, desde_cache: resultado.desdeCache, es_demo: true });
+  }
+
   // 4. Marcar las hechas: se guardan como "<negocio>#<fecha>#a1"; solo cuentan las de HOY y de ESTE negocio
   try {
     const prefijo = `${miembro.negocioId}#${hoyEnColombia()}#`;
@@ -117,5 +122,5 @@ export const handler = async (evento) => {
   }
 
   console.log(JSON.stringify({ nivel: "info", evento: "acciones_respuesta", negocio: miembro.negocioId, desde_cache: resultado.desdeCache, ms: Date.now() - inicio }));
-  return responderJson(200, { ...cuerpo, desde_cache: resultado.desdeCache, es_demo: miembro.esDemo });
+  return responderJson(200, { ...cuerpo, desde_cache: resultado.desdeCache, es_demo: false });
 };

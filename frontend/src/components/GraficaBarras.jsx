@@ -10,7 +10,7 @@ export default function GraficaBarras({ grafica }) {
   const [ref, visible] = useAparecer()
   if (!grafica.etiquetas.length) return null
 
-  const maximo = Math.max(...grafica.valores)
+  const maximo = Math.max(...grafica.valores.filter(Number.isFinite))
 
   return (
     <figure className="grafica" ref={ref}>
@@ -18,19 +18,20 @@ export default function GraficaBarras({ grafica }) {
       <ul className="grafica__lista">
         {grafica.etiquetas.map((etiqueta, indice) => {
           const valor = grafica.valores[indice]
+          const tieneDatos = Number.isFinite(valor)
           const ancho = Math.min(Math.max(valor, 0), 100)
           return (
             <li className="grafica__fila" key={etiqueta}>
               <div className="grafica__etiqueta">
                 <span>{etiqueta}</span>
-                <strong>{valor}&nbsp;{grafica.unidad}</strong>
+                <strong>{tieneDatos ? <>{valor}&nbsp;{grafica.unidad}</> : 'Sin datos'}</strong>
               </div>
-              <div className="grafica__fondo" aria-hidden="true">
+              {tieneDatos && <div className="grafica__fondo" aria-hidden="true">
                 <div
                   className={`grafica__barra${valor === maximo ? ' grafica__barra--mayor' : ''}`}
                   style={{ transform: `scaleX(${visible ? ancho / 100 : 0})`, transitionDelay: `${indice * 90}ms` }}
                 />
-              </div>
+              </div>}
             </li>
           )
         })}

@@ -21,7 +21,8 @@ import respaldo from "../../../docs/ejemplos/adn.json";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const json = (codigo, cuerpo) => ({ statusCode: codigo, headers: { "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify(cuerpo) });
-const porcentaje = (parte, total) => (total ? Math.round((parte / total) * 100) : 0);
+const porcentaje = (parte, total) => (total ? Math.round((parte / total) * 100) : null);
+const VERSION_METRICAS = 2;
 
 const NOMBRE_OBJECION = {
   domicilio: "Domicilio", precio: "Precio", tiempo_de_respuesta: "Tardamos", no_hay_producto: "No había", otra: "Otra",
@@ -46,7 +47,8 @@ async function calcularAdn(negocioId) {
   // 2. h1: % de chats que terminan en venta según la rapidez
   const grupo = (n) => velocidad.find((f) => Number(f.grupo) === n) ?? { chats: 0, ventas: 0 };
   const tasas = [1, 2, 3].map((n) => porcentaje(Number(grupo(n).ventas), Number(grupo(n).chats)));
-  const veces = tasas[2] ? Math.round((tasas[0] / tasas[2]) * 10) / 10 : 0;
+  const [tasaRapida, , tasaLenta] = tasas;
+  const compararVelocidad = tasaRapida !== null && tasaLenta !== null;
   const totalChats = velocidad.reduce((suma, f) => suma + Number(f.chats), 0);
 
   // Sin chats no hay ADN: se dice con honestidad, sin inventar
@@ -70,17 +72,20 @@ async function calcularAdn(negocioId) {
   const tasaFoto = porcentaje(Number(conFoto.ventas), Number(conFoto.chats));
   const tasaSinFoto = porcentaje(Number(sinFoto.ventas), Number(sinFoto.chats));
 
-  const vecesTexto = veces.toLocaleString("es-CO");
+  const compararFotos = tasaFoto !== null && tasaSinFoto !== null;
+  const resumen = compararVelocidad
+    ? `Terminó en venta el ${tasaRapida} % de los chats con respuesta en menos de 5 minutos y el ${tasaLenta} % de los que tardaron más de 30 minutos.`
+    : "Todavía faltan chats en al menos uno de los grupos para comparar las respuestas rápidas y lentas.";
   return {
     chats_analizados: totalChats,
-    resumen: `Cuando respondes rápido, vendes ${vecesTexto} veces más.`,
+    resumen,
     calculado_en_vivo: true,
     hallazgos: [
       {
         id: "h1",
         icono: "⚡",
-        titulo: `Responder rápido vende ${vecesTexto} veces más`,
-        detalle: `Si respondes en menos de 5 minutos, ${tasas[0]} de cada 100 chats terminan en venta. Si tardas más de 30 minutos, solo ${tasas[2]}.`,
+        titulo: "Ventas según el tiempo de respuesta",
+        detalle: resumen,
         grafica: { tipo: "barras", titulo: "% de chats que terminan en venta", etiquetas: ["Menos de 5 min", "5 a 30 min", "Más de 30 min"], valores: tasas, unidad: "%" },
       },
       {
@@ -100,8 +105,10 @@ async function calcularAdn(negocioId) {
       {
         id: "h3",
         icono: "📸",
-        titulo: "Mandar foto del producto ayuda a cerrar",
-        detalle: `Con foto, ${tasaFoto} de cada 100 chats terminan en venta; sin foto, ${tasaSinFoto}.`,
+        titulo: "Ventas con y sin foto del producto",
+        detalle: compararFotos
+          ? `Terminó en venta el ${tasaFoto} % de los chats con foto y el ${tasaSinFoto} % de los chats sin foto.`
+          : "Todavía faltan chats en al menos uno de los grupos para comparar las conversaciones con y sin foto.",
         grafica: { tipo: "barras", titulo: "% de chats que terminan en venta", etiquetas: ["Con foto", "Sin foto"], valores: [tasaFoto, tasaSinFoto], unidad: "%" },
       },
     ],
@@ -113,12 +120,12 @@ async function adnDelNegocio(negocioId, forzar) {
   const clave = `${negocioId}#adn#${hoyEnColombia()}`;
   if (!forzar) {
     const guardado = await dynamo.send(new GetCommand({ TableName: process.env.TABLA_CACHE, Key: { clave } }));
-    if (guardado.Item?.datos) return guardado.Item.datos;
+    if (guardado.Item?.version_metricas === VERSION_METRICAS && guardado.Item.datos) return guardado.Item.datos;
   }
   const datos = await calcularAdn(negocioId);
   await dynamo.send(new PutCommand({
     TableName: process.env.TABLA_CACHE,
-    Item: { clave, datos, expira: Math.floor(Date.now() / 1000) + 2 * 24 * 60 * 60 },
+    Item: { clave, datos, version_metricas: VERSION_METRICAS, expira: Math.floor(Date.now() / 1000) + 2 * 24 * 60 * 60 },
   }));
   console.log(JSON.stringify({ nivel: "info", evento: "adn_calculado", negocio: negocioId, chats: datos.chats_analizados }));
   return datos;
