@@ -215,6 +215,10 @@ h1, h2, h3 {
 .pagina { padding: 28px; max-width: var(--ancho-max); width: 100%; margin: 0 auto; }
 .pagina__titulo { font-size: var(--texto-xl); margin-bottom: 6px; }
 .pagina__bajada { color: var(--tinta-suave); margin: 0 0 24px; }
+.acciones-cabeza { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; margin-bottom: 16px; }
+.acciones-cabeza .pagina__titulo { margin: 0; }
+.acciones-cabeza .pagina__bajada { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+.acciones-cabeza .boton { grid-column: 2; grid-row: 1; }
 
 /* Barra inferior y hoja Más: solo en el celular */
 .barra-inferior, .hoja-mas { display: none; }
@@ -574,3 +578,41 @@ h1, h2, h3 {
 }
 .chip:active { transform: scale(0.96); }
 .chip--activo { background: var(--verde-600); border-color: var(--verde-600); color: #fff; }
+
+/* Ajustes compartidos para celulares y tabletas pequeñas */
+@media (max-width: 640px) {
+  .pagina { padding: 16px 12px calc(104px + env(safe-area-inset-bottom)); }
+  .barra-superior { padding-inline: 12px; }
+  .barra-inferior {
+    padding-left: max(6px, env(safe-area-inset-left));
+    padding-right: max(6px, env(safe-area-inset-right));
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+  .hoja-mas {
+    max-height: calc(100dvh - 100px - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .pagina__titulo { font-size: clamp(1.45rem, 7vw, var(--texto-xl)); overflow-wrap: anywhere; }
+  .pagina__bajada { margin-bottom: 18px; }
+  .tarjeta, [role="tabpanel"] { min-width: 0; }
+  .boton { max-width: 100%; padding-inline: 12px; }
+  .pestanas { max-width: 100%; }
+  .tabla-contenedor { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+  .tabla { min-width: 620px; }
+}
+
+@media (max-width: 380px) {
+  .pagina { padding-inline: 10px; }
+  .barra-superior { gap: 6px; padding-inline: 10px; }
+  .barra-inferior a, .barra-inferior button { font-size: 10px; }
+  .numeros-asistente { grid-template-columns: minmax(0, 1fr) !important; }
+  .numeros-asistente .tarjeta:last-child { grid-column: auto; }
+  .revision__numeros { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 520px) {
+  .acciones-cabeza { grid-template-columns: minmax(0, 1fr); }
+  .acciones-cabeza .pagina__bajada { grid-column: 1; grid-row: auto; }
+  .acciones-cabeza .boton { grid-column: 1; grid-row: auto; justify-self: end; }
+}

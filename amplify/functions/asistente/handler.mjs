@@ -211,7 +211,7 @@ async function cambiarEstadoPedido(evento, miembro) {
       UpdateExpression: "SET #estado = :e, actualizado = :a", ConditionExpression: "attribute_exists(id)",
       ExpressionAttributeNames: { "#estado": "estado" }, ExpressionAttributeValues: { ":e": estado, ":a": new Date().toISOString() }, ReturnValues: "ALL_NEW",
     }));
-    if (r.Attributes?.chat_id) {
+    if (r.Attributes?.canal === "telegram" && r.Attributes?.chat_id) {
       const cfg = await configuracionTelegram(miembro.negocioId);
       if (cfg?.token) {
         const mensaje = estado === "confirmado"
@@ -478,17 +478,36 @@ async function recibirWebhook(evento) {
   }
   const datos = cuerpoJson(evento);
   const mensajes = datos.entry?.[0]?.changes?.[0]?.value?.messages ?? [];
+  const contactos = datos.entry?.[0]?.changes?.[0]?.value?.contacts ?? [];
   for (const m of mensajes.filter((x) => x.type === "text").slice(0, 5)) {
     const resultado = await atender(m.text.body, "whatsapp", process.env.WHATSAPP_NEGOCIO || "demo");
-    if (resultado.decision === "respondio_solo") {
+    if (resultado.intencion === "pedido") {
+      const id = randomUUID();
+      const contacto = contactos.find((c) => c.wa_id === m.from);
+      await dynamo.send(new PutCommand({
+        TableName: process.env.TABLA_PEDIDOS_TELEGRAM,
+        Item: {
+          negocio: process.env.WHATSAPP_NEGOCIO || "demo", orden: `pedido#${id}`, id,
+          fecha: new Date().toISOString(), estado: "pendiente", canal: "whatsapp",
+          cliente: contacto?.profile?.name || "Cliente de WhatsApp", telefono: String(m.from ?? ""),
+          detalle: String(m.text.body).slice(0, 2000), expira: Math.floor(Date.now() / 1000) + 30 * 86400,
+        },
+        ConditionExpression: "attribute_not_exists(orden)",
+      }));
+      registrar("info", "solicitud_pedido_whatsapp_guardada", { negocio: process.env.WHATSAPP_NEGOCIO || "demo", pedido: id });
+    }
+    if (resultado.decision === "respondio_solo" || resultado.intencion === "pedido") {
       // Responder por la API de WhatsApp (Graph API de Meta)
+      const texto = resultado.decision === "respondio_solo"
+        ? resultado.respuesta
+        : "Recibimos tu solicitud de pedido. El equipo de la tienda revisará los productos y te contactará para confirmar disponibilidad y total.";
       await fetch(`https://graph.facebook.com/v21.0/${process.env.WHATSAPP_PHONE_ID}/messages`, {
         method: "POST",
         headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ messaging_product: "whatsapp", to: m.from, type: "text", text: { body: resultado.respuesta } }),
+        body: JSON.stringify({ messaging_product: "whatsapp", to: m.from, type: "text", text: { body: texto } }),
       });
     }
-    // Si pasa a persona, en producción se avisaría al negocio (por ahora queda en el historial y en CloudWatch)
+    // Los pedidos que requieren revisión quedan disponibles en el menú Pedidos.
   }
   return json(200, { recibido: true }); // Meta espera un 200 rápido
 }

@@ -24,6 +24,7 @@ const Privacidad = lazy(() => import('./paginas/publico/Legal').then((m) => ({ d
 const Layout = lazy(() => import('./diseno/Layout'))
 const Inicio = lazy(() => import('./paginas/Inicio'))
 const Caja = lazy(() => import('./paginas/Caja'))
+const PedidosCanales = lazy(() => import('./paginas/PedidosCanales'))
 const AccionesHoy = lazy(() => import('./paginas/AccionesHoy'))
 const Asistente = lazy(() => import('./paginas/asistente/Asistente'))
 const Adn = lazy(() => import('./paginas/Adn'))
@@ -36,7 +37,6 @@ const PqrAdmin = lazy(() => import('./paginas/pqr/PqrAdmin'))
 const PqrPublica = lazy(() => import('./paginas/pqr/PqrPublica'))
 const PanelAdmin = lazy(() => import('./paginas/admin/PanelAdmin'))
 const UsoPlataforma = lazy(() => import('./paginas/admin/UsoPlataforma'))
-const Pedidos = lazy(() => import('./paginas/Pedidos'))
 // "Por aprobar" se abre dentro de Empresas clientes (misma pantalla, otra pestaña)
 const EmpresasPorAprobar = () => <Negocios vistaInicial="por-aprobar" />
 const CargarDatos = lazy(() => import('./paginas/CargarDatos'))
@@ -68,6 +68,7 @@ export default function App() {
               <Route path="/app" element={<RequiereSesion><Layout /></RequiereSesion>}>
                 <Route index element={<InicioSegunRol>{pantalla('/app', Inicio)}</InicioSegunRol>} />
                 <Route path="caja" element={pantalla('/app/caja', Caja)} />
+                <Route path="pedidos" element={pantalla('/app/pedidos', PedidosCanales)} />
                 <Route path="acciones" element={pantalla('/app/acciones', AccionesHoy)} />
                 <Route path="asistente" element={pantalla('/app/asistente', Asistente)} />
                 <Route path="clientes" element={pantalla('/app/clientes', Clientes)} />
@@ -85,7 +86,6 @@ export default function App() {
                 <Route path="admin" element={pantalla('/app/admin', PanelAdmin)} />
                 <Route path="admin/solicitudes" element={pantalla('/app/admin/solicitudes', EmpresasPorAprobar)} />
                 <Route path="admin/uso" element={pantalla('/app/admin/uso', UsoPlataforma)} />
-                <Route path="pedidos" element={pantalla('/app/pedidos', Pedidos)} />
               </Route>
 
               <Route path="*" element={<Navigate to="/" replace />} />

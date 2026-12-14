@@ -14,21 +14,20 @@ function distanciaEdicion(a, b) {
 }
 
 export function productosParecidos(texto, productos) {
-  const consulta = sinAcentos(texto).replace(/[¿?¡!.,]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
-  if (consulta.length < 2) return [];
-  const tokensConsulta = new Set(consulta.split(" ").filter((x) => x.length > 1));
+  const ignorar = new Set(["quiero", "quisiera", "deseo", "deme", "dame", "por", "favor", "hay", "tiene", "tienes", "necesito", "comprar", "pedir", "pedido", "un", "una", "el", "la", "de", "del", "y", "para", "kg", "kilo", "kilos", "g", "gr", "gramo", "gramos", "lb", "libras", "l", "litro", "litros", "ml", "unidad", "unidades", "paquete", "paquetes"]);
+  const tokens = (valor) => sinAcentos(valor).replace(/[^a-z0-9. ]/g, " ").replace(/\d+(?:\.\d+)?/g, " ").split(/\s+/).filter((x) => x.length > 1 && !ignorar.has(x));
+  const consulta = tokens(String(texto).slice(0, 120));
+  if (!consulta.length) return [];
   return productos.filter(inventarioDisponible).map((producto) => {
-    const nombre = sinAcentos(producto.nombre).replace(/\s+/g, " ").trim();
-    const tokensNombre = new Set(nombre.split(" ").filter((x) => x.length > 1));
-    const comunes = [...tokensConsulta].filter((x) => tokensNombre.has(x)).length;
-    const union = new Set([...tokensConsulta, ...tokensNombre]).size || 1;
-    const palabras = comunes / union;
-    const consultaCompacta = consulta.replace(/\s/g, "");
-    const nombreCompacto = nombre.replace(/\s/g, "");
-    const caracteres = 1 - distanciaEdicion(consultaCompacta, nombreCompacto)
-      / Math.max(consultaCompacta.length, nombreCompacto.length, 1);
-    return { producto, puntuacion: palabras * 0.58 + caracteres * 0.42 };
-  }).filter((x) => x.puntuacion >= 0.30)
+    const nombre = tokens(producto.nombre);
+    if (!nombre.length) return { producto, puntuacion: 0 };
+    const similitudes = consulta.map((palabra) => Math.max(...nombre.map((candidata) =>
+      1 - distanciaEdicion(palabra, candidata) / Math.max(palabra.length, candidata.length, 1))));
+    const mejor = Math.max(...similitudes);
+    const promedio = similitudes.reduce((suma, valor) => suma + valor, 0) / similitudes.length;
+    const coincidencias = consulta.filter((palabra) => nombre.includes(palabra)).length;
+    return { producto, puntuacion: promedio * 0.55 + mejor * 0.3 + coincidencias / consulta.length * 0.15 };
+  }).filter((x) => x.puntuacion >= 0.62)
     .sort((a, b) => b.puntuacion - a.puntuacion || String(a.producto.nombre).localeCompare(String(b.producto.nombre), "es"))
     .slice(0, 5).map((x) => x.producto);
 }
