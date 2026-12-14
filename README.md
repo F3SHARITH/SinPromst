@@ -5,7 +5,7 @@
 
 | | |
 |---|---|
-| 🌐 **Demo en línea** | **https://main.d2i5vkwjn22ek7.amplifyapp.com** · entra con "Probar como administrador" o "Probar como colaborador" (sin contraseña) |
+| 🌐 **Demo en línea** | **https://main.d2i5vkwjn22ek7.amplifyapp.com** · abre **Entrar → Ver demo (jurado)** y elige el acceso de dueño o empleado (sin contraseña) |
 | 🎬 **Video** | _Se agrega al grabarlo (máximo 5 minutos)_ |
 | 🧪 **Datos** | **Cada negocio, sus datos**: un negocio nuevo entra vacío y carga los suyos (Excel o Caja). La tienda de demo es de prueba y está marcada "Demo" |
 
@@ -34,7 +34,7 @@ responder **una sola pregunta de negocio**:
 Sirve para cualquier negocio: **de la tienda de barrio a la cadena con varias sedes**. Cada negocio ve **solo sus datos**
 y hay tres roles: **Admin VendeMás** (aprueba negocios y atiende las PQR), **Dueño del negocio** (todo lo suyo, también lo privado)
 y **Empleado** (vende, atiende y revisa inventario, sin cifras privadas).
-Pruébalo sin registrarte con los botones "Probar como…" del inicio, o crea un negocio real vacío ([guía](docs/guia-datos-reales.md)).
+Pruébalo sin registrarte en **Entrar → Ver demo (jurado)**, o crea un negocio real vacío ([guía](docs/guia-datos-reales.md)).
 
 | Módulo | Qué hace |
 |---|---|
@@ -135,7 +135,7 @@ AWS Budgets (USD 5 al mes, aviso al 85 % y al 100 % pronosticado) ──► corr
 - **Llave API de "Conectar mi caja"**: se muestra una vez y en AWS solo queda su huella SHA-256; se puede cambiar o desconectar.
 - **PQR**: las capturas van a una carpeta privada de S3 (se revisan sus bytes: solo PNG, JPG o WEBP) y el Admin las ve con un enlace de 15 minutos; la consulta pública pide radicado **y** correo y no pone el correo en la URL.
 - **El webhook de WhatsApp exige la firma de Meta**; sin ella responde 401.
-- **Modo demo**: las cuentas de "Probar como…" pueden usar todo, pero no cambian los datos que ven los demás visitantes (los datos del negocio no se guardan y las ventas subidas van a una carpeta aparte).
+- **Modo demo**: las acciones completadas y el turno de práctica se conservan en tu pestaña hasta cerrar sesión. Los archivos de prueba se cargan en una carpeta separada de los datos que ven los demás visitantes.
 - **Límites por ruta** en lo que usa la IA (2 peticiones por segundo) y **alarmas de uso alto**: un abuso no se convierte en una factura sorpresa.
 - **Bucket S3 privado**, cifrado y solo por HTTPS.
 - **Sin llaves en el código**: las Lambdas usan su rol de IAM; el correo de alertas se pasa como variable de entorno.

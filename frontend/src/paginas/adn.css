@@ -32,6 +32,7 @@
 .veredicto { justify-self: start; padding: 6px 12px; border-radius: var(--radio-etiqueta); font-weight: 500; font-size: var(--texto-sm); }
 .veredicto--venta { background: var(--verde-100); color: var(--verde-700); }
 .veredicto--perdida { background: var(--rojo-100); color: var(--rojo-600); }
+.veredicto--pendiente { background: var(--naranja-100); color: var(--naranja-700); }
 .resultado__motivo { margin: 0; font-size: var(--texto-md); }
 .resultado__objecion { margin: 0; color: var(--tinta-suave); font-size: var(--texto-sm); }
 .resultado__objecion strong { color: var(--naranja-700); font-weight: 500; }

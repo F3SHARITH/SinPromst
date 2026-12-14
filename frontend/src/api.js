@@ -9,9 +9,10 @@ import accionesEjemplo from './datos/acciones.json'
 import adnEjemplo from './datos/adn.json'
 import chatEjemplo from './datos/analizar-chat.json'
 import { tokenVigente } from './sesion/cognito'
-import { borrarSesion } from './sesion/almacen'
+import { borrarSesion, guardarPracticaDemo, leerPracticaDemo } from './sesion/almacen'
 
 const API = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '')
+const diaEnColombia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' })
 
 export function usaDatosDeEjemplo() {
   return !API
@@ -55,11 +56,20 @@ const enviarJson = (metodo, datos) => ({ method: metodo, body: JSON.stringify(da
 // recalcular = true (solo administrador): ignora la caché del día y vuelve a correr Athena + IA
 export async function obtenerAcciones(recalcular = false) {
   if (!API) return accionesEjemplo
-  return pedir(recalcular ? '/acciones?recalcular=1' : '/acciones')
+  const datos = await pedir(recalcular ? '/acciones?recalcular=1' : '/acciones')
+  if (!datos.es_demo) return datos
+  const marcas = leerPracticaDemo().acciones?.[diaEnColombia.format()] ?? []
+  return { ...datos, acciones: datos.acciones.map((accion) => ({ ...accion, hecha: marcas.includes(accion.id) })) }
 }
 
-export async function marcarAccionHecha(id) {
+export async function marcarAccionHecha(id, esDemo = false) {
   if (!API) return { id, hecha: true }
+  if (esDemo) {
+    const dia = diaEnColombia.format()
+    const hechas = leerPracticaDemo().acciones?.[dia] ?? []
+    guardarPracticaDemo({ acciones: { [dia]: [...new Set([...hechas, id])] } })
+    return { id, hecha: true }
+  }
   return pedir(`/acciones/${encodeURIComponent(id)}/hecha`, { method: 'POST' })
 }
 
@@ -169,7 +179,23 @@ export const editarProducto = (id, datos) => pedir(`/productos/${encodeURICompon
 export const obtenerClientesCaja = () => pedir('/caja/clientes')
 export const crearClienteCaja = (datos) => pedir('/caja/clientes', enviarJson('POST', datos))
 // datos = { items: [{ producto_id, cantidad }], cliente_id, canal }
-export const registrarVenta = (datos) => pedir('/caja/venta', enviarJson('POST', datos))
+export async function registrarVenta(datos) {
+  const venta = await pedir('/caja/venta', enviarJson('POST', datos))
+  if (venta.modo_demo) {
+    const turno = leerPracticaDemo().turno
+    if (turno) {
+      const medio = venta.medio_pago
+      guardarPracticaDemo({ turno: {
+        ...turno,
+        ventas: { ...turno.ventas, [medio]: (turno.ventas[medio] ?? 0) + venta.total },
+        total_ventas: turno.total_ventas + venta.total,
+        cantidad_ventas: turno.cantidad_ventas + 1,
+        efectivo_esperado: turno.efectivo_esperado + (medio === 'efectivo' ? venta.total : 0),
+      } })
+    }
+  }
+  return venta
+}
 
 // ---------- Mi cuenta ----------
 export const obtenerYo = () => pedir('/yo')
@@ -191,11 +217,54 @@ export const rechazarSolicitud = (id) => pedir(`/solicitudes/${encodeURIComponen
 export const obtenerNegociosPlataforma = () => pedir('/plataforma/negocios')
 
 // ---------- Turnos de caja (docs/prompt-mejoras-v2.md, contrato 3.5) ----------
-export const obtenerTurno = () => pedir('/caja/turno')
-export const abrirTurno = (base) => pedir('/caja/turno/abrir', enviarJson('POST', { base }))
+export async function obtenerTurno() {
+  const datos = await pedir('/caja/turno')
+  if (!datos.modo_demo) return datos
+  const { turno = datos.turno } = leerPracticaDemo()
+  guardarPracticaDemo({ turno })
+  return { ...datos, turno }
+}
+
+export async function abrirTurno(base) {
+  const datos = await pedir('/caja/turno/abrir', enviarJson('POST', { base }))
+  if (datos.modo_demo) guardarPracticaDemo({ turno: datos.turno })
+  return datos
+}
+
 // datos = { tipo: "entrada" | "salida", categoria, valor, descripcion }
-export const registrarMovimiento = (datos) => pedir('/caja/movimientos', enviarJson('POST', datos))
-export const cerrarTurno = (contado, nota) => pedir('/caja/turno/cerrar', enviarJson('POST', { contado, nota }))
+export async function registrarMovimiento(datos) {
+  const respuesta = await pedir('/caja/movimientos', enviarJson('POST', datos))
+  if (!respuesta.modo_demo) return respuesta
+  const actual = leerPracticaDemo().turno
+  const { tipo, valor } = respuesta.movimiento
+  const esEntrada = tipo === 'entrada'
+  const campo = esEntrada ? 'entradas' : 'salidas'
+  const turno = actual ? {
+    ...actual,
+    [campo]: actual[campo] + valor,
+    efectivo_esperado: actual.efectivo_esperado + (esEntrada ? valor : -valor),
+  } : respuesta.turno
+  guardarPracticaDemo({ turno })
+  return { ...respuesta, turno }
+}
+
+export async function cerrarTurno(contado, nota) {
+  const datos = await pedir('/caja/turno/cerrar', enviarJson('POST', { contado, nota }))
+  if (!datos.modo_demo) return datos
+  const actual = leerPracticaDemo().turno
+  guardarPracticaDemo({ turno: null })
+  if (!actual) return datos
+  const turno = {
+    ...actual,
+    estado: 'cerrado',
+    cerrado_en: datos.turno.cerrado_en,
+    cerrado_por: datos.turno.cerrado_por,
+    nota: datos.turno.nota,
+    contado: datos.turno.contado,
+    diferencia: datos.turno.contado - actual.efectivo_esperado,
+  }
+  return { ...datos, turno }
+}
 export const obtenerTurnos = () => pedir('/caja/turnos')
 
 // ---------- Conectar la caja que el negocio ya usa (contrato 3.6) ----------

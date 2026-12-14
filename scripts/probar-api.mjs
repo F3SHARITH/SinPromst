@@ -83,14 +83,15 @@ const acciones = await pedir("GET", "/acciones");
 revisar("GET /acciones responde 200", acciones.codigo === 200, `(llegó ${acciones.codigo})`);
 revisar("GET /acciones trae la lista 'acciones'", Array.isArray(acciones.cuerpo?.acciones));
 
-// 3. POST /acciones/a1/hecha → 200, y luego GET /acciones la muestra como hecha
+// 3. POST /acciones/a1/hecha → 200. La demo confirma la acción sin guardar una marca compartida.
 const hecha = await pedir("POST", "/acciones/a1/hecha", { nota: "Prueba automática" });
 revisar("POST /acciones/a1/hecha responde 200", hecha.codigo === 200, `(llegó ${hecha.codigo}: ${JSON.stringify(hecha.cuerpo)})`);
+revisar("La marca de demo se confirma sin guardarse", hecha.cuerpo?.hecha === true && hecha.cuerpo?.modo_demo === true);
 const sinCuerpo = await pedir("POST", "/acciones/a2/hecha");
 revisar("POST /acciones/a2/hecha SIN cuerpo también vale (la nota es opcional)", sinCuerpo.codigo === 200, `(llegó ${sinCuerpo.codigo})`);
 const despues = await pedir("GET", "/acciones");
 const a1 = despues.cuerpo?.acciones?.find((a) => a.id === "a1");
-revisar("Después, GET /acciones muestra a1 con hecha = true", a1?.hecha === true);
+revisar("La marca demo no aparece en GET /acciones", a1?.hecha === false);
 const malo = await pedir("POST", "/acciones/xyz/hecha", {});
 revisar("Un id que no existe responde 404", malo.codigo === 404, `(llegó ${malo.codigo})`);
 
