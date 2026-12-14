@@ -165,16 +165,24 @@ Ejemplo completo: [`ejemplos/adn.json`](./ejemplos/adn.json)
 **Para qué:** la tienda pega un chat y la IA (Bedrock) dice por qué se perdió la venta y cómo responder.
 **Quién la hace:** Harold (H4) · **Quién la usa:** Kevin (K5)
 
-**Petición:**
+**Petición:** envía exactamente `texto` o `imagenes` (no ambos).
 
 ```json
 { "texto": "Cliente: Hola, ¿tienen arroz?\nTienda: (responde 2 horas después) Sí señora\nCliente: Ya compré en otro lado, gracias" }
 ```
 
+También acepta el `.txt` exportado de WhatsApp. Limpia las líneas de cifrado y `<Multimedia omitido>`, y analiza hasta 60.000 caracteres. Para capturas:
+
+```json
+{ "imagenes": [{ "tipo": "image/png", "base64": "..." }] }
+```
+
 | Regla | Si no se cumple |
 |---|---|
-| `texto` no puede estar vacío | `400` → `{ "error": "Pega un chat para analizar" }` |
-| Máximo 5.000 caracteres | `400` → `{ "error": "El chat es muy largo (máx. 5.000 caracteres)" }` |
+| `texto` no puede estar vacío, o las imágenes deben contener texto legible | `400` con un mensaje claro |
+| Máximo 4 imágenes, tipo `image/png` o `image/jpeg`, 3 MB total | `400` con un mensaje claro |
+| El texto exportado se limpia y se recorta a 60.000 caracteres | — |
+| Textract o Bedrock fallan o Bedrock devuelve datos incompletos | `502` → `{ "error": "No pudimos analizar el chat. Intenta de nuevo." }` |
 
 **Respuesta `200`:**
 
@@ -184,11 +192,12 @@ Ejemplo completo: [`ejemplos/adn.json`](./ejemplos/adn.json)
   "motivo": "La respuesta llegó 2 horas después y el cliente ya había comprado en otro lado.",
   "objecion": "tiempo_de_respuesta",
   "respuesta_sugerida": "¡Hola! Sí tenemos arroz 🍚. Te lo llevamos en 20 minutos, ¿cuántas libras necesitas?",
-  "consejo": "Responde en menos de 5 minutos: así vendes 3 veces más."
+  "consejo": "Responde pronto y confirma si todavía puedes ayudar al cliente.",
+  "fuente": "texto"
 }
 ```
 
-`objecion` es uno de: `"precio"`, `"domicilio"`, `"tiempo_de_respuesta"`, `"no_hay_producto"`, `"otra"`, `"ninguna"`.
+`objecion` es uno de: `"precio"`, `"domicilio"`, `"tiempo_de_respuesta"`, `"no_hay_producto"`, `"otra"`, `"ninguna"`. `fuente` es `"texto"` o `"imagenes"`.
 
 Ejemplo completo: [`ejemplos/analizar-chat.json`](./ejemplos/analizar-chat.json)
 
@@ -289,9 +298,9 @@ Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con
 | `DELETE /asistente/telegram` | 👑 | Desregistra el webhook y elimina la credencial de ese negocio |
 | `GET /asistente/pedidos` | 🔒 | Administradores y colaboradores de ese negocio → `{ pedidos: [...] }` con los últimos pedidos y su estado (sin exponer el `chat_id` de Telegram) |
 | `POST /asistente/pedidos/{id}/estado` | 👑 | `{ estado: "confirmado" | "rechazado" }` → actualiza el pedido y avisa al chat de Telegram |
-| `GET /negocio` | 🔒 | → `{ nombre, tipo, sedes, horario, domicilio, pagos, tono, bienvenida, preguntas_frecuentes, es_ejemplo, configurado, es_demo }`. Un negocio nuevo trae campos vacíos y `configurado: false` (el asistente pasa todo a una persona) |
-| `PUT /negocio` | 👑 | El mismo objeto → lo guardado. `400` con `errores` por campo |
-| `GET /clientes` | 🔒 | → `{ perdidos: [{ cliente_id, nombre, telefono, dias_sin_volver, volvia_cada, ultima_visita }], mejores: [{ cliente_id, nombre, telefono, total_gastado, productos_nuevos }] }` |
+| `GET /negocio` | 🔒 | → configuración del negocio, `direccion`, `como_llegar`, `temas_prohibidos`, `respuestas_personalizadas` y `telegram_bot` (`@usuario` o `null`, nunca el token). `telegram_bot` se incluye para todos los roles |
+| `PUT /negocio` | 👑 | El mismo objeto → lo guardado. `direccion` máx. 200, `como_llegar` máx. 300, hasta 10 temas prohibidos de 100 caracteres y hasta 20 respuestas personalizadas. `400` con errores por campo |
+| `GET /clientes` | 🔒 | → `{ perdidos, mejores, frecuentes, grandes }`. `frecuentes`: hasta 20 clientes con al menos 4 días de compra en 90 días; `grandes`: hasta 20 con al menos 2 visitas, ordenados por ticket promedio. El colaborador no recibe `frecuentes.total_90d`, ni en `grandes` `compra_mayor`, `ticket_promedio`, `total_90d` |
 | `GET /reportes/ventas` | 👑 | → `{ dias: [{ dia, total, whatsapp }] }` (últimos 30 días hasta hoy; en la demo, hasta su última venta) |
 | `GET /webhook/whatsapp` | 🔓 | Verificación de Meta (`hub.verify_token`) → devuelve `hub.challenge`, o `403` |
 | `POST /webhook/whatsapp` | 🔓 | Mensajes de WhatsApp Business. Exige la firma `x-hub-signature-256` de Meta, si no → `401`. **No probado con una cuenta real de Meta** |
@@ -299,7 +308,7 @@ Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con
 
 Telegram acepta consultas por nombre de producto y pedidos escritos como `/pedido 2 arroz, 1 leche`. Los pedidos no descuentan existencias ni crean ventas: el administrador los confirma o rechaza en el panel y registra la venta en Caja después de revisar el pedido.
 
-`intencion` del asistente: `saludo`, `precio`, `disponibilidad`, `horario`, `domicilio`, `pagos`, `pregunta_frecuente` (las únicas que puede responder solo), `reclamo`, `pedido`, `otra`.
+`intencion` del asistente: `saludo`, `precio`, `disponibilidad`, `ubicacion`, `horario`, `domicilio`, `pagos`, `pregunta_frecuente` (las únicas que puede responder solo), `reclamo`, `pedido`, `otra`.
 
 ---
 
