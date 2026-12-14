@@ -29,6 +29,7 @@ import { Miembro, negocioDelUsuario } from "../compartido/negocio";
 import { Fila, agregarVentas, hoyColombia, leerTabla } from "../compartido/archivos-negocio";
 import { olvidarCache } from "../compartido/cache";
 import { revisarVenta } from "../subir-ventas/handler";
+import { exigirTerminos } from "../compartido/terminos";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const TABLA = () => process.env.TABLA_CONFIG;
@@ -133,6 +134,10 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
     if (!esAdministrador(evento)) return responderError(403, "Solo el dueño conecta la caja");
     const miembro = await negocioDelUsuario(evento);
     if (!miembro) return responderError(403, "Tu usuario no pertenece a ningún negocio");
+    if (evento.routeKey !== "GET /integracion") {
+      const bloqueo = await exigirTerminos(evento, miembro); // crear o borrar la llave
+      if (bloqueo) return bloqueo;
+    }
     switch (evento.routeKey) {
       case "GET /integracion": return await estado(evento, miembro);
       case "POST /integracion/llave": return await crearLlave(miembro);

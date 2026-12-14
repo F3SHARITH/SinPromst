@@ -92,6 +92,14 @@ try {
   const yo = await pedir(admin, "GET", "/yo");
   revisar("Real · GET /yo: su negocio, no la demo", yo.cuerpo?.negocio_id === negocioId && yo.cuerpo?.es_demo === false && yo.cuerpo?.negocio_nombre === nombreNegocio, `(${JSON.stringify(yo.cuerpo)})`);
   revisar("Real · todavía no ha aceptado los términos (el modal le aparecerá)", yo.cuerpo?.terminos?.aceptada === false);
+  // Términos exigidos por la API: sin aceptarlos no se puede GUARDAR (aunque alguien salte la pantalla)
+  const sinTerminos = await pedir(admin, "POST", "/caja/turno/abrir", { base: 1000 });
+  revisar("Términos · sin aceptarlos, la API no deja guardar (403 TERMINOS_PENDIENTES)", sinTerminos.codigo === 403 && sinTerminos.cuerpo?.codigo === "TERMINOS_PENDIENTES", `(llegó ${sinTerminos.codigo}: ${JSON.stringify(sinTerminos.cuerpo)})`);
+  const sinAceptarValidar = await pedir(admin, "POST", "/subir-ventas", { modo: "validar", tipo: "clientes", filas: [{ cliente_id: "X1", nombre: "Validar" }] });
+  revisar("Términos · revisar un archivo se puede aunque falten (modo validar)", sinAceptarValidar.codigo === 200, `(llegó ${sinAceptarValidar.codigo})`);
+  const vigente = yo.cuerpo?.terminos?.version_vigente;
+  await pedir(admin, "POST", "/terminos/aceptar", { version: vigente });
+  await pedir(colab, "POST", "/terminos/aceptar", { version: vigente });
   const acciones = await pedir(admin, "GET", "/acciones");
   revisar("Aislamiento · negocio nuevo: 0 acciones (no ve las de la demo)", acciones.codigo === 200 && acciones.cuerpo?.acciones?.length === 0, `(llegó ${acciones.codigo}: ${JSON.stringify(acciones.cuerpo).slice(0, 160)})`);
   const productos0 = await pedir(admin, "GET", "/productos");
@@ -256,6 +264,8 @@ try {
   revisar("PQR · el dueño envía una falla con captura y recibe radicado", miPqr.codigo === 201 && /^PQR-/.test(miPqr.cuerpo?.radicado ?? ""), `(llegó ${miPqr.codigo}: ${JSON.stringify(miPqr.cuerpo).slice(0, 160)})`);
   const mias = await pedir(admin, "GET", "/pqr/mias");
   revisar("PQR · aparece en 'Mis PQR' del dueño", mias.cuerpo?.pqr?.some((p) => p.radicado === miPqr.cuerpo?.radicado));
+  const resumenPqr = await pedir(plataforma, "GET", "/pqr/resumen");
+  revisar("PQR · el Admin VendeMás recibe el aviso: la PQR nueva cuenta en 'por atender'", resumenPqr.codigo === 200 && resumenPqr.cuerpo?.por_atender >= 1 && resumenPqr.cuerpo?.recibidas >= 1, `(${JSON.stringify(resumenPqr.cuerpo)})`);
   const todasPqr = await pedir(plataforma, "GET", "/pqr");
   const laMia = todasPqr.cuerpo?.pqr?.find((p) => p.radicado === miPqr.cuerpo?.radicado);
   revisar("PQR · el Admin VendeMás la ve con el nombre del negocio y un enlace temporal a la captura", laMia?.negocio_nombre === nombreNegocio && /^https:\/\/.+X-Amz-Signature=/.test(laMia?.captura_url ?? ""), `(${JSON.stringify(laMia).slice(0, 200)})`);

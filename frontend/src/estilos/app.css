@@ -113,9 +113,12 @@ h1, h2, h3 {
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
+  overflow-y: auto; /* con muchos módulos, el menú se desplaza y "Salir" siempre se alcanza */
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   padding: 20px 14px;
   background: var(--superficie);
   border-right: 1px solid var(--borde);
@@ -136,7 +139,7 @@ h1, h2, h3 {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 42px;
+  min-height: 44px; /* objetivo táctil cómodo */
   padding: 0 12px;
   border-radius: var(--radio-boton);
   color: var(--tinta-suave);
@@ -194,7 +197,7 @@ h1, h2, h3 {
   z-index: 10;
   backdrop-filter: saturate(1.4) blur(8px);
 }
-.barra-superior__saludo { font-size: var(--texto-sm); color: var(--tinta-suave); }
+.barra-superior__saludo { font-size: var(--texto-sm); color: var(--tinta-suave); min-width: 0; }
 .barra-superior__saludo strong { color: var(--tinta); font-weight: 500; }
 
 .pagina { padding: 28px; max-width: var(--ancho-max); width: 100%; margin: 0 auto; }
@@ -207,7 +210,10 @@ h1, h2, h3 {
 @media (max-width: 860px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .menu-lateral { display: none; }
-  .barra-superior { padding: 12px 16px; }
+  .barra-superior { padding: 10px 16px; gap: 10px; }
+  /* En el celular el saludo va en UNA línea (se recorta con "…") para no robar pantalla */
+  .barra-superior__saludo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; margin: 0; }
+  .barra-superior .etiqueta-rol { display: none; } /* el rol ya se ve en "Más" y en cada pantalla */
   .pagina { padding: 20px 16px 96px; }
 
   .barra-inferior {
@@ -238,6 +244,8 @@ h1, h2, h3 {
     cursor: pointer;
   }
   .barra-inferior a.active { color: var(--verde-700); background: var(--verde-100); }
+  .barra-inferior a { position: relative; }
+  .barra-inferior .menu-contador { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; }
 }
 
 /* Hoja "Más" del celular (los módulos que no caben en la barra inferior) */
@@ -445,3 +453,31 @@ h1, h2, h3 {
 .legal p, .legal li { color: var(--tinta); }
 .legal .aviso { margin: 16px 0; }
 .legal__volver { display: inline-flex; gap: 6px; align-items: center; margin-bottom: 24px; color: var(--verde-700); font-weight: 500; }
+
+/* Contador de avisos en el menú (PQR nuevas para el Admin VendeMás) */
+.menu-contador {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--naranja-700); /* contraste AA con texto blanco */
+  color: #fff;
+  font: 600 11px/20px var(--fuente-texto);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Resumen del Admin VendeMás (Negocios): 4 contadores con acceso directo */
+.resumen-admin { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.resumen-admin .tarjeta { display: grid; gap: 4px; padding: 14px 16px; text-decoration: none; color: inherit; }
+.resumen-admin span { font-size: var(--texto-xs); color: var(--tinta-tenue); }
+.resumen-admin strong { font-family: var(--fuente-titulo); font-size: var(--texto-2xl); font-variant-numeric: tabular-nums; }
+.resumen-admin__enlace { transition: border-color var(--dur-rapida), transform var(--dur-rapida); }
+.resumen-admin__enlace:hover { border-color: var(--verde-600); transform: translateY(-2px); }
+.resumen-admin__enlace:focus-visible { outline: 2px solid var(--verde-600); outline-offset: 2px; }
+.resumen-admin--alerta strong { color: var(--rojo-600); }
+@media (prefers-reduced-motion: reduce) { .resumen-admin__enlace:hover { transform: none; } }
+
+/* Punto verde de "abierto" (Caja e Inicio) */
+.punto-verde { width: 8px; height: 8px; border-radius: 50%; background: var(--verde-600); box-shadow: 0 0 0 3px var(--verde-100); }

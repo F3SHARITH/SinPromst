@@ -192,7 +192,6 @@
 }
 .turno-barra__datos { display: grid; gap: 8px; min-width: 0; }
 .turno-barra__estado { display: inline-flex; align-items: center; gap: 8px; font-size: var(--texto-sm); font-weight: 600; color: var(--verde-700); }
-.punto-verde { width: 8px; height: 8px; border-radius: 50%; background: var(--verde-600); box-shadow: 0 0 0 3px var(--verde-100); }
 .turno-barra dl { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; }
 .turno-barra dl div { display: grid; gap: 2px; }
 .turno-barra dt { font-size: var(--texto-xs); color: var(--tinta-tenue); }

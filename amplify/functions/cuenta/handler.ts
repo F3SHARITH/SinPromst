@@ -15,11 +15,12 @@ import { esAdministrador } from "../compartido/roles";
 import { Miembro, negocioDelUsuario, nombreDelNegocio, olvidarMiembro, rolDelUsuario, subDelUsuario } from "../compartido/negocio";
 import { borrarArchivosDelNegocio, leerTabla, resumenVentas } from "../compartido/archivos-negocio";
 import { borrarCajaDelNegocio } from "../caja/turnos";
+// La versión vigente de los términos vive en compartido/terminos.ts (una sola fuente para toda la API).
+// Si cambia el texto de los términos, se sube esa versión y todos deben aceptarlos de nuevo.
+import { VERSION_TERMINOS } from "../compartido/terminos";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
-// Si cambia el texto de los términos, se cambia esta versión y todos deben aceptarlos de nuevo
-export const VERSION_TERMINOS = "2026-12-13";
 const DIAS_PARA_ACCIONES = 14; // con 2 semanas de ventas ya salen patrones confiables
 
 // ---------- GET /yo ----------

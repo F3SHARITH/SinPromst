@@ -20,6 +20,7 @@ import { responder, responderError, registrar, leerCuerpoJson } from "../compart
 import { esAdministrador } from "../compartido/roles";
 import { negocioDelUsuario } from "../compartido/negocio";
 import { olvidarCache } from "../compartido/cache";
+import { exigirTerminos } from "../compartido/terminos";
 import { COLUMNAS, DIAS, Fila, aCsv, agregarVentas, escribirTabla, hoyColombia, leerTabla } from "../compartido/archivos-negocio";
 
 const s3 = new S3Client({});
@@ -173,6 +174,11 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
   }
   const modo = String(datos.modo ?? "");
   if (!["validar", "confirmar"].includes(modo)) return responderError(400, "El modo debe ser validar o confirmar");
+  // Revisar el archivo se puede siempre; GUARDARLO exige haber aceptado los términos
+  if (modo === "confirmar") {
+    const bloqueo = await exigirTerminos(evento, miembro);
+    if (bloqueo) return bloqueo;
+  }
   const tipo = String(datos.tipo ?? "ventas") as Tipo; // sin "tipo" = ventas (como antes)
   if (!TIPOS.includes(tipo)) return responderError(400, "El tipo debe ser ventas, productos o clientes");
   const filas = Array.isArray(datos.filas) ? (datos.filas as Entrada[]) : [];

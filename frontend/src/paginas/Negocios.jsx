@@ -6,12 +6,14 @@
 //    al dueño le llega un correo con su clave temporal
 // 3. Rechazar
 // 4. Los negocios que ya usan VendeMás
+// Arriba, un resumen para el día del Admin: negocios activos, solicitudes y PQR por atender.
 // El equipo VendeMás NO ve las ventas de ningún negocio: solo los da de alta.
 // =====================================================================
 
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { IconBuildingStore, IconCheck, IconInbox, IconX } from '@tabler/icons-react'
-import { aprobarSolicitud, obtenerNegociosPlataforma, obtenerSolicitudes, rechazarSolicitud } from '../api'
+import { aprobarSolicitud, obtenerNegociosPlataforma, obtenerResumenPqr, obtenerSolicitudes, rechazarSolicitud } from '../api'
 import { useAviso } from '../diseno/Avisos'
 
 const NOMBRE_TIPO = { tienda: 'Tienda de barrio', minimercado: 'Minimercado', cadena: 'Cadena', otro: 'Otro' }
@@ -22,12 +24,14 @@ export default function Negocios() {
   const avisar = useAviso()
   const [solicitudes, setSolicitudes] = useState(null)
   const [negocios, setNegocios] = useState(null)
+  const [pqr, setPqr] = useState(null) // contadores de PQR
   const [ocupado, setOcupado] = useState('')
   const [error, setError] = useState('')
 
   function cargar() {
     obtenerSolicitudes().then((d) => setSolicitudes(d.solicitudes)).catch((e) => setError(e.message))
     obtenerNegociosPlataforma().then((d) => setNegocios(d.negocios)).catch((e) => setError(e.message))
+    obtenerResumenPqr().then(setPqr).catch(() => setPqr(null))
   }
   useEffect(cargar, [])
 
@@ -57,6 +61,16 @@ export default function Negocios() {
       <h1 className="pagina__titulo">Negocios</h1>
       <p className="pagina__bajada">Aprueba los negocios que pidieron VendeMás. Cada uno empieza vacío y ve solo sus datos.</p>
       {error && <p className="aviso aviso--error" role="alert">{error}</p>}
+
+      {/* 0. Resumen del día: lo que hay que atender */}
+      <section className="resumen-admin" aria-label="Resumen">
+        <div className="tarjeta"><span>Negocios activos</span><strong>{negocios ? negocios.filter((n) => n.estado === 'activo').length : '—'}</strong></div>
+        <div className="tarjeta"><span>Solicitudes pendientes</span><strong>{solicitudes ? pendientes.length : '—'}</strong></div>
+        <Link className="tarjeta resumen-admin__enlace" to="/app/pqr-admin"><span>PQR por atender</span><strong>{pqr ? pqr.por_atender : '—'}</strong></Link>
+        <Link className={`tarjeta resumen-admin__enlace${pqr?.vencidas ? ' resumen-admin--alerta' : ''}`} to="/app/pqr-admin">
+          <span>PQR vencidas</span><strong>{pqr ? pqr.vencidas : '—'}</strong>
+        </Link>
+      </section>
 
       {/* 1 a 3. Solicitudes pendientes */}
       <h2 className="tablero-subtitulo">Solicitudes pendientes {solicitudes && `(${pendientes.length})`}</h2>
