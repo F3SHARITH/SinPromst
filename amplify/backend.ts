@@ -77,7 +77,9 @@ const { cfnUserPool, cfnUserPoolClient, cfnIdentityPool } = backend.auth.resourc
 
 // 0.1 Registro propio permitido (SignUp + código al correo). Una cuenta nueva NO ve nada hasta
 //     que POST /negocio/registrar le crea su negocio (si cumple los requisitos) o el Admin lo aprueba.
-cfnUserPool.adminCreateUserConfig = { allowAdminCreateUserOnly: false };
+//     Se cambia SOLO ese campo (addPropertyOverride): asignar el objeto entero borraba la
+//     plantilla del correo de invitación que define auth/resource.ts.
+cfnUserPool.addPropertyOverride("AdminCreateUserConfig.AllowAdminCreateUserOnly", false);
 
 // 0.2 Formas de iniciar sesión permitidas:
 //     - USER_PASSWORD_AUTH: el formulario de login del frontend (correo + contraseña)
@@ -97,7 +99,7 @@ const userPool = backend.auth.resources.userPool;
 const userPoolClient = backend.auth.resources.userPoolClient;
 
 // Dónde se guardan las contraseñas de las cuentas demo (las crea scripts/crear-usuarios-demo.mjs)
-const PARAMETROS_DEMO = ["/vendemas/demo/administrador", "/vendemas/demo/colaborador"];
+const PARAMETROS_DEMO = ["/vendemas/demo/administrador", "/vendemas/demo/colaborador", "/vendemas/demo/plataforma"];
 
 // =====================================================================
 // 1. DATOS

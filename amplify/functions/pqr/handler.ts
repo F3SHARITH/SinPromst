@@ -27,7 +27,7 @@ import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
 import { responder, responderError, registrar, leerCuerpoJson } from "../compartido/respuestas";
-import { esPlataforma, negocioDelUsuario, nombreDelNegocio, subDelUsuario } from "../compartido/negocio";
+import { esAdminDemo, esPlataforma, negocioDelUsuario, nombreDelNegocio, subDelUsuario, TEXTO_OCULTO } from "../compartido/negocio";
 import { CORREO_VALIDO } from "../compartido/usuarios";
 import { dominioRecibeCorreos, esCorreoDePrueba } from "../compartido/correo";
 
@@ -108,16 +108,26 @@ async function guardar(item: Record<string, unknown>, captura: ReturnType<typeof
     await sns.send(new PublishCommand({
       TopicArn: process.env.TEMA_AVISOS,
       Subject: `VendeMás: ${TIPOS[String(item.tipo)]} ${item.radicado}`.slice(0, 99),
+      // SNS solo envía texto plano: bloques con títulos para leerlo de un vistazo
       Message: [
-        `Llegó una PQR nueva: ${item.radicado}`,
+        "VENDEMÁS · Consola del Admin",
+        "────────────────────────────",
+        `📩 PQR NUEVA · ${TIPOS[String(item.tipo)]} · ${item.radicado}`,
+        `   Responder antes de: ${item.fecha_limite}`,
+        "────────────────────────────",
         "",
-        `Tipo: ${TIPOS[String(item.tipo)]} · Dónde: ${item.modulo}`,
-        `De: ${item.nombre || "(sin nombre)"} (${item.correo || "sin correo"}) · ${item.negocio_nombre || "visitante sin cuenta"}`,
-        `Responder antes de: ${item.fecha_limite}`,
+        "QUIÉN LA ENVÍA",
+        `  ${item.nombre || "(sin nombre)"} · ${item.correo || "sin correo"}`,
+        `  ${item.negocio_nombre || "Visitante sin cuenta"}`,
         "",
-        String(item.descripcion),
+        `DÓNDE PASÓ: ${String(item.modulo).replace(/_/g, " ")}`,
         "",
-        "Atiéndela en VendeMás con tu cuenta de Admin → PQR.",
+        "QUÉ DICE",
+        `  "${String(item.descripcion)}"`,
+        "",
+        "────────────────────────────",
+        "Atiéndela en PQR:",
+        "https://main.d2i5vkwjn22ek7.amplifyapp.com/app/pqr-admin",
       ].join("\n"),
     })).catch((error) => registrar("error", "pqr_aviso_fallo", { motivo: (error as Error).name }));
   }
@@ -202,7 +212,8 @@ async function consultar(evento: APIGatewayProxyEventV2WithJWTAuthorizer) {
 }
 
 // ---------- GET /pqr (Admin VendeMás) ----------
-async function listarTodas() {
+async function listarTodas(evento: APIGatewayProxyEventV2WithJWTAuthorizer) {
+  const demo = esAdminDemo(evento);
   const filas: Record<string, unknown>[] = [];
   let desde: Record<string, unknown> | undefined;
   do {
@@ -212,7 +223,10 @@ async function listarTodas() {
   } while (desde && filas.length < 500);
   filas.sort((a, b) => String(b.creada).localeCompare(String(a.creada)));
   // Enlace temporal (15 min) para ver la captura: el archivo nunca es público
-  const lista = await Promise.all(filas.map(async (p) => ({
+  const lista = await Promise.all(filas.map(async (p) => (demo && p.demo !== true ? {
+    // La cuenta demo del jurado ve que la PQR existe, pero no quién la envió ni qué dice
+    ...p, nombre: TEXTO_OCULTO, correo: TEXTO_OCULTO, descripcion: TEXTO_OCULTO, respuesta: p.respuesta ? TEXTO_OCULTO : "", captura_url: null,
+  } : {
     ...p,
     captura_url: p.captura
       ? await getSignedUrl(s3, new GetObjectCommand({ Bucket: process.env.BUCKET_DATOS, Key: String(p.captura) }), { expiresIn: 900 })
@@ -249,6 +263,11 @@ async function cambiarEstado(evento: APIGatewayProxyEventV2WithJWTAuthorizer) {
   const estado = texto(datos.estado, 20);
   const respuesta = texto(datos.respuesta, 1500);
   if (!ESTADOS.includes(estado)) return responderError(400, "El estado debe ser recibida, en_revision o resuelta");
+  if (esAdminDemo(evento)) {
+    const pqr = (await dynamo.send(new GetCommand({ TableName: TABLA(), Key: { radicado } }))).Item;
+    if (!pqr) return responderError(404, "Esa PQR no existe");
+    if (pqr.demo !== true) return responderError(403, "La cuenta demo solo puede responder PQR de ejemplo. Las reales las atiende el equipo VendeMás.");
+  }
   if (estado === "resuelta" && respuesta.length < 10) return responder(400, { error: "Revisa los campos marcados", errores: { respuesta: "Escribe la respuesta para quien envió la PQR" } });
   try {
     const r = await dynamo.send(new UpdateCommand({
@@ -281,7 +300,7 @@ export const handler = async (evento: APIGatewayProxyEventV2WithJWTAuthorizer): 
       // 3. Solo el Admin VendeMás
       case "GET /pqr":
         if (!esPlataforma(evento)) return responderError(403, "Solo el equipo VendeMás ve todas las PQR");
-        return await listarTodas();
+        return await listarTodas(evento);
       case "GET /pqr/resumen":
         if (!esPlataforma(evento)) return responderError(403, "Solo el equipo VendeMás ve el resumen de PQR");
         return await resumen();
