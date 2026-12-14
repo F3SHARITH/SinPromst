@@ -7,16 +7,16 @@
 //   3. El asistente de WhatsApp
 //   4. Para quién (banda oscura)
 //   5. Hecho sobre AWS
-//   6. Solicitar acceso + probar la demo
+//   6. Solicitar acceso
 // El dato del hero sale de GET /demo/resumen; si falla, usa el ejemplo
 // y lo dice ("dato de ejemplo").
 // =====================================================================
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import {
   IconArrowRight, IconBolt, IconBrandWhatsapp, IconBuildingSkyscraper, IconBuildingStore, IconFileSpreadsheet,
-  IconSearch, IconShieldCheck, IconShoppingCart, IconUserCheck,
+  IconSearch, IconShoppingCart, IconUserCheck,
 } from '@tabler/icons-react'
 import { obtenerResumenDemo } from '../../api'
 import accionesEjemplo from '../../datos/acciones.json'
@@ -83,13 +83,11 @@ function leerPantallaCompacta() {
 }
 
 export default function InicioPublico() {
-  const { usuario, entrarDemo, salir } = useSesion()
-  const navegar = useNavigate()
+  const { usuario, salir } = useSesion()
+  const { hash } = useLocation()
   const compacta = useSyncExternalStore(observarPantallaCompacta, leerPantallaCompacta, leerPantallaCompacta)
   const [resumen, setResumen] = useState(null)
   const [esEjemplo, setEsEjemplo] = useState(false)
-  const [abriendo, setAbriendo] = useState('')
-  const [errorDemo, setErrorDemo] = useState(null)
 
   // 1. Traer el dato en vivo (o usar el ejemplo si no hay API o caché)
   useEffect(() => {
@@ -100,6 +98,10 @@ export default function InicioPublico() {
         setEsEjemplo(true)
       })
   }, [])
+
+  useEffect(() => {
+    if (hash === '#solicitar') document.getElementById('solicitar')?.scrollIntoView()
+  }, [hash])
 
   const total = useContador(resumen?.total_plata_en_juego ?? 0, Boolean(resumen))
   const datoDemo = (
@@ -117,19 +119,6 @@ export default function InicioPublico() {
     </div>
   )
 
-  async function probar(rol, seccion) {
-    setAbriendo(rol)
-    setErrorDemo(null)
-    try {
-      await entrarDemo(rol)
-      navegar('/app', { viewTransition: true })
-    } catch (error) {
-      setErrorDemo({ seccion, mensaje: error.message })
-    } finally {
-      setAbriendo('')
-    }
-  }
-
   return (
     <div className="publico">
       <a className="saltar-contenido" href="#contenido">Saltar al contenido</a>
@@ -143,7 +132,7 @@ export default function InicioPublico() {
             <a href="#para-quien">Para quién</a>
             <a href="#aws">AWS</a>
           </nav>
-          <Link className="boton" to={usuario ? '/app' : '/entrar'}>{usuario ? 'Ir a mi negocio' : 'Entrar'}</Link>
+          {usuario ? <Link className="boton" to="/app">Ir a mi negocio</Link> : <Link className="hero__enlace" to="/entrar">Entrar</Link>}
         </div>
       </header>
 
@@ -164,20 +153,16 @@ export default function InicioPublico() {
               </p>
               {!compacta && datoDemo}
               {usuario ? opcionesSesion : (
-                <div className="hero__botones">
-                  <button className="boton boton--principal boton--grande" type="button" disabled={Boolean(abriendo)} onClick={() => probar('administrador', 'inicio')}>
-                    <IconShieldCheck size={18} stroke={1.75} aria-hidden="true" />
-                    {abriendo === 'administrador' ? 'Abriendo…' : 'Probar como administrador'}
-                  </button>
-                  <button className="boton boton--grande" type="button" disabled={Boolean(abriendo)} onClick={() => probar('colaborador', 'inicio')}>
-                    <IconUserCheck size={18} stroke={1.75} aria-hidden="true" />
-                    {abriendo === 'colaborador' ? 'Abriendo…' : 'Probar como colaborador'}
-                  </button>
-                </div>
+                <>
+                  <div className="hero__botones">
+                    <a className="boton boton--principal boton--grande" href="/#solicitar">
+                      Quiero vender más en mi negocio <IconArrowRight size={18} stroke={1.75} aria-hidden="true" />
+                    </a>
+                  </div>
+                  <Link className="hero__enlace" to="/entrar">Entrar</Link>
+                </>
               )}
-              {!usuario && errorDemo?.seccion === 'inicio' && <p className="aviso aviso--error" role="alert">{errorDemo.mensaje}</p>}
               {compacta && datoDemo}
-              {!usuario && <a className="hero__enlace" href="#solicitar">Quiero VendeMás para mi negocio <IconArrowRight size={16} stroke={1.75} aria-hidden="true" /></a>}
             </div>
             {resumen ? <EscenaProducto acciones={resumen.acciones} /> : <div className="escena escena--cargando esqueleto" />}
           </div>
@@ -207,7 +192,7 @@ export default function InicioPublico() {
             </li>
             <li className="paso">
               <div className="paso__mockup paso__mockup--chat">
-                <span className="burbuja burbuja--negocio">¡Hola, Laura! Te guardamos tu pan de siempre 🥖</span>
+                <span className="burbuja burbuja--negocio">¡Hola, Laura! Te guardamos tu pan de siempre.</span>
               </div>
               <h3>Actúa hoy por WhatsApp</h3>
               <p>Cada acción trae su mensaje listo: lo copias, lo envías y la marcas como hecha.</p>
@@ -236,7 +221,7 @@ export default function InicioPublico() {
                 <p className="burbuja burbuja--cliente">¿Tienen aceite de 3 litros?</p>
                 <p className="burbuja burbuja--negocio">¡Sí, tenemos! ¿Te lo apartamos o te lo enviamos?</p>
                 <p className="etiqueta-decision etiqueta-decision--sola"><IconBolt size={13} stroke={2} aria-hidden="true" /> Respondió solo</p>
-                <p className="burbuja burbuja--cliente">Me llegó el pedido incompleto 😕</p>
+                <p className="burbuja burbuja--cliente">Me llegó el pedido incompleto.</p>
                 <p className="etiqueta-decision etiqueta-decision--persona"><IconUserCheck size={13} stroke={2} aria-hidden="true" /> Pasó a una persona · borrador listo</p>
               </div>
             </div>
@@ -255,7 +240,7 @@ export default function InicioPublico() {
             <article className="segmento">
               <IconBuildingStore size={28} stroke={1.5} aria-hidden="true" />
               <h3>Minimercado</h3>
-              <p>Tu equipo con roles: el colaborador ejecuta, tú administras y mides.</p>
+              <p>Tu equipo atiende la tienda y tú administras y revisas los resultados.</p>
             </article>
             <article className="segmento">
               <IconBuildingSkyscraper size={28} stroke={1.5} aria-hidden="true" />
@@ -294,15 +279,12 @@ export default function InicioPublico() {
             ) : (
               <>
                 <div>
-                  <h2 className="seccion__titulo">Mira qué harías hoy en la tienda de demo</h2>
-                  <p className="seccion__texto">Entra con un clic y recorre la app como administrador. Si te sirve para tu negocio, déjanos tus datos y te creamos la cuenta.</p>
-                  <button className="boton boton--principal boton--grande" type="button" disabled={Boolean(abriendo)} onClick={() => probar('administrador', 'solicitar')}>
-                    {abriendo === 'administrador' ? 'Abriendo…' : 'Probar la demo'} <IconArrowRight size={18} stroke={1.75} aria-hidden="true" />
-                  </button>
-                  {errorDemo?.seccion === 'solicitar' && <p className="aviso aviso--error" role="alert">{errorDemo.mensaje}</p>}
+                  <h2 className="seccion__titulo">Solicita acceso para tu negocio</h2>
+                  <p className="seccion__texto">Completa el formulario y revisa tu correo para saber cómo entrar.</p>
+                  <Link className="hero__enlace" to="/entrar">Entrar</Link>
                 </div>
                 <div className="tarjeta">
-                  <h3 className="solicitud__titulo">Quiero VendeMás para mi negocio</h3>
+                  <h3 className="solicitud__titulo">Datos de tu negocio</h3>
                   <FormularioSolicitud />
                 </div>
               </>

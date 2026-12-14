@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { actualizarPedidoTelegram, conectarTelegram, desconectarTelegram, obtenerEstadoTelegram, obtenerPedidosTelegram } from '../../api'
 
-export default function Telegram({ soloLectura = false }) {
+export default function Telegram({ soloLectura = false, onBotCambiado }) {
   const [conexion, setConexion] = useState(null)
   const [pedidos, setPedidos] = useState([])
   const [token, setToken] = useState('')
@@ -17,11 +17,15 @@ export default function Telegram({ soloLectura = false }) {
         soloLectura ? Promise.resolve(null) : obtenerEstadoTelegram(),
         obtenerPedidosTelegram(),
       ])
-      if (!soloLectura) setConexion(estado)
+      if (!soloLectura) {
+        setConexion(estado)
+        if (!estado.conectado) onBotCambiado?.(null)
+        else if (estado.bot?.username) onBotCambiado?.(`@${estado.bot.username}`)
+      }
       setPedidos(lista.pedidos ?? [])
       setError('')
     } catch (e) { setError(e.message) } finally { if (!silencioso) setCargando(false) }
-  }, [soloLectura])
+  }, [soloLectura, onBotCambiado])
   useEffect(() => {
     cargar()
     const id = window.setInterval(() => cargar(true), 30000)
@@ -38,6 +42,7 @@ export default function Telegram({ soloLectura = false }) {
       // 2. En un negocio real, AWS debe confirmar la conexión
       if (!estado?.conectado) throw new Error('AWS no confirmó la conexión del bot. Actualiza el estado e inténtalo de nuevo.')
       setConexion(estado)
+      if (estado.bot?.username) onBotCambiado?.(`@${estado.bot.username}`)
       setMensaje(estado.bot?.username
         ? `Bot @${estado.bot.username} conectado.`
         : 'AWS aceptó la conexión, pero no devolvió el usuario del bot. Actualiza el estado para verificarla.')
@@ -50,6 +55,7 @@ export default function Telegram({ soloLectura = false }) {
       const estado = await desconectarTelegram()
       if (estado.modo_demo) return setMensaje(estado.aviso)
       setConexion({ conectado: false }); setMensaje('Bot desconectado.')
+      onBotCambiado?.(null)
     }
     catch (e) { setError(e.message) } finally { setOcupado(false) }
   }
