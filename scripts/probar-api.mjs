@@ -139,8 +139,30 @@ const solicitudDominioFalso = await pedir("POST", "/solicitudes", {
 });
 revisar("POST /solicitudes con un dominio que no recibe correos responde 400 (revisión MX)", solicitudDominioFalso.codigo === 400 && /no recibe correos/.test(solicitudDominioFalso.cuerpo?.errores?.correo ?? ""), `(llegó ${solicitudDominioFalso.codigo}: ${JSON.stringify(solicitudDominioFalso.cuerpo).slice(0, 160)})`);
 
+// 7b. PQR de visitantes (sin cuenta)
+const pqrMala = await pedir("POST", "/pqr/publica", { tipo: "falla", modulo: "caja", descripcion: "corta" });
+revisar("PQR pública · con datos malos responde 400 con errores por campo", pqrMala.codigo === 400 && Boolean(pqrMala.cuerpo?.errores?.descripcion) && Boolean(pqrMala.cuerpo?.errores?.correo), `(llegó ${pqrMala.codigo})`);
+const pqrPublica = await pedir("POST", "/pqr/publica", {
+  nombre: "Prueba automática", correo: "pqr@vendemas.example", tipo: "sugerencia", modulo: "pagina_publica",
+  descripcion: "Prueba automática: sería bueno ver la demo en inglés también.", acepta_terminos: true,
+});
+revisar("PQR pública · válida responde 201 con radicado y fecha límite", pqrPublica.codigo === 201 && /^PQR-\d{8}-[A-Z0-9]{4}$/.test(pqrPublica.cuerpo?.radicado ?? "") && Boolean(pqrPublica.cuerpo?.fecha_limite), `(llegó ${pqrPublica.codigo}: ${JSON.stringify(pqrPublica.cuerpo).slice(0, 160)})`);
+const consulta = await pedir("POST", "/pqr/consulta", { radicado: pqrPublica.cuerpo?.radicado, correo: "pqr@vendemas.example" });
+revisar("PQR pública · se consulta con el radicado y el correo", consulta.codigo === 200 && consulta.cuerpo?.estado === "recibida", `(llegó ${consulta.codigo})`);
+const consultaAjena = await pedir("POST", "/pqr/consulta", { radicado: pqrPublica.cuerpo?.radicado, correo: "otra@vendemas.example" });
+revisar("PQR pública · con otro correo NO se ve (404)", consultaAjena.codigo === 404, `(llegó ${consultaAjena.codigo})`);
+const capturaFalsa = await pedir("POST", "/pqr/publica", {
+  nombre: "Prueba", correo: "pqr@vendemas.example", tipo: "falla", modulo: "caja", acepta_terminos: true,
+  descripcion: "Prueba automática con un archivo que no es imagen.", captura: { base64: Buffer.from("esto no es una imagen").toString("base64") },
+});
+revisar("PQR pública · un archivo que no es imagen se rechaza (400)", capturaFalsa.codigo === 400, `(llegó ${capturaFalsa.codigo})`);
+
 // 8. Permisos de las rutas de administrador nuevas
 tokenActual = tokenColaborador;
+const pqrTodasColab = await pedir("GET", "/pqr");
+revisar("PQR · el empleado NO ve las PQR de todos (403)", pqrTodasColab.codigo === 403, `(llegó ${pqrTodasColab.codigo})`);
+const pqrDemo = await pedir("POST", "/pqr", { tipo: "falla", modulo: "caja", descripcion: "Prueba automática desde la demo: no se guarda." });
+revisar("PQR · desde la demo responde 201 con modo_demo (no se guarda)", pqrDemo.codigo === 201 && pqrDemo.cuerpo?.modo_demo === true, `(llegó ${pqrDemo.codigo})`);
 const listaColab = await pedir("GET", "/solicitudes");
 revisar("El colaborador recibe 403 en GET /solicitudes", listaColab.codigo === 403, `(llegó ${listaColab.codigo})`);
 const recalcularColab = await pedir("GET", "/acciones?recalcular=1");

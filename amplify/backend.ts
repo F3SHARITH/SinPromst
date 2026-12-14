@@ -45,12 +45,13 @@ import { reportes } from "./functions/reportes/resource";
 import { caja } from "./functions/caja/resource";
 import { cuenta as funcionCuenta } from "./functions/cuenta/resource"; // "cuenta" ya es la cuenta de AWS
 import { integracion } from "./functions/integracion/resource";
+import { pqr } from "./functions/pqr/resource";
 import { auth } from "./auth/resource";
 
 // Todo lo que se despliega debe estar aquí: lo que falte, no se crea.
 const backend = defineBackend({
   auth, accionesDeHoy, adn, analizarChat, marcarHecha, demoEntrar, equipo, demoResumen, solicitudes, asistente, subirVentas, reportes,
-  caja, cuenta: funcionCuenta, integracion,
+  caja, cuenta: funcionCuenta, integracion, pqr,
 });
 
 const BASE_DATOS = "vendemas";
@@ -177,6 +178,20 @@ const tablaCaja = new dynamodb.Table(pilaDatos, "TablaCaja", {
   removalPolicy: RemovalPolicy.DESTROY,
 });
 
+// 1.7c DynamoDB: PQR (peticiones, quejas y reclamos). Clave = radicado (PQR-20261213-AB12).
+//      El índice "porAutor" lista rápido "Mis PQR" de cada usuario, de la más nueva a la más vieja.
+const tablaPqr = new dynamodb.Table(pilaDatos, "TablaPqr", {
+  partitionKey: { name: "radicado", type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+  removalPolicy: RemovalPolicy.DESTROY,
+});
+tablaPqr.addGlobalSecondaryIndex({
+  indexName: "porAutor",
+  partitionKey: { name: "autor_sub", type: dynamodb.AttributeType.STRING },
+  sortKey: { name: "creada", type: dynamodb.AttributeType.STRING },
+});
+
 // 1.8 DynamoDB: a qué negocio pertenece cada usuario (sub de Cognito -> negocio_id y rol).
 //     El índice "porNegocio" lista rápido el equipo de un negocio.
 const tablaMiembros = new dynamodb.Table(pilaDatos, "TablaMiembros", {
@@ -261,6 +276,7 @@ const lambdaReportes = backend.reportes.resources.lambda;
 const lambdaCaja = backend.caja.resources.lambda;
 const lambdaCuenta = backend.cuenta.resources.lambda;
 const lambdaIntegracion = backend.integracion.resources.lambda;
+const lambdaPqr = backend.pqr.resources.lambda;
 
 // 2.1 Variables de entorno: así el código no escribe nombres "a mano"
 for (const fn of [backend.accionesDeHoy, backend.marcarHecha]) {
@@ -292,7 +308,7 @@ backend.demoEntrar.addEnvironment("CLIENT_ID", userPoolClient.userPoolClientId);
 const lambdasDeNegocio = {
   accionesDeHoy: lambdaAcciones, marcarHecha: lambdaHecha, adn: lambdaAdn, reportes: lambdaReportes, asistente: lambdaAsistente,
   subirVentas: lambdaSubir, caja: lambdaCaja, cuenta: lambdaCuenta, equipo: lambdaEquipo, solicitudes: lambdaSolicitudes,
-  integracion: lambdaIntegracion,
+  integracion: lambdaIntegracion, pqr: lambdaPqr,
 };
 for (const [nombre, fn] of Object.entries(lambdasDeNegocio)) {
   const funcion = backend[nombre as keyof typeof lambdasDeNegocio];
@@ -364,6 +380,16 @@ if (process.env.CORREO_ALERTAS) {
 }
 temaSolicitudes.grantPublish(lambdaSolicitudes); // solo esta Lambda puede publicar
 backend.solicitudes.addEnvironment("TEMA_SOLICITUDES", temaSolicitudes.topicArn);
+
+// 2.2c PQR: su tabla, las capturas en S3 (SOLO la carpeta pqr/, que Athena no lee) y el
+//      mismo aviso por correo de las solicitudes (está en la misma pila: sin círculos)
+tablaPqr.grantReadWriteData(lambdaPqr);
+bucket.grantPut(lambdaPqr, "pqr/*");
+bucket.grantRead(lambdaPqr, "pqr/*"); // para firmar el enlace temporal de la captura
+temaSolicitudes.grantPublish(lambdaPqr);
+backend.pqr.addEnvironment("TABLA_PQR", tablaPqr.tableName);
+backend.pqr.addEnvironment("BUCKET_DATOS", BUCKET_DATOS);
+backend.pqr.addEnvironment("TEMA_AVISOS", temaSolicitudes.topicArn);
 
 // 2.3 Athena: consultar SOLO nuestra base y nuestro grupo de trabajo
 const permisoAthena = new iam.PolicyStatement({
@@ -530,6 +556,13 @@ ruta("/integracion", apigwv2.HttpMethod.GET, "RutaIntegracion", lambdaIntegracio
 ruta("/integracion/llave", apigwv2.HttpMethod.POST, "RutaIntegracionLlave", lambdaIntegracion);
 ruta("/integracion/llave", apigwv2.HttpMethod.DELETE, "RutaIntegracionLlaveBorrar", lambdaIntegracion);
 ruta("/integracion/ventas", apigwv2.HttpMethod.POST, "RutaIntegracionVentas", lambdaIntegracion, true);
+// PQR: los usuarios y el Admin con login; los visitantes sin login (con límite de peticiones)
+ruta("/pqr", apigwv2.HttpMethod.POST, "RutaPqrCrear", lambdaPqr);
+ruta("/pqr/mias", apigwv2.HttpMethod.GET, "RutaPqrMias", lambdaPqr);
+ruta("/pqr", apigwv2.HttpMethod.GET, "RutaPqrTodas", lambdaPqr);
+ruta("/pqr/{radicado}/estado", apigwv2.HttpMethod.POST, "RutaPqrEstado", lambdaPqr);
+ruta("/pqr/publica", apigwv2.HttpMethod.POST, "RutaPqrPublica", lambdaPqr, true);
+ruta("/pqr/consulta", apigwv2.HttpMethod.POST, "RutaPqrConsultar", lambdaPqr, true);
 // La dirección del webhook NO se pasa como variable (api.apiEndpoint): eso haría que la Lambda
 // dependa de la API y la API de la Lambda (dependencia circular). La Lambda la saca de la petición.
 
@@ -548,6 +581,8 @@ etapa.routeSettings = {
   "POST /caja/venta": { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 },
   "DELETE /negocio/datos": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 2 },
   "POST /integracion/ventas": { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
+  "POST /pqr/publica": { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 3 },
+  "POST /pqr/consulta": { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
 };
 
 // =====================================================================
@@ -566,7 +601,7 @@ const funciones = {
   "acciones-de-hoy": lambdaAcciones, adn: lambdaAdn, "analizar-chat": lambdaChat,
   "marcar-hecha": lambdaHecha, "demo-entrar": lambdaDemo, equipo: lambdaEquipo,
   "demo-resumen": lambdaResumen, solicitudes: lambdaSolicitudes, asistente: lambdaAsistente,
-  "subir-ventas": lambdaSubir, reportes: lambdaReportes, caja: lambdaCaja, cuenta: lambdaCuenta, integracion: lambdaIntegracion,
+  "subir-ventas": lambdaSubir, reportes: lambdaReportes, caja: lambdaCaja, cuenta: lambdaCuenta, integracion: lambdaIntegracion, pqr: lambdaPqr,
 };
 for (const [nombre, fn] of Object.entries(funciones)) {
   const alarma = new cloudwatch.Alarm(pilaAlarmas, `Alarma-${nombre}`, {

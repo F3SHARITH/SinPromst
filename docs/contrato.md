@@ -287,6 +287,12 @@ Todas responden JSON y usan los errores de arriba. 🔓 = pública · 🔒 = con
 | `POST /integracion/llave` | 👑 | → `201 { llave }` (se muestra UNA vez; en AWS solo queda su huella SHA-256). Cambiarla invalida la anterior |
 | `DELETE /integracion/llave` | 👑 | → `{ activa: false }` |
 | `POST /integracion/ventas` | 🔑 | Encabezado `x-api-key` + `{ ventas: [{ venta_id, fecha, producto_id, cantidad, precio_unitario, cliente_id?, canal?, medio_pago? }] }` (máx. 500) → `201 { recibidas, guardadas, errores }`. `401` con una llave falsa o borrada |
+| `POST /pqr` | 🔒 | `{ tipo: "peticion" \| "queja" \| "reclamo" \| "sugerencia" \| "falla", modulo, descripcion, captura?: { base64 } }` → `201 { radicado, fecha_limite, estado }` (15 días hábiles). Captura PNG/JPG/WEBP de máx. 2 MB, guardada en S3 `pqr/`. En la demo: `modo_demo`, no se guarda |
+| `GET /pqr/mias` | 🔒 | → `{ pqr: [{ radicado, tipo, modulo, descripcion, estado, creada, fecha_limite, respuesta }] }` |
+| `POST /pqr/publica` | 🔓 | Visitante: lo mismo + `{ nombre, correo, acepta_terminos: true }` (revisión MX del correo y campo trampa) → `201 { radicado }` |
+| `POST /pqr/consulta` | 🔓 | `{ radicado, correo }` → la PQR, o `404` si no coincide (POST: el correo no va en la URL) |
+| `GET /pqr` | 🏢 | Admin VendeMás → `{ pqr: [...] }` con `captura_url` (enlace firmado de 15 min) |
+| `POST /pqr/{radicado}/estado` | 🏢 | `{ estado: "recibida" \| "en_revision" \| "resuelta", respuesta }` (resuelta exige respuesta) → la PQR |
 | `GET /caja/clientes` | 🔒 | → `{ clientes: [{ cliente_id, nombre, barrio, telefono }] }` |
 | `POST /caja/clientes` | 🔒 | `{ nombre, barrio?, telefono? }` → `201 { cliente }` |
 | `POST /caja/venta` | 🔒 | `{ items: [{ producto_id, cantidad }], cliente_id?, medio_pago?: "efectivo" (por defecto) \| "nequi" \| "daviplata" \| "tarjeta" \| "transferencia", canal: "local" | "whatsapp" | "telegram" | "domicilio" }` → `201 { venta_id, fecha, hora, total, items: [{ ..., quedan }], cliente }`. El precio lo pone el servidor; descuenta el inventario (no en servicios) y suma al turno. `409` si no alcanzan las existencias o si la caja no está abierta |

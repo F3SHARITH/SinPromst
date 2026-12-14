@@ -198,3 +198,27 @@ export const obtenerTurnos = () => pedir('/caja/turnos')
 export const obtenerIntegracion = () => pedir('/integracion')
 export const crearLlaveIntegracion = () => pedir('/integracion/llave', enviarJson('POST', {}))
 export const borrarLlaveIntegracion = () => pedir('/integracion/llave', { method: 'DELETE' })
+
+// ---------- PQR: peticiones, quejas y reclamos ----------
+// datos = { tipo, modulo, descripcion, captura?: { base64 } }
+export const enviarPqr = (datos) => pedir('/pqr', enviarJson('POST', datos))
+export const obtenerMisPqr = () => pedir('/pqr/mias')
+export const obtenerTodasPqr = () => pedir('/pqr')
+export const cambiarEstadoPqr = (radicado, estado, respuesta) =>
+  pedir(`/pqr/${encodeURIComponent(radicado)}/estado`, enviarJson('POST', { estado, respuesta }))
+
+// Rutas públicas de PQR (visitantes sin cuenta): sin token
+async function pedirPublico(ruta, opciones = {}) {
+  const respuesta = await fetch(`${API}${ruta}`, { ...opciones, headers: { 'Content-Type': 'application/json' } })
+  const cuerpo = await respuesta.json().catch(() => ({}))
+  if (!respuesta.ok) {
+    const error = new Error(cuerpo.error || 'No pudimos completar la operación.')
+    error.errores = cuerpo.errores ?? {}
+    error.estado = respuesta.status
+    throw error
+  }
+  return cuerpo
+}
+export const enviarPqrPublica = (datos) => pedirPublico('/pqr/publica', { method: 'POST', body: JSON.stringify(datos) })
+// POST (no GET): el correo va en el cuerpo, nunca en la URL
+export const consultarPqr = (radicado, correo) => pedirPublico('/pqr/consulta', { method: 'POST', body: JSON.stringify({ radicado, correo }) })
