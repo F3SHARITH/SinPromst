@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------
 // Arriba: números del asistente (de GET /asistente/estadisticas).
 // Pestañas fijas (sin moverse solas):
-//   Simulador · Respuestas automáticas (solo administrador) · Cómo usarlo
+//   Simulador · Respuestas automáticas (solo administrador) · Telegram · Cómo usarlo
 // =====================================================================
 
 import { useCallback, useEffect, useState } from 'react'
@@ -22,7 +22,7 @@ const NOMBRE_TEMA = {
 }
 
 export default function Asistente() {
-  const { esAdministrador, esColaborador } = useSesion()
+  const { esAdministrador } = useSesion()
   const [pestana, setPestana] = useState('simulador')
   const [negocio, setNegocio] = useState(null)
   const [estadisticas, setEstadisticas] = useState(null)
@@ -56,7 +56,6 @@ export default function Asistente() {
     ['simulador', 'Simulador'],
     ...(esAdministrador ? [['respuestas', 'Respuestas automáticas']] : []),
     ...(esAdministrador ? [['telegram', 'Telegram y pedidos']] : []),
-    ...(esColaborador ? [['pedidos-telegram', 'Pedidos de Telegram']] : []),
     ['guia', 'Cómo usarlo'],
   ]
 
@@ -65,7 +64,7 @@ export default function Asistente() {
       <div className="asistente__encabezado">
         <div>
           <h1 className="pagina__titulo">Asistente de ventas</h1>
-          <p className="pagina__bajada">Responde preguntas de clientes y revisa los pedidos recibidos por tus canales conectados.</p>
+          <p className="pagina__bajada">Responde preguntas de clientes y configura los canales de atención de tu negocio. Los pedidos llegan a Pedidos.</p>
         </div>
         {enlaceBot && (
           <a className="boton boton--principal" href={enlaceBot} target="_blank" rel="noreferrer">
@@ -75,7 +74,6 @@ export default function Asistente() {
         {negocio && !enlaceBot && esAdministrador && (
           <button className="boton" type="button" onClick={() => setPestana('telegram')}>Conecta tu bot en la pestaña Telegram</button>
         )}
-        {negocio && !enlaceBot && esColaborador && <p className="asistente__sin-bot">Pídele al dueño que conecte el bot</p>}
       </div>
 
       {/* Números del asistente (últimos 7 días) */}
@@ -122,7 +120,6 @@ export default function Asistente() {
             <RespuestasAutomaticas negocio={negocio} onGuardado={(guardado) => setNegocio((actual) => ({ ...actual, ...guardado }))} />
           )}
           {pestana === 'telegram' && esAdministrador && <Telegram onBotCambiado={actualizarBot} />}
-          {pestana === 'pedidos-telegram' && esColaborador && <Telegram soloLectura />}
           {pestana === 'guia' && <ComoUsarlo esAdministrador={esAdministrador} />}
         </div>
       )}

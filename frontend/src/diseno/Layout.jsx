@@ -24,7 +24,7 @@ function EtiquetaRol({ rol }) {
   return (
     <span className={`etiqueta-rol${rol === 'colaborador' ? ' etiqueta-rol--colaborador' : ''}`}>
       <IconShieldCheck size={14} stroke={1.75} aria-hidden="true" />
-      {NOMBRE_ROL[rol] ?? rol}
+      {rol ? (NOMBRE_ROL[rol] ?? rol) : 'Sin negocio'}
     </span>
   )
 }

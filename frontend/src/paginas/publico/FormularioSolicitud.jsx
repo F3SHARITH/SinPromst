@@ -286,7 +286,7 @@ export default function FormularioSolicitud({ completar = false }) {
         <IconSend size={18} stroke={1.75} aria-hidden="true" />
         {ocupado ? (completar ? 'Creando tu negocio…' : 'Creando tu cuenta…') : 'Crear mi negocio'}
       </button>
-      <p className="campo__ayuda">Te enviamos un código al correo y entras de una vez. ¿Ya tienes cuenta? <Link to="/entrar">Entra aquí</Link>.</p>
+      {!completar && <p className="campo__ayuda">Te enviamos un código al correo y entras de una vez. ¿Ya tienes cuenta? <Link to="/entrar">Entra aquí</Link>.</p>}
     </form>
   )
 }

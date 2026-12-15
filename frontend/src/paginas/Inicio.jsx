@@ -254,7 +254,7 @@ export default function Inicio() {
         <Link className="boton" to="/app/caja"><IconCash size={18} stroke={1.75} aria-hidden="true" /> Caja</Link>
         <Link className="boton" to="/app/clientes"><IconUsers size={18} stroke={1.75} aria-hidden="true" /> Ver clientes</Link>
         {esAdministrador && <Link className="boton" to="/app/adn"><IconBolt size={18} stroke={1.75} aria-hidden="true" /> ADN de ventas</Link>}
-        {esAdministrador && <Link className="boton" to="/app/cargar-datos"><IconFileSpreadsheet size={18} stroke={1.75} aria-hidden="true" /> Cargar datos</Link>}
+        {esAdministrador && <Link className="boton" to="/app/productos"><IconFileSpreadsheet size={18} stroke={1.75} aria-hidden="true" /> Cargar datos</Link>}
       </div>
     </>
   )

@@ -211,7 +211,7 @@ async function cambiarEstadoPedido(evento, miembro) {
       UpdateExpression: "SET #estado = :e, actualizado = :a", ConditionExpression: "attribute_exists(id)",
       ExpressionAttributeNames: { "#estado": "estado" }, ExpressionAttributeValues: { ":e": estado, ":a": new Date().toISOString() }, ReturnValues: "ALL_NEW",
     }));
-    if (r.Attributes?.chat_id) {
+    if (r.Attributes?.canal === "telegram" && r.Attributes?.chat_id) {
       const cfg = await configuracionTelegram(miembro.negocioId);
       if (cfg?.token) {
         const mensaje = estado === "confirmado"
@@ -256,13 +256,55 @@ async function crearPedidoTelegram(negocioId, sesion, mensaje) {
     Item: {
       negocio: negocioId, orden: `pedido#${id}`, id, fecha, estado: "pendiente", canal: "telegram",
       cliente: mensaje.from?.first_name ?? "Cliente de Telegram", chat_id: String(mensaje.chat.id), items, total,
+      metodo_pago: sesion.metodo_pago, metodo_entrega: sesion.metodo_entrega,
+      direccion_entrega: sesion.direccion_entrega ?? "", direccion_tienda: sesion.direccion_tienda ?? "",
+      contacto_tienda: sesion.contacto_tienda ?? "", tiempo_estimado_minutos: sesion.tiempo_estimado_minutos ?? null,
       expira: expiraEnTreintaDias(),
     },
     ConditionExpression: "attribute_not_exists(orden)",
   }));
   sesion.estado = "libre"; sesion.carrito = []; sesion.pendiente = null; sesion.sugerencias = [];
+  delete sesion.metodo_pago; delete sesion.metodo_entrega; delete sesion.direccion_entrega;
+  delete sesion.direccion_tienda; delete sesion.contacto_tienda; delete sesion.tiempo_estimado_minutos;
   registrar("info", "pedido_telegram_recibido", { negocio: negocioId, pedido: id, unidades: items.length });
   return `¡Listo! Recibimos tu pedido #${id.slice(0, 8)} por ${items.length} producto(s), con un total estimado de $${total.toLocaleString("es-CO")}. La tienda debe confirmarlo; te avisaremos por aquí.`;
+}
+
+async function datosTiendaParaEntrega(negocioId) {
+  const [config, fila] = await Promise.all([
+    leerNegocio(negocioId),
+    dynamo.send(new GetCommand({ TableName: process.env.TABLA_NEGOCIOS, Key: { negocio_id: negocioId } })),
+  ]);
+  const tienda = fila.Item ?? {};
+  return {
+    direccion: String(config.direccion || tienda.direccion || "").trim(),
+    ciudad: String(tienda.ciudad || "").trim(),
+    telefono: String(tienda.celular || tienda.telefono || "").trim(),
+    pagos: String(config.pagos || "").trim(),
+  };
+}
+
+async function estimarEsperaDomicilio(negocioId) {
+  let pendientes = 0;
+  let ExclusiveStartKey;
+  do {
+    const resultado = await dynamo.send(new QueryCommand({
+      TableName: process.env.TABLA_PEDIDOS_TELEGRAM,
+      KeyConditionExpression: "negocio = :n AND begins_with(orden, :p)",
+      ExpressionAttributeValues: { ":n": negocioId, ":p": "pedido#" },
+      ProjectionExpression: "#estado",
+      ExpressionAttributeNames: { "#estado": "estado" },
+      ExclusiveStartKey,
+    }));
+    pendientes += (resultado.Items ?? []).filter((pedido) => ["pendiente", "confirmado"].includes(pedido.estado)).length;
+    ExclusiveStartKey = resultado.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return Math.min(180, 20 + pendientes * 10);
+}
+
+async function completarPedidoEnTelegram(negocioId, sesion, mensaje, datos = {}) {
+  Object.assign(sesion, datos);
+  return crearPedidoTelegram(negocioId, sesion, mensaje);
 }
 
 async function procesarTelegram(evento) {
@@ -286,6 +328,7 @@ async function procesarTelegram(evento) {
 
   const chatId = String(m.chat.id);
   const texto = m.text.trim();
+  const esInicio = /^\/start(@\w+)?\b/i.test(texto);
   const existente = await leerSesionTelegram(negocioId, chatId);
   const primeraVez = !existente;
   const sesion = existente ?? {
@@ -303,7 +346,39 @@ async function procesarTelegram(evento) {
     respuesta = ayuda;
   } else if (/^\/cancelar(@\w+)?\b/i.test(texto)) {
     sesion.estado = "libre"; sesion.carrito = []; sesion.pendiente = null; sesion.sugerencias = [];
+    delete sesion.metodo_pago; delete sesion.metodo_entrega; delete sesion.direccion_entrega;
+    delete sesion.direccion_tienda; delete sesion.contacto_tienda; delete sesion.tiempo_estimado_minutos;
     respuesta = "Listo, cancelé el pedido en preparación. No se registró ninguna compra. Cuando quieras, puedes empezar de nuevo con /pedido.";
+  } else if (sesion.estado === "pago") {
+    sesion.metodo_pago = texto.slice(0, 80);
+    sesion.estado = "entrega";
+    respuesta = "¿Cómo quieres recibirlo? Responde “domicilio” o “local” para recogerlo en la tienda.";
+  } else if (sesion.estado === "entrega") {
+    const opcionEntrega = sinAcentos(texto);
+    const tienda = await datosTiendaParaEntrega(negocioId);
+    if (/^(local|recoger|recogida|tienda|paso por el|voy por el)$/.test(opcionEntrega)) {
+      sesion.metodo_entrega = "local";
+      sesion.direccion_tienda = [tienda.direccion, tienda.ciudad].filter(Boolean).join(", ");
+      sesion.contacto_tienda = tienda.telefono;
+      const direccionTienda = sesion.direccion_tienda || "Dirección pendiente de configurar";
+      const contactoTienda = sesion.contacto_tienda || "Número pendiente de configurar";
+      respuesta = await completarPedidoEnTelegram(negocioId, sesion, m);
+      respuesta += `\n\nRecogida en tienda: ${direccionTienda}.\nContacto: ${contactoTienda}.`;
+    } else if (/^(domicilio|a domicilio|envio|envío|entrega)$/.test(opcionEntrega)) {
+      sesion.metodo_entrega = "domicilio"; sesion.estado = "direccion";
+      respuesta = "Compárteme la dirección completa para la entrega a domicilio, incluyendo barrio y municipio.";
+    } else {
+      respuesta = "No reconocí esa opción. Responde “domicilio” para recibirlo en casa o “local” para recogerlo en la tienda.";
+    }
+  } else if (sesion.estado === "direccion") {
+    if (texto.length < 8) respuesta = "Escribe una dirección más completa, con barrio y municipio, para coordinar la entrega.";
+    else {
+      const minutos = await estimarEsperaDomicilio(negocioId);
+      sesion.direccion_entrega = texto.slice(0, 300);
+      sesion.tiempo_estimado_minutos = minutos;
+      respuesta = await completarPedidoEnTelegram(negocioId, sesion, m);
+      respuesta += `\n\nDirección de entrega: ${texto.slice(0, 300)}. Tiempo estimado: ${minutos} minutos, según los pedidos que la tienda tiene pendientes. La tienda confirmará el horario final.`;
+    }
   } else if (sesion.estado === "sugerencia") {
     const sinEleccion = /^(0|no|ninguna|ninguno|omitir|paso)$/i.test(texto);
     const indice = Number(texto);
@@ -342,9 +417,11 @@ async function procesarTelegram(evento) {
       respuesta = `Agregué ${cantidad} × ${producto.nombre}.\n\n${resumenCarrito(sesion)}\n\n¿Quieres añadir otro producto? Escribe su nombre o “finalizar”.`;
     }
   } else if (sesion.estado === "mas" && /^(finalizar|terminar|listo|confirmar pedido|no|no gracias)$/i.test(texto)) {
-    respuesta = sesion.carrito.length
-      ? await crearPedidoTelegram(negocioId, sesion, m)
-      : "Tu lista está vacía. Escribe el nombre de un producto para empezar o /cancelar para salir.";
+    if (sesion.carrito.length) {
+      sesion.estado = "pago";
+      const tienda = await datosTiendaParaEntrega(negocioId);
+      respuesta = `${resumenCarrito(sesion)}\n\n¿Qué método de pago prefieres?${tienda.pagos ? ` Opciones del negocio: ${tienda.pagos}.` : " Escribe el método que usarás."}`;
+    } else respuesta = "Tu lista está vacía. Escribe el nombre de un producto para empezar o /cancelar para salir.";
   } else {
     const comandoPedido = texto.match(/^\/pedido(?:@\w+)?\s*(.*)$/i);
     const intencionPedido = /\b(quiero|quisiera|deseo|me gustaria|me gustaría)\b.*\b(pedir|pedido|comprar)\b/i.test(texto);
@@ -446,7 +523,7 @@ async function procesarTelegram(evento) {
     }
   }
 
-  const mensajeFinal = `${primeraVez ? `${bienvenida}\n\n` : ""}${respuesta}`;
+  const mensajeFinal = `${primeraVez || esInicio ? `${bienvenida}\n\n` : ""}${respuesta}`;
   await guardarSesionTelegram(sesion);
   await enviarTelegram(cfg.token, m.chat.id, mensajeFinal);
   return json(200, { ok: true });
@@ -478,17 +555,36 @@ async function recibirWebhook(evento) {
   }
   const datos = cuerpoJson(evento);
   const mensajes = datos.entry?.[0]?.changes?.[0]?.value?.messages ?? [];
+  const contactos = datos.entry?.[0]?.changes?.[0]?.value?.contacts ?? [];
   for (const m of mensajes.filter((x) => x.type === "text").slice(0, 5)) {
     const resultado = await atender(m.text.body, "whatsapp", process.env.WHATSAPP_NEGOCIO || "demo");
-    if (resultado.decision === "respondio_solo") {
+    if (resultado.intencion === "pedido") {
+      const id = randomUUID();
+      const contacto = contactos.find((c) => c.wa_id === m.from);
+      await dynamo.send(new PutCommand({
+        TableName: process.env.TABLA_PEDIDOS_TELEGRAM,
+        Item: {
+          negocio: process.env.WHATSAPP_NEGOCIO || "demo", orden: `pedido#${id}`, id,
+          fecha: new Date().toISOString(), estado: "pendiente", canal: "whatsapp",
+          cliente: contacto?.profile?.name || "Cliente de WhatsApp", telefono: String(m.from ?? ""),
+          detalle: String(m.text.body).slice(0, 2000), expira: Math.floor(Date.now() / 1000) + 30 * 86400,
+        },
+        ConditionExpression: "attribute_not_exists(orden)",
+      }));
+      registrar("info", "solicitud_pedido_whatsapp_guardada", { negocio: process.env.WHATSAPP_NEGOCIO || "demo", pedido: id });
+    }
+    if (resultado.decision === "respondio_solo" || resultado.intencion === "pedido") {
       // Responder por la API de WhatsApp (Graph API de Meta)
+      const texto = resultado.decision === "respondio_solo"
+        ? resultado.respuesta
+        : "Recibimos tu solicitud de pedido. El equipo de la tienda revisará los productos y te contactará para confirmar disponibilidad y total.";
       await fetch(`https://graph.facebook.com/v21.0/${process.env.WHATSAPP_PHONE_ID}/messages`, {
         method: "POST",
         headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ messaging_product: "whatsapp", to: m.from, type: "text", text: { body: resultado.respuesta } }),
+        body: JSON.stringify({ messaging_product: "whatsapp", to: m.from, type: "text", text: { body: texto } }),
       });
     }
-    // Si pasa a persona, en producción se avisaría al negocio (por ahora queda en el historial y en CloudWatch)
+    // Los pedidos que requieren revisión quedan disponibles en el menú Pedidos.
   }
   return json(200, { recibido: true }); // Meta espera un 200 rápido
 }
