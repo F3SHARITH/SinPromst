@@ -30,13 +30,13 @@ export const MODULOS = [
   { ruta: '/app/caja', etiqueta: 'Caja', icono: IconCash, roles: NEGOCIO, grupo: 'negocio', enBarra: true },
   { ruta: '/app/acciones', etiqueta: 'Acciones', icono: IconBolt, roles: DUENO, grupo: 'negocio', enBarra: true },
   { ruta: '/app/asistente', etiqueta: 'Asistente', icono: IconBrandWhatsapp, roles: DUENO, grupo: 'negocio', enBarra: true },
+  // Pedidos de Telegram y WhatsApp: el dueño y el empleado los alistan y confirman
+  { ruta: '/app/pedidos', etiqueta: 'Pedidos', icono: IconShoppingBag, roles: NEGOCIO, grupo: 'negocio' },
   { ruta: '/app/clientes', etiqueta: 'Clientes', icono: IconUsers, roles: DUENO, grupo: 'negocio' },
-  // El empleado: inventario y los pedidos que llegan por Telegram (para alistarlos)
   { ruta: '/app/inventario', etiqueta: 'Inventario', icono: IconBuildingWarehouse, roles: EMPLEADO, grupo: 'negocio', enBarra: true },
-  { ruta: '/app/pedidos', etiqueta: 'Pedidos', icono: IconShoppingBag, roles: EMPLEADO, grupo: 'negocio', enBarra: true },
   { ruta: '/app/adn', etiqueta: 'ADN de ventas', icono: IconChartDots, roles: DUENO, grupo: 'negocio' },
   { ruta: '/app/productos', etiqueta: 'Productos', icono: IconPackage, roles: DUENO, grupo: 'administracion' },
-  { ruta: '/app/cargar-datos', etiqueta: 'Cargar datos', icono: IconFileSpreadsheet, roles: DUENO, grupo: 'administracion' },
+  { ruta: '/app/cargar-datos', etiqueta: 'Cargar datos', icono: IconFileSpreadsheet, roles: DUENO, grupo: 'administracion', oculto: true },
   { ruta: '/app/conectar-caja', etiqueta: 'Conectar mi caja', icono: IconPlugConnected, roles: DUENO, grupo: 'administracion' },
   { ruta: '/app/negocio', etiqueta: 'Mi negocio', icono: IconBuildingStore, roles: DUENO, grupo: 'administracion' },
   { ruta: '/app/equipo', etiqueta: 'Equipo', icono: IconUsersGroup, roles: DUENO, grupo: 'administracion' },
